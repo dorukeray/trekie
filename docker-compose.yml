@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: trekie-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trekie
+      POSTGRES_PASSWORD: trekie
+      POSTGRES_DB: trekie
+    ports:
+      - '5434:5432'
+    volumes:
+      - trekie-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U trekie -d trekie']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  trekie-pgdata:

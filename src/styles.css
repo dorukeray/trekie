@@ -1,0 +1,106 @@
+@import 'tailwindcss';
+
+/*
+ * Design foundations from M10 §9.2. Trekie is calm, serious, precise, humane,
+ * and work-centered: restrained density, strong typographic hierarchy, sparse
+ * semantic color.
+ */
+@theme {
+  /* Spacing: 4 px base unit. */
+  --spacing: 4px;
+
+  /* Type scale: 13, 14, 16, 18, 24, 32, 40 px. */
+  --text-xs: 13px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 40px;
+
+  --leading-ui: 1.45;
+  --leading-reading: 1.6;
+
+  /* Shape: 8 px controls, 12 px cards and panels. */
+  --radius-control: 8px;
+  --radius-card: 12px;
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+
+  /* Color roles. Status meaning always pairs with text or iconography. */
+  --color-canvas: #fbfbfa;
+  --color-surface: #ffffff;
+  --color-elevated: #ffffff;
+  --color-border: #e4e4e1;
+  --color-border-strong: #d0d0cc;
+  --color-text-primary: #1c1c1a;
+  --color-text-secondary: #55554f;
+  --color-text-muted: #7a7a73;
+  --color-accent: #2f5d50;
+  --color-accent-hover: #264c42;
+  --color-accent-contrast: #ffffff;
+  --color-informational: #2b5a87;
+  --color-success: #2f6b45;
+  --color-caution: #8a6116;
+  --color-critical: #9b3025;
+}
+
+@media (prefers-color-scheme: dark) {
+  @theme {
+    --color-canvas: #161615;
+    --color-surface: #1e1e1c;
+    --color-elevated: #262624;
+    --color-border: #33332f;
+    --color-border-strong: #45453f;
+    --color-text-primary: #f2f2ef;
+    --color-text-secondary: #b8b8b1;
+    --color-text-muted: #8d8d85;
+    --color-accent: #7fb3a1;
+    --color-accent-hover: #93c2b1;
+    --color-accent-contrast: #12211d;
+    --color-informational: #8fb6db;
+    --color-success: #85c39b;
+    --color-caution: #d8ad5f;
+    --color-critical: #e08b80;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* A11Y-01: every action reachable with visible focus. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* A11Y-03: reduced motion removes spatial animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
