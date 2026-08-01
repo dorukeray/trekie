@@ -1,9 +1,21 @@
 import { createServerFn } from '@tanstack/react-start'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, asc, count, eq, isNull } from 'drizzle-orm'
 import { db } from '../db/client.ts'
 import { captures } from '../db/schema.ts'
 import { validateCaptureContent } from '../domain/capture.ts'
 import { requireUser } from './auth.ts'
+
+/**
+ * The unprocessed-Inbox predicate. Ownership is always part of it, so no query
+ * can accidentally read across workspaces.
+ */
+function unprocessedFor(ownerId: string) {
+  return and(
+    eq(captures.ownerId, ownerId),
+    eq(captures.status, 'inbox'),
+    isNull(captures.deletedAt),
+  )
+}
 
 export type CaptureResult =
   | { ok: true; id: string }
@@ -60,14 +72,10 @@ export const listInboxCaptures = createServerFn({ method: 'GET' }).handler(
         source: captures.source,
       })
       .from(captures)
-      .where(
-        and(
-          eq(captures.ownerId, user.id),
-          eq(captures.status, 'inbox'),
-          isNull(captures.deletedAt),
-        ),
-      )
-      .orderBy(captures.receivedAt, desc(captures.id))
+      .where(unprocessedFor(user.id))
+      // Both keys ascend: the id tiebreak must not reverse same-instant
+      // captures, because §4.20 shows the oldest unprocessed item first.
+      .orderBy(asc(captures.receivedAt), asc(captures.id))
 
     return rows.map((row) => ({
       ...row,
@@ -81,17 +89,11 @@ export const countInboxCaptures = createServerFn({ method: 'GET' }).handler(
   async (): Promise<number> => {
     const user = await requireUser()
 
-    const rows = await db
-      .select({ id: captures.id })
+    const [row] = await db
+      .select({ value: count() })
       .from(captures)
-      .where(
-        and(
-          eq(captures.ownerId, user.id),
-          eq(captures.status, 'inbox'),
-          isNull(captures.deletedAt),
-        ),
-      )
+      .where(unprocessedFor(user.id))
 
-    return rows.length
+    return row?.value ?? 0
   },
 )

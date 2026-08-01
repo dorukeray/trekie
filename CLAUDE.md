@@ -2,13 +2,48 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Repository state: specification-first, no implementation yet
+## Stack and commands
 
-This repository contains **no application code, no build system, and no test suite**. There is no `package.json`, no lockfile, and no CI. Do not attempt to run build, lint, or test commands — none exist yet.
+Implementation began with Ticket 01. The stack is recorded in
+[`docs/decisions/0001-v1-application-stack.md`](./docs/decisions/0001-v1-application-stack.md):
+**TanStack Start** (React 19, TypeScript), **Postgres 17** via Docker,
+**Drizzle** for schema and migrations, **Vitest** for domain tests, and
+**Playwright** for the end-to-end seam.
 
-The framework, runtime, database, auth provider, AI provider, billing provider, deployment platform, and test stack are all **deliberately unfrozen**. Do not infer them from anything in the docs. When the first ticket forces one of these choices, follow the Technical Decision rule below.
+```bash
+npm install
+npm run db:up        # Postgres on port 5434 (not 5432 — that port is taken)
+npm run db:migrate
+npm run dev          # http://localhost:3517 (not 3000 — also taken)
 
-When implementation begins, replace this section with the real build/test/run commands.
+npm run typecheck    # tsc --noEmit
+npm test             # Vitest domain tests
+npx vitest run src/domain/capture.test.ts   # a single test file
+npm run test:e2e     # Playwright; starts its own dev server, needs Postgres up
+npx playwright test -g 'persists verbatim'  # a single e2e test
+npm run build
+```
+
+After changing `src/db/schema.ts`, run `npm run db:generate` then
+`npm run db:migrate`. After adding or renaming a route file, run
+`npm run generate-routes`.
+
+The AI provider, billing provider, and deployment platform remain
+**deliberately unfrozen**. Do not infer them; follow the Technical Decision
+rule below when a ticket forces one.
+
+### Layer boundaries
+
+- `src/domain/` — framework-free rules and invariants. No database, no React.
+  This is where behavior gets unit-tested.
+- `src/db/` — Drizzle schema, client, migration runner.
+- `src/server/` — server functions; **the only code that touches the database**.
+  Ownership always comes from the session via `requireUser()`, never from
+  client-supplied data.
+- `src/routes/`, `src/components/` — UI.
+
+Server functions that redirect must be called through `useServerFn`, or the
+thrown redirect is returned as a plain value and silently ignored.
 
 ## Source-of-truth hierarchy
 

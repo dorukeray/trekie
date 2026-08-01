@@ -1,17 +1,33 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
-import { getCurrentUser } from '../server/auth.ts'
+import { createFileRoute } from '@tanstack/react-router'
+import { requireUser } from '../server/auth.ts'
 import { listInboxCaptures } from '../server/captures.ts'
 import { AppShell } from '../components/app-shell.tsx'
 
+/** Provenance labels; M05 §4.20 shows source alongside time. */
+const SOURCE_LABELS: Record<string, string> = {
+  web_capture_dialog: 'Captured here',
+}
+
 export const Route = createFileRoute('/inbox')({
   loader: async () => {
-    const user = await getCurrentUser()
-    if (!user) throw redirect({ to: '/signin' })
+    const user = await requireUser()
 
     return { user, captures: await listInboxCaptures() }
   },
   component: InboxPage,
+  pendingComponent: InboxPending,
 })
+
+/** M09 §7.2: existing items stay readable while the list loads. */
+function InboxPending() {
+  return (
+    <div className="px-6 py-8 md:px-12" aria-busy="true">
+      <p className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+        Loading your Inbox…
+      </p>
+    </div>
+  )
+}
 
 function InboxPage() {
   const { user, captures } = Route.useLoaderData()
@@ -56,7 +72,8 @@ function InboxPage() {
                       minute: '2-digit',
                     })}
                   </time>
-                  {' · captured by you'}
+                  {' · '}
+                  {SOURCE_LABELS[capture.source] ?? capture.source}
                 </p>
               </li>
             ))}

@@ -10,6 +10,7 @@ import { db } from '../db/client.ts'
 import { sessions, users } from '../db/schema.ts'
 import {
   SESSION_TTL_MS,
+  decoyPasswordHash,
   generateSessionToken,
   hashPassword,
   hashSessionToken,
@@ -19,6 +20,12 @@ import {
 
 const SESSION_COOKIE = 'trekie_session'
 
+/**
+ * `signUp` and `signIn` resolve to this **only when they fail**. Success throws
+ * a redirect, so on the happy path the caller's awaited value is undefined and
+ * navigation has already been scheduled. Call them through `useServerFn` so the
+ * thrown redirect becomes real navigation.
+ */
 export type AuthFailure = { ok: false; message: string }
 
 export type CurrentUser = { id: string; email: string }
@@ -117,10 +124,14 @@ export const signIn = createServerFn({ method: 'POST' })
       .where(eq(users.email, validation.email))
       .limit(1)
 
-    if (!user) return rejection
-    if (!(await verifyPassword(validation.password, user.passwordHash))) {
-      return rejection
-    }
+    // Verify even when no account exists, against a decoy hash, so that an
+    // unknown address costs the same time as a known one.
+    const matches = await verifyPassword(
+      validation.password,
+      user?.passwordHash ?? (await decoyPasswordHash()),
+    )
+
+    if (!user || !matches) return rejection
 
     await startSession(user.id)
 

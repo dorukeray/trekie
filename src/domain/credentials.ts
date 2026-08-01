@@ -6,21 +6,32 @@ import {
 } from 'node:crypto'
 import { promisify } from 'node:util'
 
+type ScryptParams = { N: number; r: number; p: number }
+
 const scrypt = promisify(scryptCallback) as (
   password: string,
   salt: Buffer,
   keylen: number,
+  options: ScryptParams & { maxmem: number },
 ) => Promise<Buffer>
 
 /**
  * scrypt from node:crypto rather than argon2/bcrypt: it is a sound password KDF
- * and adds no native dependency to the first vertical slice. The stored format
- * carries its own parameters so the cost can be raised later without
- * invalidating existing hashes.
+ * and adds no native dependency to the first vertical slice.
+ *
+ * The stored format is `scrypt$N$r$p$salt$key`. Verification uses the
+ * parameters recorded in the hash rather than the current defaults, so the cost
+ * below can be raised later without invalidating existing hashes.
  */
+const DEFAULT_PARAMS: ScryptParams = { N: 16384, r: 8, p: 1 }
 const KEY_LENGTH = 64
 const SALT_LENGTH = 16
 const HASH_PREFIX = 'scrypt'
+
+/** node's default maxmem is too small once N rises; scale it with the cost. */
+function maxmemFor({ N, r }: ScryptParams) {
+  return Math.max(32 * 1024 * 1024, 256 * N * r * 2)
+}
 
 export const MIN_PASSWORD_LENGTH = 8
 
@@ -28,10 +39,16 @@ export const MIN_PASSWORD_LENGTH = 8
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
 export async function hashPassword(plain: string): Promise<string> {
+  const { N, r, p } = DEFAULT_PARAMS
   const salt = randomBytes(SALT_LENGTH)
-  const key = await scrypt(plain, salt, KEY_LENGTH)
+  const key = await scrypt(plain, salt, KEY_LENGTH, {
+    N,
+    r,
+    p,
+    maxmem: maxmemFor(DEFAULT_PARAMS),
+  })
 
-  return `${HASH_PREFIX}$${salt.toString('hex')}$${key.toString('hex')}`
+  return `${HASH_PREFIX}$${N}$${r}$${p}$${salt.toString('hex')}$${key.toString('hex')}`
 }
 
 export async function verifyPassword(
@@ -39,15 +56,40 @@ export async function verifyPassword(
   stored: string,
 ): Promise<boolean> {
   const parts = stored.split('$')
-  if (parts.length !== 3 || parts[0] !== HASH_PREFIX) return false
+  if (parts.length !== 6 || parts[0] !== HASH_PREFIX) return false
 
-  const salt = Buffer.from(parts[1], 'hex')
-  const expected = Buffer.from(parts[2], 'hex')
+  const params: ScryptParams = {
+    N: Number(parts[1]),
+    r: Number(parts[2]),
+    p: Number(parts[3]),
+  }
+  if (!Number.isInteger(params.N) || params.N < 2) return false
+  if (!Number.isInteger(params.r) || params.r < 1) return false
+  if (!Number.isInteger(params.p) || params.p < 1) return false
+
+  const salt = Buffer.from(parts[4], 'hex')
+  const expected = Buffer.from(parts[5], 'hex')
   if (salt.length === 0 || expected.length !== KEY_LENGTH) return false
 
-  const actual = await scrypt(plain, salt, KEY_LENGTH)
+  const actual = await scrypt(plain, salt, KEY_LENGTH, {
+    ...params,
+    maxmem: maxmemFor(params),
+  })
 
   return timingSafeEqual(actual, expected)
+}
+
+/**
+ * A hash of a random secret, used to spend the same work on a sign-in attempt
+ * for an unknown address as for a known one. Without it, response time reveals
+ * which email addresses have accounts.
+ */
+let decoyHash: Promise<string> | null = null
+
+export function decoyPasswordHash(): Promise<string> {
+  decoyHash ??= hashPassword(randomBytes(32).toString('hex'))
+
+  return decoyHash
 }
 
 /** Raw token for the cookie; only its hash is ever persisted. */

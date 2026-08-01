@@ -1,0 +1,225 @@
+{
+  "summary": "Implemented Ticket 01: a user creates a private workspace, captures a thought without supplying any metadata, and finds it preserved verbatim in the Inbox after a reload. Establishes the V1 application stack, the M06 §5.1 universal object fields, and the end-to-end test seam.",
+  "work_kinds": ["implementation", "decision", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Established the V1 stack: TanStack Start, Postgres via Docker, Drizzle, Vitest, Playwright.",
+      "kind": "architecture",
+      "affected_refs": [
+        "package.json",
+        "vite.config.ts",
+        "docker-compose.yml",
+        "drizzle.config.ts",
+        "docs/decisions/0001-v1-application-stack.md"
+      ],
+      "user_visible_effect": "The product can be run, built, and tested locally."
+    },
+    {
+      "summary": "Modelled users, sessions, and captures, with every M06 §5.1 universal object field on captures.",
+      "kind": "data",
+      "affected_refs": ["src/db/schema.ts", "drizzle/0000_needy_smasher.sql"],
+      "user_visible_effect": "A captured thought is durably owned, private, and recoverable."
+    },
+    {
+      "summary": "Added email/password sign-up, sign-in, and sign-out with server-side sessions; only the SHA-256 of a session token is stored, and passwords use scrypt with parameters recorded in the hash.",
+      "kind": "behavior",
+      "affected_refs": [
+        "src/domain/credentials.ts",
+        "src/server/auth.ts",
+        "src/routes/signup.tsx",
+        "src/routes/signin.tsx",
+        "src/components/auth-form.tsx"
+      ],
+      "user_visible_effect": "A user can create a private workspace and return to it later."
+    },
+    {
+      "summary": "Added Capture: a global dialog with one autofocus field, saving to the Inbox with provenance, ownership, and timestamps. Ownership always comes from the session, never the client.",
+      "kind": "behavior",
+      "affected_refs": [
+        "src/domain/capture.ts",
+        "src/server/captures.ts",
+        "src/components/capture-dialog.tsx",
+        "src/routes/inbox.tsx"
+      ],
+      "user_visible_effect": "A thought can be saved in one action, with no type, Project, date, or priority required."
+    },
+    {
+      "summary": "Added the Today empty state and the shared shell, with Capture as a persistent control separate from navigation.",
+      "kind": "behavior",
+      "affected_refs": [
+        "src/routes/today.tsx",
+        "src/components/app-shell.tsx",
+        "src/styles.css"
+      ],
+      "user_visible_effect": "A new user lands on a screen that explains its purpose and offers exactly one real first action."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Build Trekie V1 on TanStack Start with Postgres, Drizzle, first-party email/password auth, Vitest, and Playwright.",
+      "rationale": "The Bible deliberately freezes none of these, and Ticket 01 cannot be built without them. HANDOFF requires stopping for user review when a choice reshapes later tickets, so the choice was put to the product owner rather than inferred.",
+      "alternatives": [
+        "Next.js",
+        "SQLite for V1 with a later Postgres migration",
+        "Supabase for Postgres plus auth and row-level security",
+        "A managed authentication provider"
+      ],
+      "consequences": "Local development needs Docker. Postgres runs on port 5434 and the dev server on 3517, because 5432 and 3000 were already in use on this machine. Sessions are server-side rows, so signing out revokes server state.",
+      "reversal_conditions": "Revisit Postgres if storage becomes local-first-primary; revisit first-party auth before adding OAuth, SSO, or a compliance obligation; revisit scrypt if a memory-hard KDF is required. Recorded in docs/decisions/0001-v1-application-stack.md."
+    },
+    {
+      "statement": "Implement full email/password authentication in this ticket rather than a cookie-scoped workspace.",
+      "rationale": "Ticket 01's acceptance criteria need only a private workspace. The wider scope was presented as a trade-off and the product owner chose it explicitly.",
+      "alternatives": [
+        "A signed cookie identifying one workspace, with real auth deferred to its own ticket"
+      ],
+      "consequences": "The slice is wider than the ticket required, and sign-in/sign-out surfaces exist before an onboarding ticket specifies them.",
+      "reversal_conditions": "Revisit when the onboarding ticket specifies the real account-creation flow, which may replace these interim screens."
+    },
+    {
+      "statement": "Store scrypt cost parameters inside the password hash string.",
+      "rationale": "Verification reads N, r, and p from the stored hash rather than current defaults, so the cost can be raised later without invalidating existing hashes.",
+      "alternatives": ["A fixed global cost with no recorded parameters"],
+      "consequences": "The hash format is scrypt$N$r$p$salt$key and is covered by a regression test that verifies a hash written under a cheaper cost.",
+      "reversal_conditions": "Superseded if the product moves to Argon2id or a hosted password service."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "npx playwright test",
+      "summary": "8 end-to-end tests pass through the real product surface, covering workspace creation, the Today empty state, verbatim persistence across a reload without duplication, validation refusal, failure-and-retry, cross-workspace isolation, and the signed-out redirect.",
+      "evidence_refs": ["e2e/capture.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "npx vitest run",
+      "summary": "23 domain tests pass, covering Capture validation and verbatim preservation, password hashing and verification, parameter back-compatibility, the timing decoy, and session token hashing.",
+      "evidence_refs": [
+        "src/domain/capture.test.ts",
+        "src/domain/credentials.test.ts"
+      ]
+    },
+    {
+      "method": "diagnostic",
+      "result": "passed",
+      "command": "npx tsc --noEmit && npm run build",
+      "summary": "Typecheck and production build are clean.",
+      "evidence_refs": []
+    },
+    {
+      "method": "diagnostic",
+      "result": "passed",
+      "command": "grep -rl 'postgresql://|password_hash|drizzle-orm' dist/client/",
+      "summary": "No database credentials, driver, or password code appear in the client bundle; server functions are stripped as intended.",
+      "evidence_refs": []
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Signed up, captured a thought, and opened the Inbox in a real browser at 1280x800.",
+      "summary": "Today shows a purposeful empty state with Capture as the single primary action; the Inbox shows the thought with its time and provenance.",
+      "evidence_refs": [
+        "docs/evidence/ticket-01-today-empty.png",
+        "docs/evidence/ticket-01-capture.png",
+        "docs/evidence/ticket-01-inbox.png"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "/code-review against 9c70629 on the Standards and Spec axes",
+      "summary": "Two parallel reviews raised findings that were then fixed: a timing oracle disclosing which emails have accounts, a password hash format that could not carry cost changes, a descending id tiebreak that reversed same-instant captures, a row-scan count, sub-44px touch targets, a sign-out control hidden below 768px, duplicated route guards and query predicates, unrendered provenance, and a stale CLAUDE.md.",
+      "evidence_refs": []
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "Is a 20,000-character ceiling on a single Capture acceptable as product behavior?",
+      "why": "The Bible states no length limit. A storage safeguard was added so one request cannot exhaust storage, but it is a user-visible rule that no Decision covers.",
+      "reference": "src/domain/capture.ts MAX_CAPTURE_LENGTH"
+    },
+    {
+      "question": "How should navigation present sections that do not exist yet?",
+      "why": "M05 §4.1 fixes five primary sections (Today, Projects, Focus, Notes, Review) with secondary sections under a More disclosure, and lists Inbox as secondary. Only Today and Inbox exist, so the rail currently shows those two. Building four dead links would violate HANDOFF's rule against prebuilding later tickets, so the conflict is reported rather than silently resolved.",
+      "reference": "src/components/app-shell.tsx"
+    },
+    {
+      "question": "Should Ticket 01 have delivered offline Capture?",
+      "why": "The ticket's five acceptance checkboxes do not mention offline, but its Spec coverage cites US-66, and M17 CAPTURE-03 requires Capture to close after local persistence while offline. Capture currently requires the server and reports a retry on failure. Local-first persistence looks like Ticket 41's subject, so it was not built here.",
+      "reference": "src/components/capture-dialog.tsx"
+    }
+  ],
+  "artifacts": [
+    "docs/decisions/0001-v1-application-stack.md",
+    "docs/evidence/ticket-01-today-empty.png",
+    "docs/evidence/ticket-01-capture.png",
+    "docs/evidence/ticket-01-inbox.png"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Offline Capture with local persistence and background sync",
+      "description": "M17 CAPTURE-03 and M09 §7.1 require a Capture saved offline to close after local persistence, show pending sync non-intrusively, and never discard user data. Today the dialog awaits the server and offers a retry instead.",
+      "agent_priority": 2,
+      "priority_rationale": "It is a named acceptance criterion touching data loss, but the continuity loop cannot be exercised end to end until the Focus tickets exist.",
+      "expected_value": "No captured thought is ever lost to a bad network, which is central to trusting Trekie with thinking.",
+      "consequence_if_ignored": "Users lose thoughts on flaky connections, the exact failure the product promises to prevent.",
+      "urgency": "medium",
+      "estimated_effort": "large",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Mobile shell: bottom bar and floating Capture control",
+      "description": "M05 §4.1 specifies a bottom bar with the five primary sections and a prominent floating Capture control below 768 px. The shell currently collapses to a top header at that width.",
+      "agent_priority": 3,
+      "priority_rationale": "Everything is operable on mobile today, including sign-out, but the specified layout is not yet built.",
+      "expected_value": "The mobile companion matches the specified interaction model.",
+      "consequence_if_ignored": "Mobile diverges from the design system as more sections land, making later correction costlier.",
+      "urgency": "low",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Persist the shell across route loading states",
+      "description": "M09 §7.1 prohibits blanking the screen for ordinary fetches. Route pending components render a standalone region rather than the shell. In practice TanStack Router keeps the previous route visible for fast navigations, so this is only visible on slow loads; a layout route owning the shell would fix it properly.",
+      "agent_priority": 4,
+      "priority_rationale": "Rarely observable today, but the layout route is the natural home for the shell once more sections exist.",
+      "expected_value": "Loading never destroys orientation.",
+      "consequence_if_ignored": "Slow networks produce a jarring blank frame.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "medium"
+    },
+    {
+      "kind": "risk",
+      "title": "No rate limiting on sign-in",
+      "description": "Sign-in verifies a password on every attempt with no throttling or lockout, so the endpoint is open to online password guessing.",
+      "agent_priority": 2,
+      "priority_rationale": "Directly weakens account security, and the cost of adding it rises once traffic patterns are established.",
+      "expected_value": "Credential-stuffing and brute-force attempts become impractical.",
+      "consequence_if_ignored": "Accounts holding private work context are guessable at scale.",
+      "urgency": "medium",
+      "estimated_effort": "small",
+      "confidence": "high"
+    },
+    {
+      "kind": "investigation",
+      "title": "Confirm the session cookie strategy before the first deployment",
+      "description": "Sessions last 30 days with a lax same-site cookie marked secure only in production, and are never rotated on privilege change. This should be reviewed against the real deployment model.",
+      "agent_priority": 4,
+      "priority_rationale": "No deployment platform is frozen yet, so the review is premature but must not be forgotten.",
+      "expected_value": "Session handling is deliberate rather than inherited from a first draft.",
+      "consequence_if_ignored": "A default chosen for local development silently becomes the production policy.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "medium"
+    }
+  ]
+}

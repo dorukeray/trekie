@@ -1,12 +1,11 @@
-import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { getCurrentUser } from '../server/auth.ts'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import { requireUser } from '../server/auth.ts'
 import { countInboxCaptures } from '../server/captures.ts'
 import { AppShell } from '../components/app-shell.tsx'
 
 export const Route = createFileRoute('/today')({
   loader: async () => {
-    const user = await getCurrentUser()
-    if (!user) throw redirect({ to: '/signin' })
+    const user = await requireUser()
 
     return {
       user,
@@ -71,9 +70,11 @@ function TodayPage() {
           </p>
         ) : null}
 
+        {/* No location reference: the control is in the rail on desktop and the
+            header on mobile, and the copy must be true in both. */}
         <p className="mt-6 text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
-          Use <strong className="font-medium">Capture</strong> in the sidebar,
-          or press{' '}
+          Use <strong className="font-medium">Capture</strong> to save your
+          first thought, or press{' '}
           <kbd className="rounded border border-[var(--color-border-strong)] px-1.5 py-0.5 text-[length:var(--text-xs)]">
             Ctrl
           </kbd>{' '}

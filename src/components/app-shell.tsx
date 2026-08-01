@@ -44,8 +44,9 @@ export function AppShell({
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  // A11Y-04: touch targets are at least 44x44 CSS px.
   const navLink =
-    'block rounded-[var(--radius-control)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]'
+    'flex min-h-[44px] items-center rounded-[var(--radius-control)] px-3 text-[length:var(--text-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]'
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -101,14 +102,18 @@ export function AppShell({
           </ul>
         </nav>
 
-        <div className="mt-auto hidden border-t border-[var(--color-border)] p-4 md:block">
+        {/*
+          RESP-01: nothing essential is desktop-only, so the account block stays
+          reachable below 768 px rather than being hidden with the rail.
+        */}
+        <div className="mt-auto border-t border-[var(--color-border)] px-4 py-2 md:py-4">
           <p className="truncate text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
             {email}
           </p>
           <button
             type="button"
             onClick={() => void endSession({})}
-            className="mt-2 text-[length:var(--text-xs)] text-[var(--color-text-secondary)] underline"
+            className="flex min-h-[44px] items-center text-[length:var(--text-xs)] text-[var(--color-text-secondary)] underline"
           >
             Sign out
           </button>

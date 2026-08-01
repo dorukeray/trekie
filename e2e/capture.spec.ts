@@ -134,6 +134,40 @@ test('an empty capture is refused with a recovery action and creates nothing', a
   await expect(inboxItems(page)).toHaveCount(0)
 })
 
+test('a failed save keeps the typed text and offers a retry that works', async ({
+  page,
+}) => {
+  // M09 §7.1: an error states what failed, what was preserved, and the next
+  // recovery action.
+  const thought = 'specify blocked-session interventions'
+  await createWorkspace(page, uniqueEmail('retry'))
+
+  let failNext = true
+  await page.route('**/_serverFn/**', async (route) => {
+    if (failNext && route.request().method() === 'POST') {
+      failNext = false
+      await route.abort('failed')
+      return
+    }
+    await route.fallback()
+  })
+
+  await page.getByRole('button', { name: 'Capture' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Capture' })
+  await dialog.getByRole('textbox').fill(thought)
+  await dialog.getByRole('button', { name: 'Save to Inbox' }).click()
+
+  await expect(dialog.getByRole('alert')).toContainText(/retry/i)
+  // The thought must survive the failure, or the recovery action is a lie.
+  await expect(dialog.getByRole('textbox')).toHaveValue(thought)
+
+  await dialog.getByRole('button', { name: 'Save to Inbox' }).click()
+  await expect(dialog).toBeHidden()
+
+  await page.goto('/inbox')
+  await expect(inboxItems(page).filter({ hasText: thought })).toHaveCount(1)
+})
+
 test("one workspace never discloses another workspace's captures", async ({
   browser,
 }) => {
