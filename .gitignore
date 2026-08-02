@@ -156,3 +156,6 @@ todos.json
 
 # Claude Code worktrees and settings
 .claude/
+
+# Local orchestrator session state
+.omo/
