@@ -20,7 +20,7 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
-    command: `npm run dev -- --port ${PORT}`,
+    command: `bun run dev -- --port ${PORT}`,
     url: BASE_URL,
     // Never reuse: a foreign server on this port must fail loudly rather than
     // let the suite pass or fail against something that is not Trekie.

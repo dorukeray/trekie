@@ -4,13 +4,13 @@ Adaptive work for ambitious people.
 
 ## Getting started
 
-Requires Node 22+ and Docker.
+Requires Bun 1.3+ (and Docker) and Docker.
 
 ```bash
-npm install
-npm run db:up        # Postgres 17 on port 5434
-npm run db:migrate
-npm run dev          # http://localhost:3517
+bun install
+bun run db:up        # Postgres 17 on port 5434
+bun run db:migrate
+bun run dev          # http://localhost:3517
 ```
 
 Ports 5434 and 3517 are deliberate: 5432 and 3000 are commonly already taken.
@@ -20,17 +20,17 @@ Override the database with `DATABASE_URL`.
 
 | Command | Purpose |
 |---|---|
-| `npm run dev` | Development server |
-| `npm run build` | Production build |
-| `npm run typecheck` | `tsc --noEmit` |
-| `npm test` | Domain tests (Vitest) |
-| `npm run test:e2e` | End-to-end tests (Playwright) |
-| `npm run db:up` / `db:down` | Start/stop Postgres |
-| `npm run db:generate` | Generate a migration from `src/db/schema.ts` |
-| `npm run db:migrate` | Apply pending migrations |
-| `npm run generate-routes` | Regenerate the route tree |
+| `bun run dev` | Development server |
+| `bun run build` | Production build |
+| `bun run typecheck` | `tsc --noEmit` |
+| `bun run test` | Domain tests (Vitest) |
+| `bun run test:e2e` | End-to-end tests (Playwright) |
+| `bun run db:up` / `db:down` | Start/stop Postgres |
+| `bun run db:generate` | Generate a migration from `src/db/schema.ts` |
+| `bun run db:migrate` | Apply pending migrations |
+| `bun run generate-routes` | Regenerate the route tree |
 
-`npm run test:e2e` starts its own dev server and needs Postgres running.
+`bun run test:e2e` starts its own dev server and needs Postgres running.
 
 ## Layout
 

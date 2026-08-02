@@ -11,22 +11,22 @@ Implementation began with Ticket 01. The stack is recorded in
 **Playwright** for the end-to-end seam.
 
 ```bash
-npm install
-npm run db:up        # Postgres on port 5434 (not 5432 — that port is taken)
-npm run db:migrate
-npm run dev          # http://localhost:3517 (not 3000 — also taken)
+bun install
+bun run db:up        # Postgres on port 5434 (not 5432 — that port is taken)
+bun run db:migrate
+bun run dev          # http://localhost:3517 (not 3000 — also taken)
 
-npm run typecheck    # tsc --noEmit
-npm test             # Vitest domain tests
-npx vitest run src/domain/capture.test.ts   # a single test file
-npm run test:e2e     # Playwright; starts its own dev server, needs Postgres up
-npx playwright test -g 'persists verbatim'  # a single e2e test
-npm run build
+bun run typecheck    # tsc --noEmit
+bun run test        # Vitest domain tests
+bunx vitest run src/domain/capture.test.ts   # a single test file
+bun run test:e2e     # Playwright; starts its own dev server, needs Postgres up
+bunx playwright test -g 'persists verbatim'  # a single e2e test
+bun run build
 ```
 
-After changing `src/db/schema.ts`, run `npm run db:generate` then
-`npm run db:migrate`. After adding or renaming a route file, run
-`npm run generate-routes`.
+After changing `src/db/schema.ts`, run `bun run db:generate` then
+`bun run db:migrate`. After adding or renaming a route file, run
+`bun run generate-routes`.
 
 The AI provider, billing provider, and deployment platform remain
 **deliberately unfrozen**. Do not infer them; follow the Technical Decision
