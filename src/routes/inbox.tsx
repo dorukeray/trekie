@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { requireUser } from '../server/auth.ts'
 import { listInboxCaptures } from '../server/captures.ts'
 import { AppShell } from '../components/app-shell.tsx'
+import { PromoteToProjectDialog } from '../components/promote-to-project-dialog.tsx'
 
 /** Provenance labels; M05 §4.20 shows source alongside time. */
 const SOURCE_LABELS: Record<string, string> = {
@@ -31,6 +33,7 @@ function InboxPending() {
 
 function InboxPage() {
   const { user, captures } = Route.useLoaderData()
+  const [promoting, setPromoting] = useState<{ id: string; content: string } | null>(null)
 
   return (
     <AppShell email={user.email} inboxCount={captures.length}>
@@ -63,23 +66,42 @@ function InboxPage() {
                 <p className="text-[length:var(--text-base)] leading-[var(--leading-reading)] whitespace-pre-wrap">
                   {capture.content}
                 </p>
-                <p className="mt-3 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
-                  <time dateTime={capture.receivedAt}>
-                    {new Date(capture.receivedAt).toLocaleString('en-GB', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </time>
-                  {' · '}
-                  {SOURCE_LABELS[capture.source] ?? capture.source}
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <p className="text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+                    <time dateTime={capture.receivedAt}>
+                      {new Date(capture.receivedAt).toLocaleString('en-GB', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                    {' · '}
+                    {SOURCE_LABELS[capture.source] ?? capture.source}
+                  </p>
+                  {/* M04 §3.2: one destination action per item for now. */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPromoting({ id: capture.id, content: capture.content })
+                    }
+                    className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]"
+                  >
+                    Turn into Project
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         </>
       )}
+
+      {promoting ? (
+        <PromoteToProjectDialog
+          capture={promoting}
+          onClose={() => setPromoting(null)}
+        />
+      ) : null}
     </AppShell>
   )
 }

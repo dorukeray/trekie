@@ -37,6 +37,24 @@ export const captureTypeEnum = pgEnum('capture_type', [
   'file',
 ])
 
+/** Project lifecycle from M06 §5.3 and the Constitution §8.3. */
+export const projectStatusEnum = pgEnum('project_status', [
+  'planned',
+  'active',
+  'waiting',
+  'blocked',
+  'paused',
+  'completed',
+  'abandoned',
+])
+
+/** Next-action lifecycle from M06 §5.1: a Project has at most one current one. */
+export const nextActionValidityEnum = pgEnum('next_action_validity', [
+  'valid',
+  'invalidated',
+  'completed',
+])
+
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   /** Stored lower-cased so uniqueness is case-insensitive without citext. */
@@ -99,8 +117,69 @@ export const captures = pgTable('captures', {
   source: text('source').notNull(),
   receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
   status: captureStatusEnum('status').notNull().default('inbox'),
+  /** Set when the Capture is routed into a Project. Plain column, not an FK:
+   * the provenance FK lives on projects.captureId, and a mutual FK between
+   * the two tables would make drizzle's column types circular. */
+  routedToProjectId: uuid('routed_to_project_id'),
+})
+
+/**
+ * A finite effort intended to produce a concrete result (Constitution §8.3).
+ * Ticket 02 creates Projects from Captures; direct creation is a later ticket.
+ */
+export const projects = pgTable('projects', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  ownerId: uuid('owner_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+
+  // --- M06 §5.1 universal object fields ---
+  visibility: visibilityEnum('visibility').notNull().default('private'),
+  sharedProjectId: uuid('shared_project_id'),
+  origin: originEnum('origin').notNull().default('user'),
+  revision: integer('revision').notNull().default(1),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+  // --- Project fields (M06 §5.1; M05 §4.13) ---
+  name: text('name').notNull(),
+  /** Why the result matters. */
+  purpose: text('purpose').notNull(),
+  desiredResult: text('desired_result').notNull(),
+  definitionOfDone: text('definition_of_done').notNull(),
+  status: projectStatusEnum('status').notNull().default('planned'),
+  /** Human reason when Blocked, Waiting, or Paused (PROJECT-03). */
+  statusReason: text('status_reason'),
+  /** Provenance: the unchanged Capture this Project was created from. */
+  captureId: uuid('capture_id').references(() => captures.id, {
+    onDelete: 'set null',
+  }),
+})
+
+/** The Project's current next action (M06 §5.1: at most one current one). */
+export const nextActions = pgTable('next_actions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  action: text('action').notNull(),
+  validity: nextActionValidityEnum('validity').notNull().default('valid'),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 })
 
 export type User = typeof users.$inferSelect
 export type Session = typeof sessions.$inferSelect
 export type Capture = typeof captures.$inferSelect
+export type Project = typeof projects.$inferSelect
+export type NextAction = typeof nextActions.$inferSelect

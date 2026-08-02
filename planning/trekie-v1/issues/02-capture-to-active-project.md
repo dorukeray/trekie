@@ -4,12 +4,14 @@
 
 **Blocked by:** 01 — Create a private workspace and capture the first thought
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec coverage:** M04, M05, M06, M17; US-25, US-27, US-33, US-34
 
-- [ ] A user can promote a Capture into a Project while preserving a link to the unchanged original Capture.
-- [ ] Project creation requires purpose, desired result, definition of done, and a concrete first next action before activation.
-- [ ] The resulting Project opens on its current-state view and remains available after reload.
-- [ ] Trekie prevents a Project from remaining Active without a valid next action and offers Blocked, Waiting, or Paused instead.
-- [ ] An end-to-end test proves Capture-to-Project conversion, provenance, activation, and the next-action invariant.
+**Evidence:** [`docs/evidence/ticket-02-work-report.json`](../../docs/evidence/ticket-02-work-report.json), `e2e/projects.spec.ts`
+
+- [x] A user can promote a Capture into a Project while preserving a link to the unchanged original Capture.
+- [x] Project creation requires purpose, desired result, definition of done, and a concrete first next action before activation.
+- [x] The resulting Project opens on its current-state view and remains available after reload.
+- [x] Trekie prevents a Project from remaining Active without a valid next action and offers Blocked, Waiting, or Paused instead.
+- [x] An end-to-end test proves Capture-to-Project conversion, provenance, activation, and the next-action invariant.

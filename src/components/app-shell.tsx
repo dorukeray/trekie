@@ -73,6 +73,15 @@ export function AppShell({
               </Link>
             </li>
             <li>
+              <Link
+                to="/projects"
+                className={navLink}
+                activeProps={{ 'aria-current': 'page' }}
+              >
+                Projects
+              </Link>
+            </li>
+            <li>
               {/*
                 The count is decorative here: an explicit label keeps the
                 accessible name meaningful ("Inbox, 3 unprocessed") instead of

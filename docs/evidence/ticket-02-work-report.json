@@ -1,0 +1,183 @@
+{
+  "summary": "Implemented Ticket 02: a user can promote an Inbox Capture into a Project with purpose, desired result, definition of done, and — before activation — a concrete first next action. The original Capture is never rewritten: it is routed with a back-link, and the Project's current-state view shows the untouched original. Activation honors the M06 §5.4 invariant: an Active Project always leaves creation with one unblocked next action, and honest non-executable statuses (Planned, Blocked, Waiting, Paused) are offered instead.",
+  "work_kinds": ["implementation", "decision", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Modelled projects and next_actions, plus the capture back-link: projects carries the M06 §5.1 universal fields, an M06 §5.3 lifecycle status, and an FK to its origin Capture (provenance, NOTE-04); next_actions holds the current next action with a validity lifecycle; captures gains routedToProjectId.",
+      "kind": "data",
+      "affected_refs": [
+        "src/db/schema.ts",
+        "drizzle/0001_fair_joystick.sql",
+        "drizzle/meta/0001_snapshot.json"
+      ],
+      "user_visible_effect": "A routed Capture and its Project are durably linked; the one-current-next-action rule has a home."
+    },
+    {
+      "summary": "Added the Project domain rules: draft validation with name derivation from the desired result (editable, M05 §4.13), next-action validation, creation-status resolution, and the PROJECT-03 blocked reason default (Needs clarification).",
+      "kind": "behavior",
+      "affected_refs": ["src/domain/project.ts"],
+      "user_visible_effect": "Project creation is governed by one framework-free rule set, unit-tested in isolation."
+    },
+    {
+      "summary": "Added the server functions: createProjectFromCapture (transactional insert of Project + next action + capture routing, with ownership from the session and one disclosure-safe message for missing or foreign captures), listProjects (minimal list, newest first), and getProject (current-state view with provenance).",
+      "kind": "behavior",
+      "affected_refs": ["src/server/projects.ts"],
+      "user_visible_effect": "Promotion, listing, and current-state reads work through the real server surface with session-owned scoping."
+    },
+    {
+      "summary": "Added the promotion dialog and the Inbox entry point: one destination action per Capture, the dialog requesting only the missing boundary information with the original shown verbatim, an activation guard that refuses Active without a valid unblocked next action, and Escape/Tab handling matching the Capture dialog.",
+      "kind": "behavior",
+      "affected_refs": [
+        "src/components/promote-to-project-dialog.tsx",
+        "src/routes/inbox.tsx"
+      ],
+      "user_visible_effect": "A Capture can be turned into a Project in one flow; the invariant is enforced in the UI before submission."
+    },
+    {
+      "summary": "Added the Projects section: the minimal Projects index (name, status, desired result, next action — the Ticket 08 health layout is deliberately not prebuilt), the Project current-state view (M05 §4.12: current state and next action first, provenance panel with the original capture), and the shell nav entry.",
+      "kind": "behavior",
+      "affected_refs": [
+        "src/routes/projects/index.tsx",
+        "src/routes/projects/$projectId.tsx",
+        "src/components/app-shell.tsx",
+        "src/components/status-labels.ts"
+      ],
+      "user_visible_effect": "Projects are reachable from the primary rail and open on their current-state view after promotion."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Store the current next action in a dedicated next_actions table rather than a column on projects.",
+      "rationale": "M06 §5.4 models the next action as its own lifecycle (valid, invalidated, completed), which a column cannot express. The product owner chose this option explicitly when asked.",
+      "alternatives": [
+        "A nextAction column on projects with a parallel validity flag",
+        "A JSON array of actions on projects"
+      ],
+      "consequences": "The one-current-next-action rule holds at creation (at most one row inserted); later tickets add invalidation and completion transitions.",
+      "reversal_conditions": "Revisit if the next-action lifecycle turns out to be representable without a table."
+    },
+    {
+      "statement": "Activation validity is decided mechanically (non-empty next action, no unresolved declaration) plus the user's declaration; no attempt to parse verb semantics or infer intent.",
+      "rationale": "The semantic validity of a next action (dependency resolved, no consequential uncertainty) is judgment the AI layer should later propose, never silently automate. The product owner chose this option explicitly when asked.",
+      "alternatives": [
+        "Automatic verb detection to judge actionability",
+        "Silent auto-selection of a status"
+      ],
+      "consequences": "The user declares the unresolved condition via a checkbox; Active without it is refused with the honest alternatives listed.",
+      "reversal_conditions": "Revisit when the explainable-AI ticket (18) specifies proposal mechanics."
+    },
+    {
+      "statement": "The Projects index is the minimal list (name, status, desired result, next action), not the health/grouped layout.",
+      "rationale": "The rich Projects index is Ticket 08's subject. Building it here would violate the HANDOFF rule against prebuilding later tickets. The product owner chose this explicitly when asked.",
+      "alternatives": ["The full Ticket 08 health-and-grouping layout"],
+      "consequences": "The index will be replaced by Ticket 08's richer layout.",
+      "reversal_conditions": "Superseded by Ticket 08."
+    },
+    {
+      "statement": "The capture back-link (routedToProjectId) is a plain column, not an FK; the provenance FK lives on projects.captureId.",
+      "rationale": "A mutual FK between captures and projects makes Drizzle's column type inference circular and breaks compilation. The provenance direction that matters (Project → unchanged origin Capture) keeps the FK.",
+      "alternatives": ["Mutual FKs with explicit type annotations"],
+      "consequences": "The back-link is a documented pointer; integrity of the provenance link is enforced by the FK on projects.captureId.",
+      "reversal_conditions": "Revisit if Drizzle resolves circular table inference."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test",
+      "summary": "12 end-to-end tests pass (8 capture + 4 project) through the real product surface, including the full Capture-to-Project journey: promotion with the original shown verbatim, landing on the current-state view, provenance panel, survival across a reload, the Capture leaving the Inbox, the Project appearing in the index, Active refused without a next action and with an unresolved declaration, Blocked chosen instead with the Needs clarification reason, and a not-found state for an unknown Project id.",
+      "evidence_refs": [
+        "e2e/capture.spec.ts",
+        "e2e/projects.spec.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "35 domain tests pass (12 new project tests), covering draft validation, name derivation and editability, next-action validation, activation only with a valid unblocked next action, honest non-executable statuses without one, and the PROJECT-03 blocked-reason default.",
+      "evidence_refs": [
+        "src/domain/project.test.ts",
+        "src/domain/capture.test.ts",
+        "src/domain/credentials.test.ts"
+      ]
+    },
+    {
+      "method": "diagnostic",
+      "result": "passed",
+      "command": "bun run typecheck && bun run build",
+      "summary": "Typecheck and production build are clean.",
+      "evidence_refs": []
+    },
+    {
+      "method": "diagnostic",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Migration 0001_fair_joystick.sql generates from the schema and applies cleanly to a reset dev database; the earlier migration that carried the circular FK was replaced.",
+      "evidence_refs": ["drizzle/0001_fair_joystick.sql"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "The Project current-state view is read-only: which ticket first adds status transitions and next-action completion?",
+      "why": "M06 §5.4's lifecycle (valid → invalidated/completed) and M05 §4.12's interactive current state imply transitions, but no ticket before 08 (current-state tasks and workstreams) names them, and the HANDOFF forbids prebuilding.",
+      "reference": "src/routes/projects/$projectId.tsx"
+    },
+    {
+      "question": "Should the Projects nav badge show anything, or stay unbadged?",
+      "why": "The rail shows a count only for Inbox (unprocessed captures). Projects has no natural count; nothing is rendered for it today, but the specification does not state this.",
+      "reference": "src/components/app-shell.tsx"
+    }
+  ],
+  "artifacts": [
+    "src/domain/project.ts",
+    "src/domain/project.test.ts",
+    "src/server/projects.ts",
+    "src/components/promote-to-project-dialog.tsx",
+    "src/routes/projects/index.tsx",
+    "src/routes/projects/$projectId.tsx",
+    "drizzle/0001_fair_joystick.sql",
+    "e2e/projects.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Current-state tasks and workstreams replace the minimal Projects index",
+      "description": "Ticket 08 specifies the health-and-grouping layout; the index built here is the minimal stopgap the product owner chose.",
+      "agent_priority": 1,
+      "priority_rationale": "It is the next ticket in the Projects spine.",
+      "expected_value": "The Projects section matches its full specification.",
+      "consequence_if_ignored": "The minimal index remains the only Projects surface.",
+      "urgency": "medium",
+      "estimated_effort": "large",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Next-action lifecycle transitions (invalidate, complete) and status changes on the Project view",
+      "description": "M06 §5.4's validity lifecycle and M05 §4.12's interactive current state need real transitions; this slice only establishes the valid state at creation.",
+      "agent_priority": 2,
+      "priority_rationale": "Without transitions the Project current-state view is read-only, but the Focus tickets exercise the next-action seam first.",
+      "expected_value": "A Project's next action can become invalidated or completed with provenance.",
+      "consequence_if_ignored": "Projects stall at their creation state.",
+      "urgency": "medium",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "The promote dialog duplicates the status vocabulary next to the shared status-labels module",
+      "description": "The dialog's radio labels are longer (status plus explanation) than the shared STATUS_LABELS, so both exist. A single source with a short and long form would prevent drift as statuses evolve.",
+      "agent_priority": 4,
+      "priority_rationale": "Cosmetic today; drift risk grows once status transitions land.",
+      "expected_value": "One status vocabulary with presentation variants.",
+      "consequence_if_ignored": "Two label maps drift apart.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "medium"
+    }
+  ]
+}
