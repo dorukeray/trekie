@@ -9,6 +9,7 @@ import {
   STATUS_LABELS,
 } from '../../components/status-labels.ts'
 import { DecisionFormDialog } from '../../components/decision-form-dialog.tsx'
+import { ContextualNotes } from '../../components/contextual-notes.tsx'
 import { ProjectCompletionDialog } from '../../components/project-completion-dialog.tsx'
 import { trpcClient, queryClient, trpc } from '../../main.tsx'
 
@@ -294,6 +295,8 @@ function ProjectPage() {
             </Link>
           </p>
         ) : null}
+
+        <ContextualNotes projectId={project.id} />
 
         {/* Ticket 12: completion is explicit and unavailable after the Project is terminal. */}
         {project.status !== 'completed' && project.status !== 'abandoned' ? (

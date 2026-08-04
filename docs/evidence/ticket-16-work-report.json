@@ -1,0 +1,211 @@
+{
+  "summary": "Implemented Ticket 16: deterministic Topic search and contextual knowledge resurfacing. Search separates exact and semantic lexical matches with honest relevance explanations, Topics gather related knowledge, Project and Focus contexts resurface strongly relevant sourced Notes with integrity visible, dismissal feedback reduces future resurfacing without deleting content, and standalone Topics remain excluded from Today work.",
+  "work_kinds": ["implementation", "persistence", "verification", "visual_qa", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added a deterministic knowledge domain for exact search, semantic lexical matching, contextual Note suggestions, dismissal feedback, and Topic bundle assembly.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/knowledge.ts", "api/src/domain/knowledge.test.ts"],
+      "user_visible_effect": "Search and resurfacing are deterministic and explain matched terms instead of implying AI embedding or hidden ranking."
+    },
+    {
+      "summary": "Added private Topics and context-suggestion dismissal persistence with owner-scoped API procedures.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0015_nasty_meteorite.sql", "api/drizzle/meta/0015_snapshot.json", "api/drizzle/meta/_journal.json", "api/src/trpc/routers/knowledge.ts", "api/src/trpc/router.ts"],
+      "user_visible_effect": "Topics survive reload, Topic detail can gather related objects, and dismissing a surfaced Note reduces future suggestions without deleting the Note."
+    },
+    {
+      "summary": "Added Knowledge search and Active Topics to Notes, Topic detail pages, and Relevant Notes sections in Project and Focus context.",
+      "kind": "ui",
+      "affected_refs": ["web/src/routes/notes/index.tsx", "web/src/routes/topics/$topicId.tsx", "web/src/components/contextual-notes.tsx", "web/src/routes/projects/$projectId.tsx", "web/src/routes/focus.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "Users can search knowledge, open Topic bundles, and see sourced relevant Notes where current work starts without turning Topics into Today commitments."
+    },
+    {
+      "summary": "Added a real-browser Ticket 16 journey covering exact search, semantic search, Topic search, contextual resurfacing, weak-match omission, dismissal, Topic bundling, Today exclusion, and post-dismissal Note preservation.",
+      "kind": "verification",
+      "affected_refs": ["e2e/topic-search.spec.ts"],
+      "user_visible_effect": "The full behavior is verified through the product surface and durable database boundary."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Semantic search uses a lightweight deterministic lexical heuristic based on normalized meaningful terms.",
+      "rationale": "The ticket requires semantic relevance but forbids fake AI claims; the current codebase has no frozen AI or embedding provider.",
+      "alternatives": ["Introduce an embedding provider", "Label all non-exact results as semantic without explanation"],
+      "consequences": "Search is honest, locally testable, deterministic, and explains matched terms, but it does not provide embedding-grade semantic understanding.",
+      "reversal_conditions": "A future accepted AI/embedding decision can replace the heuristic if it preserves exact/semantic separation, explanation, privacy, and tests."
+    },
+    {
+      "statement": "Topics are durable private knowledge objects, not executable Today work.",
+      "rationale": "Ticket 16 requires Topic bundles while explicitly prohibiting Topic-only work from Today.",
+      "alternatives": ["Model Topics as Projects", "Create implicit Today work from active Topics"],
+      "consequences": "Topics can organize knowledge and be searched without violating the Today boundary.",
+      "reversal_conditions": "A future ticket may add explicit Task or Project representation from a Topic, but Today must still show only executable accepted work."
+    },
+    {
+      "statement": "Dismissal feedback is scoped to Project context and records matched terms rather than deleting or mutating the Note.",
+      "rationale": "The ticket requires reducing similar future resurfacing without deleting content or silently changing knowledge.",
+      "alternatives": ["Archive the Note", "Hide the Note globally", "Ignore dismissal feedback after the click"],
+      "consequences": "The same Note remains searchable and inspectable while similar suggestions in that Project context are suppressed.",
+      "reversal_conditions": "A later preference model can widen feedback scope if it keeps content immutable and owner-controlled."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/knowledge.test.ts",
+      "summary": "Focused Ticket 16 domain tests passed 7/7, covering exact/semantic separation, Topic search, weak-match omission, contextual resurfacing, dismissal suppression, Topic bundle gathering, and resolved-Question omission.",
+      "evidence_refs": ["api/src/domain/knowledge.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final Topic search review fix.",
+      "evidence_refs": ["api/src/domain/knowledge.ts", "api/src/trpc/routers/knowledge.ts", "web/src/components/contextual-notes.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 310/310.",
+      "evidence_refs": ["api/src/domain/knowledge.test.ts"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "Fresh database migration from 0000 through 0015 applied successfully after dropping both schemas.",
+      "evidence_refs": ["api/drizzle/0015_nasty_meteorite.sql", "api/drizzle/meta/0015_snapshot.json"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/topic-search.spec.ts",
+      "summary": "Focused Ticket 16 browser journey passed 1/1, proving exact search, semantic search, Topic search, contextual resurfacing, weak omission, dismissal, Topic bundle gathering, Today exclusion, and post-dismissal Note preservation.",
+      "evidence_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-search-results.png", ".scratch/ticket-16-project-context.png", ".scratch/ticket-16-topic-page.png"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passed 53/53 with Ticket 16 included and no regressions.",
+      "evidence_refs": ["e2e/topic-search.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed. The root API browser-target tls/perf_hooks warning remains documented pre-existing technical debt.",
+      "evidence_refs": ["web/package.json"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "Whitespace/error diff check passed.",
+      "evidence_refs": ["api/src/domain/knowledge.ts", "web/src/routes/notes/index.tsx", "e2e/topic-search.spec.ts"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "manual /code-review pass over Ticket 16 diff",
+      "summary": "Review found and fixed a blocking search-contract gap before final verification: Topics are now searched as first-class knowledge items and non-current Questions are excluded from Topic current Questions.",
+      "evidence_refs": [".scratch/ticket-16-code-review.md"]
+    }
+  ],
+  "acceptance_evidence": [
+    {
+      "criterion": "Search labels exact and semantic matches separately and explains semantic relevance.",
+      "scenario": "Search Notes screen queries exact phrase 'Focus retrieval constraints' and semantic phrase 'session context retrieval'.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "Exact matches region shows 'Exact match · note'; Semantic matches region shows 'Semantic match · note' and 'Matched related terms'.",
+      "artifact_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-search-results.png"]
+    },
+    {
+      "criterion": "A Topic gathers current Questions, important Notes, sources, claims, related Projects, and drafts.",
+      "scenario": "Topic 'Focus interaction context' is opened after creating a sourced Note, active Project, and Project Question.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "Topic page regions show Current Questions, Important Notes, Sources, Claims, Related Projects, and Drafts with the expected Focus records.",
+      "artifact_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-topic-page.png"]
+    },
+    {
+      "criterion": "Strongly relevant Notes can appear in Project or Focus context with relevance and integrity visible.",
+      "scenario": "Project context for 'Focus interaction architecture' loads Relevant Notes.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "Relevant Notes region shows 'Focus retrieval constraints', 'Relevance:', 'Direct quotation', and source reference text.",
+      "artifact_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-project-context.png"]
+    },
+    {
+      "criterion": "Weak matches are omitted, and dismissing a suggestion can reduce similar future resurfacing without deleting content.",
+      "scenario": "Weak 'Pricing archive' Note is created, then the relevant Focus Note is dismissed from Project context and searched again.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "'Pricing archive' count is 0 in semantic/context regions; after Dismiss the Relevant Notes region count is 0; later exact search still finds 'Focus retrieval constraints'.",
+      "artifact_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-project-context.png"]
+    },
+    {
+      "criterion": "A Topic without executable representation never appears on Today as work.",
+      "scenario": "Standalone Topic 'Standalone reflection archive' exists while Today Build is opened.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "Today Build shows the active Project radio and zero radios matching 'Standalone reflection archive'.",
+      "artifact_refs": ["e2e/topic-search.spec.ts"]
+    },
+    {
+      "criterion": "An end-to-end test proves exact search, semantic search, contextual resurfacing, omission, and dismissal.",
+      "scenario": "Single production-browser Ticket 16 journey covers the complete acceptance path through signup, Notes, Project, Topic, and Today.",
+      "invocation": "bunx playwright test e2e/topic-search.spec.ts",
+      "binary_observable": "Playwright reports 1 passed; screenshots are non-empty PNG artifacts.",
+      "artifact_refs": ["e2e/topic-search.spec.ts", ".scratch/ticket-16-search-results.png", ".scratch/ticket-16-project-context.png", ".scratch/ticket-16-topic-page.png"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 16 search results screenshot",
+      "description": "Fresh browser capture of Knowledge search after semantic search.",
+      "refs": [".scratch/ticket-16-search-results.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Ticket 16 Project context screenshot",
+      "description": "Fresh browser capture of Relevant Notes with relevance, integrity, sources, and Dismiss.",
+      "refs": [".scratch/ticket-16-project-context.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Ticket 16 Topic bundle screenshot",
+      "description": "Fresh browser capture of Topic detail sections for Questions, Notes, sources, claims, Projects, and drafts.",
+      "refs": [".scratch/ticket-16-topic-page.png"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Replace deterministic lexical semantic search only after an accepted AI retrieval decision",
+      "description": "The current heuristic is honest and deterministic but intentionally lightweight. A future embedding-backed implementation should preserve explanation, privacy, exact/semantic separation, and dismissal behavior.",
+      "agent_priority": 2,
+      "priority_rationale": "The current slice meets Ticket 16 without introducing an unfrozen provider; richer retrieval can wait for an explicit AI/search architecture decision.",
+      "expected_value": "Broader semantic recall for synonyms and paraphrases while retaining the visible integrity contract.",
+      "consequence_if_ignored": "Search remains deterministic and narrower than embedding-grade retrieval.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "medium"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Separate the API production build target",
+      "description": "Make the API bundle explicitly target Bun or Node so the root build no longer reports browser-target errors for tls and perf_hooks.",
+      "agent_priority": 2,
+      "priority_rationale": "The warning predates Ticket 16 and does not affect typecheck, runtime tests, migrations, or the web production build gate.",
+      "expected_value": "Root production verification reports a clean result for both workspaces.",
+      "consequence_if_ignored": "Future build verification must continue distinguishing the known API target warning from regressions.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

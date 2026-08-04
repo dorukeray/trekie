@@ -130,6 +130,9 @@ export const noteSourceIntegrityEnum = pgEnum('note_source_integrity', [
   'ai_generated',
 ])
 
+/** Topic lifecycle from M06 §5.2. Topics are knowledge, not executable work. */
+export const topicStatusEnum = pgEnum('topic_status', ['active', 'archived'])
+
 export type NoteContentBlockMetadata = {
   id: string
   text: string
@@ -1279,6 +1282,73 @@ export const projectFiles = pgTable(
   ],
 )
 
+/**
+ * A Topic organizes a long-running field of inquiry without becoming a
+ * Project (M05 §4.23). It has no completion state and is never eligible Today
+ * work unless represented by a separate Task or active Project.
+ */
+export const topics = pgTable(
+  'topics',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // --- M06 §5.1 universal object fields ---
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    name: text('name').notNull(),
+    summary: text('summary'),
+    status: topicStatusEnum('status').notNull().default('active'),
+  },
+  (table) => [
+    index('topics_owner_idx').on(table.ownerId),
+    index('topics_status_idx').on(table.status),
+  ],
+)
+
+/**
+ * Read-only resurfacing feedback (NOTE-07). Dismissal reduces similar future
+ * suggestions; it never deletes, unlinks, archives, or rewrites the Note.
+ */
+export const contextSuggestionDismissals = pgTable(
+  'context_suggestion_dismissals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, {
+      onDelete: 'cascade',
+    }),
+    noteId: uuid('note_id')
+      .notNull()
+      .references(() => notes.id, { onDelete: 'cascade' }),
+    contextTerms: jsonb('context_terms').$type<Array<string>>().notNull(),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('context_suggestion_dismissals_owner_idx').on(table.ownerId),
+    index('context_suggestion_dismissals_project_idx').on(table.projectId),
+    index('context_suggestion_dismissals_note_idx').on(table.noteId),
+  ],
+)
+
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
@@ -1302,3 +1372,6 @@ export type Note = typeof notes.$inferSelect
 export type FileReference = typeof fileReferences.$inferSelect
 export type ProjectNote = typeof projectNotes.$inferSelect
 export type ProjectFile = typeof projectFiles.$inferSelect
+export type Topic = typeof topics.$inferSelect
+export type ContextSuggestionDismissal =
+  typeof contextSuggestionDismissals.$inferSelect

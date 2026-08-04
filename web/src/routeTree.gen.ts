@@ -20,6 +20,7 @@ import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
 import { Route as NotesNewRouteImport } from './routes/notes/new'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as ProjectsProjectIdRouteImport } from './routes/projects/$projectId'
+import { Route as TopicsTopicIdRouteImport } from './routes/topics/$topicId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,6 +77,11 @@ const ProjectsProjectIdRoute = ProjectsProjectIdRouteImport.update({
   path: '/projects/$projectId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TopicsTopicIdRoute = TopicsTopicIdRouteImport.update({
+  id: '/topics/$topicId',
+  path: '/topics/$topicId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/topics/$topicId': typeof TopicsTopicIdRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -100,6 +107,7 @@ export interface FileRoutesByTo {
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/topics/$topicId': typeof TopicsTopicIdRoute
   '/notes': typeof NotesIndexRoute
   '/projects': typeof ProjectsIndexRoute
 }
@@ -114,6 +122,7 @@ export interface FileRoutesById {
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
+  '/topics/$topicId': typeof TopicsTopicIdRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -129,6 +138,7 @@ export interface FileRouteTypes {
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
+    | '/topics/$topicId'
     | '/notes/'
     | '/projects/'
   fileRoutesByTo: FileRoutesByTo
@@ -142,6 +152,7 @@ export interface FileRouteTypes {
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
+    | '/topics/$topicId'
     | '/notes'
     | '/projects'
   id:
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
+    | '/topics/$topicId'
     | '/notes/'
     | '/projects/'
   fileRoutesById: FileRoutesById
@@ -169,6 +181,7 @@ export interface RootRouteChildren {
   NotesNoteIdRoute: typeof NotesNoteIdRoute
   NotesNewRoute: typeof NotesNewRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
+  TopicsTopicIdRoute: typeof TopicsTopicIdRoute
   NotesIndexRoute: typeof NotesIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
@@ -252,6 +265,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsProjectIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/topics/$topicId': {
+      id: '/topics/$topicId'
+      path: '/topics/$topicId'
+      fullPath: '/topics/$topicId'
+      preLoaderRoute: typeof TopicsTopicIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -265,6 +285,7 @@ const rootRouteChildren: RootRouteChildren = {
   NotesNoteIdRoute: NotesNoteIdRoute,
   NotesNewRoute: NotesNewRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
+  TopicsTopicIdRoute: TopicsTopicIdRoute,
   NotesIndexRoute: NotesIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }

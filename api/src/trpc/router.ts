@@ -1,0 +1,26 @@
+import { t } from './procedures.ts'
+import { authRouter } from './routers/auth.ts'
+import { capturesRouter } from './routers/captures.ts'
+import { dependenciesRouter } from './routers/dependencies.ts'
+import { focusRouter } from './routers/focus.ts'
+import { inboxRouter } from './routers/inbox.ts'
+import { knowledgeRouter } from './routers/knowledge.ts'
+import { notesRouter } from './routers/notes.ts'
+import { plansRouter } from './routers/plans.ts'
+import { projectsRouter } from './routers/projects.ts'
+import { questionsRouter } from './routers/questions.ts'
+
+export const appRouter = t.router({
+  auth: authRouter,
+  captures: capturesRouter,
+  inbox: inboxRouter,
+  projects: projectsRouter,
+  plans: plansRouter,
+  focus: focusRouter,
+  questions: questionsRouter,
+  dependencies: dependenciesRouter,
+  notes: notesRouter,
+  knowledge: knowledgeRouter,
+})
+
+export type AppRouter = typeof appRouter

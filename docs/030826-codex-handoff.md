@@ -68,9 +68,9 @@ bun run db:generate  # after changing api/src/db/schema.ts
 
 e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
 
-## 5. Current state (as of 2026-08-04 ~01:45)
+## 5. Current state (as of 2026-08-04 ~16:40)
 
-**Tickets 01–15 are `done`**, verified through the real surface:
+**Tickets 01–16 are `done`**, verified through the real surface:
 
 - 01 private workspace + first Capture; 02 Capture → active Project;
 - 03 accepted reload-durable Today plan; 04 first complete Focus continuity loop;
@@ -87,6 +87,10 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
 - 10 Dependencies — open Dependencies mark affected Tasks honestly Blocked/Waiting
   while surfacing alternative work; resolving **proposes** unblocking which the user
   must accept; cancel/reopen preserves history + affected relationships.
+- 16 Topic, search, and context resurfacing — exact and deterministic semantic
+  knowledge search, durable private Topics, Topic bundles, integrity-visible
+  Project/Focus Note resurfacing, weak-match omission, dismissal feedback, and
+  Today exclusion for standalone Topics.
 
 **Suite baseline after Tickets 11–13:** 294 vitest, 47 production e2e, API and
 web typecheck clean, web build clean, and migrations 0000–0012 apply from a fully
@@ -216,13 +220,12 @@ Summary of what binds every agent:
   external state/failing invariant, submit a Work Report. Do NOT start a downstream
   ticket or invent Trekie state to work around a blocker.
 
-### Frontier after 15
+### Frontier after 16
 
-Tickets **16, 17, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
+Tickets **17, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
 tickets) and may run in any order / in parallel — their implementation areas are
 independent:
 
-- 16 Topic, search, and context resurfacing
 - 17 Calendar constraints + Routines
 - 19 Recovery Today after absence
 - 20 Daily Review + close day
@@ -231,8 +234,8 @@ independent:
 - 31 Invite a co-founder to a shared Project
 - 33 Pair an agent + one receipt-only Work Report (MCP ingestion surface)
 
-Ticket 12 is complete after 09+10+11; Ticket 15 is complete and therefore 16 is
-now unblocked; 18 needs 17; 34 needs 33.
+Ticket 12 is complete after 09+10+11; Ticket 16 is complete after 15; 18 needs
+17; 34 needs 33.
 Ticket 42 is the final real-workday grill.
 
 ## 7. Verification gates (run in this order, fix until green)
@@ -334,7 +337,40 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 
 ## 13. Immediate next step
 
-1. Tickets 11, 12, 13, 14, and 15 are complete; their work reports and journal
+1. Tickets 11, 12, 13, 14, 15, and 16 are complete; their work reports and journal
    entries are on disk.
 2. Recalculate the frontier from ticket blockers. Then continue with the next
-   unblocked tickets: 16, 17, 19, 20, 22, 23, 31, or 33.
+   unblocked tickets: 17, 19, 20, 22, 23, 31, or 33.
+
+---
+
+## 2026-08-04 — Ticket 16 closed
+
+### Ticket 16 — Search Topics and resurface relevant knowledge ✅ done
+- Added durable private Topics and a deterministic knowledge search surface that
+  searches Notes, Topics, Questions, and Projects while separating exact matches
+  from semantic lexical matches with explicit relevance explanations.
+- Topic detail gathers current Questions, important Notes, source references,
+  user-claim blocks, related Projects, and draft Notes without making standalone
+  Topics executable Today work.
+- Project and Focus context now resurface strongly relevant Notes with visible
+  relevance, integrity labels, source references, and a Dismiss control. Dismissal
+  suppresses the exact suggestion and similar future resurfacing without deleting
+  the underlying Note.
+
+### Gates
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 310/310.
+- Reset migration 0000→0015 ✓ after dropping both `public` and `drizzle` schemas.
+- `bunx playwright test e2e/topic-search.spec.ts` ✓ 1/1.
+- `bun run test:e2e` ✓ 53/53.
+- `bun run --filter @trekie/web build` ✓.
+- `git diff --check` ✓.
+- Fresh screenshots: `.scratch/ticket-16-search-results.png`,
+  `.scratch/ticket-16-project-context.png`, `.scratch/ticket-16-topic-page.png`.
+  Root build still prints the documented pre-existing API browser-target
+  `tls`/`perf_hooks` warning.
+
+### Next
+- Frontier after 16: 17, 19, 20, 22, 23, 31, 33. Tickets 18, 21, and 34 remain
+  blocked by their declared dependencies.

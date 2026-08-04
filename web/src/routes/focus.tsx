@@ -1,0 +1,1187 @@
+import { useEffect, useState } from 'react'
+import { Link, createFileRoute, redirect } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
+import { TRPCClientError } from '@trpc/client'
+import { AppShell } from '../components/app-shell.tsx'
+import { CaptureDialog } from '../components/capture-dialog.tsx'
+import { ContextualNotes } from '../components/contextual-notes.tsx'
+import {
+  AVAILABILITY_LABELS,
+  ORIGIN_LABELS,
+  SOURCE_INTEGRITY_LABELS,
+} from '../components/status-labels.ts'
+import { trpcClient, queryClient, trpc } from '../main.tsx'
+
+type ActiveFocusView = {
+  id: string
+  projectId: string
+  projectName: string
+  intendedOutput: string
+  firstAction: string
+  currentAction: string
+  durationMinutes: number
+  startedAt: string
+  state: string
+  notes: string
+  pausedAt: string | null
+  accumulatedPauseMs: number
+}
+
+type BlockedStateView = {
+  sessionId: string
+  projectId: string
+  projectName: string
+  intendedOutput: string
+  currentAction: string
+  blocker: {
+    id: string
+    type: string
+    description: string | null
+    intervention: string | null
+    expectedEffect: string | null
+    priorAction: string | null
+    status: string
+  } | null
+}
+
+const BLOCKER_OPTIONS = [
+  { value: 'unclear-scope', label: 'Unclear scope' },
+  { value: 'missing-information', label: 'Missing information' },
+  { value: 'dependency', label: 'Dependency' },
+  { value: 'technical', label: 'Technical' },
+  { value: 'decision', label: 'Decision' },
+  { value: 'access', label: 'Access' },
+  { value: 'environment', label: 'Environment' },
+] as const
+
+type ResumeState = {
+  projectId: string
+  projectName: string
+  projectStatus: string
+  nextAction: string | null
+  lastClose: {
+    result: string
+    progressSummary: string
+    remainingIssue: string | null
+    nextAction: string | null
+    restartSummary: string | null
+    closedAt: string
+  } | null
+}
+
+type PlanView = {
+  id: string
+  date: string
+  capacity: 'high' | 'normal' | 'reduced'
+  status: string
+  mainProjectId: string
+  mainProjectName: string
+  mainProjectPurpose: string
+  currentTaskText: string
+  reasoning: string
+  createdAt: string
+}
+
+/** M05 §4.4: the four preset durations, ten-minute start included (PREP-04). */
+const DURATION_OPTIONS = [10, 25, 50, 80] as const
+
+/** M05 §4.7: the five result choices; none is assumed (CLOSE-01). */
+const RESULT_OPTIONS = [
+  { value: 'completed', label: 'Completed' },
+  { value: 'meaningful_progress', label: 'Meaningful progress' },
+  { value: 'blocked', label: 'Blocked' },
+  { value: 'interrupted', label: 'Interrupted' },
+  { value: 'stopped_intentionally', label: 'Stopped intentionally' },
+] as const
+
+export const Route = createFileRoute('/focus')({
+  loader: async () => {
+    const user = await queryClient.fetchQuery(
+      trpc.auth.getCurrentUser.queryOptions(),
+    )
+    if (!user) throw redirect({ to: '/signin' })
+
+    const date = new Date().toLocaleDateString('en-CA')
+    const [activeSession, plan] = await Promise.all([
+      queryClient.fetchQuery(trpc.focus.getActiveFocus.queryOptions()),
+      queryClient.fetchQuery(trpc.plans.getTodayPlan.queryOptions({ date })),
+    ])
+
+    const blockedState =
+      activeSession?.state === 'blocked'
+        ? await queryClient.fetchQuery(
+            trpc.focus.getBlockedState.queryOptions(),
+          )
+        : null
+
+    const resumeState = plan
+      ? await queryClient.fetchQuery(
+          trpc.focus.getResumeState.queryOptions({
+            projectId: plan.mainProjectId,
+          }),
+        )
+      : null
+
+    return {
+      user,
+      activeSession: activeSession as ActiveFocusView | null,
+      blockedState: (blockedState ?? null) as BlockedStateView | null,
+      plan: plan as PlanView | null,
+      resumeState: resumeState as ResumeState | null,
+    }
+  },
+  component: FocusPage,
+  pendingComponent: FocusPending,
+})
+
+function FocusPending() {
+  return (
+    <div className="px-6 py-8 md:px-12" aria-busy="true">
+      <p className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+        Loading Focus…
+      </p>
+    </div>
+  )
+}
+
+type Mode = 'prep' | 'active' | 'paused' | 'blocked' | 'closing' | 'resume' | 'no-plan'
+
+function FocusPage() {
+  const { user, activeSession, blockedState: initialBlocked, plan, resumeState } = Route.useLoaderData()
+
+  const [session, setSession] = useState<ActiveFocusView | null>(activeSession)
+  const [blockedState, setBlockedState] = useState<BlockedStateView | null>(
+    initialBlocked,
+  )
+  const [resume, setResume] = useState<ResumeState | null>(resumeState)
+  const [prefillAction, setPrefillAction] = useState<string | null>(null)
+  const [closingSessionId, setClosingSessionId] = useState<string | null>(null)
+  const [initialResult, setInitialResult] = useState<string | null>(null)
+
+  const [mode, setMode] = useState<Mode>(() => {
+    if (activeSession?.state === 'blocked') return 'blocked'
+    if (activeSession?.state === 'paused') return 'paused'
+    if (activeSession) return 'active'
+    if (resumeState?.lastClose) return 'resume'
+    if (plan?.status === 'accepted') return 'prep'
+    return 'no-plan'
+  })
+
+  return (
+    <AppShell
+      email={user.email}
+      inboxCount={0}
+      hideNav={mode === 'active' || mode === 'blocked' || mode === 'paused'}
+    >
+      {mode === 'no-plan' ? (
+        <NoPlanState />
+      ) : mode === 'prep' ? (
+        <PrepScreen
+          plan={plan!}
+          initialAction={prefillAction ?? plan!.currentTaskText}
+          onStarted={(started) => {
+            setSession(started)
+            setMode('active')
+          }}
+        />
+      ) : mode === 'active' && session ? (
+        <ActiveScreen
+          session={session}
+          onFinish={() => {
+            setClosingSessionId(session.id)
+            setMode('closing')
+          }}
+          onBlocked={(blocked) => {
+            setBlockedState(blocked)
+            setMode('blocked')
+          }}
+          onPaused={(paused) => {
+            setSession(paused)
+            setMode('paused')
+          }}
+        />
+      ) : mode === 'paused' && session ? (
+        <PausedScreen
+          session={session}
+          onResume={async () => {
+            const resumed = await trpcClient.focus.resumeSession.mutate({
+              focusSessionId: session.id,
+            })
+            setSession(resumed)
+            setMode('active')
+          }}
+          onFinish={() => {
+            setClosingSessionId(session.id)
+            setMode('closing')
+          }}
+        />
+      ) : mode === 'blocked' && blockedState ? (
+        <BlockedScreen
+          blocked={blockedState}
+          onResume={(resumed) => {
+            setSession(resumed)
+            setBlockedState(null)
+            setMode('active')
+          }}
+          onEndSession={(sessionId) => {
+            setClosingSessionId(sessionId)
+            setInitialResult('blocked')
+            setMode('closing')
+          }}
+        />
+      ) : mode === 'closing' && closingSessionId ? (
+        <ClosingScreen
+          sessionId={closingSessionId}
+          initialResult={initialResult}
+          onSaved={(nextResume) => {
+            setResume(nextResume)
+            setClosingSessionId(null)
+            setInitialResult(null)
+            setMode('resume')
+          }}
+        />
+      ) : resume ? (
+        <ResumeScreen
+          resume={resume}
+          onPrepareNext={() => {
+            setPrefillAction(resume.nextAction)
+            setMode('prep')
+          }}
+        />
+      ) : (
+        <NoPlanState />
+      )}
+    </AppShell>
+  )
+}
+
+/** M09 §7.1: an honest empty state — Focus needs an accepted plan to start. */
+function NoPlanState() {
+  return (
+    <section className="mt-6 max-w-[640px]">
+      <h2 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        Nothing to focus on yet
+      </h2>
+      <p className="mt-4 text-[length:var(--text-base)] leading-[var(--leading-reading)] text-[var(--color-text-secondary)]">
+        Focus starts from today's plan. Build a plan for one Main outcome and
+        its next step, then come back here to begin.
+      </p>
+      <Link
+        to="/today"
+        className="mt-6 inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)]"
+      >
+        Go to Today
+      </Link>
+    </section>
+  )
+}
+
+/**
+ * M05 §4.3 / PREP-01..04: intended output, first action, and duration are
+ * present; Begin is unavailable until the output and action are named.
+ */
+function PrepScreen({
+  plan,
+  initialAction,
+  onStarted,
+}: {
+  plan: PlanView
+  initialAction: string
+  onStarted: (session: ActiveFocusView) => void
+}) {
+  const [intendedOutput, setIntendedOutput] = useState('')
+  const [firstAction, setFirstAction] = useState(initialAction)
+  const [duration, setDuration] = useState<number>(50)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const canStart = intendedOutput.trim().length > 0 && firstAction.trim().length > 0
+
+  async function start() {
+    setStarting(true)
+    setError(null)
+    try {
+      const started = await trpcClient.focus.startFocus.mutate({
+        projectId: plan.mainProjectId,
+        intendedOutput,
+        firstAction,
+        durationMinutes: duration,
+        startCapacity: plan.capacity,
+      })
+      onStarted(started)
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not start the session. Nothing was changed — try again.',
+      )
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  return (
+    <section aria-label="Focus preparation" className="mt-6 max-w-[640px]">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        {plan.mainProjectName} · {plan.currentTaskText}
+      </p>
+      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        Prepare your Focus
+      </h2>
+
+      <div className="mt-6 flex flex-col gap-5">
+        <label className="flex flex-col gap-2">
+          <span className="text-[length:var(--text-sm)] font-medium">
+            Intended output
+          </span>
+          <textarea
+            value={intendedOutput}
+            onChange={(event) => setIntendedOutput(event.target.value)}
+            rows={3}
+            placeholder="What will exist when this session is done?"
+            className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+          />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="text-[length:var(--text-sm)] font-medium">
+            First action
+          </span>
+          <input
+            value={firstAction}
+            onChange={(event) => setFirstAction(event.target.value)}
+            className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-base)] focus:border-[var(--color-accent)] focus:outline-none"
+          />
+        </label>
+
+        <fieldset>
+          <legend className="text-[length:var(--text-sm)] font-medium">
+            Duration
+          </legend>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {DURATION_OPTIONS.map((minutes) => (
+              <label
+                key={minutes}
+                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+              >
+                <input
+                  type="radio"
+                  name="duration"
+                  value={minutes}
+                  checked={duration === minutes}
+                  onChange={() => setDuration(minutes)}
+                  className="sr-only"
+                />
+                {minutes} min
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+
+      {error ? (
+        <p role="alert" className="mt-4 text-[length:var(--text-sm)] text-[var(--color-critical)]">
+          {error}
+        </p>
+      ) : null}
+
+      <ContextualNotes projectId={plan.mainProjectId} intendedOutput={intendedOutput} />
+
+      <button
+        type="button"
+        onClick={() => void start()}
+        disabled={!canStart || starting}
+        className="mt-6 min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+      >
+        {starting ? 'Starting…' : 'Start Focus'}
+      </button>
+    </section>
+  )
+}
+
+/** Elapsed whole seconds since the session started, excluding pause durations. */
+function useElapsed(startedAt: string, state: string, pausedAt: string | null, accumulatedPauseMs: number) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (state === 'paused') return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [state])
+  const pausedMs =
+    state === 'paused' && pausedAt
+      ? now - new Date(pausedAt).getTime()
+      : 0
+  const totalPauseMs = accumulatedPauseMs + pausedMs
+  return Math.max(0, Math.floor((now - new Date(startedAt).getTime() - totalPauseMs) / 1000))
+}
+
+function formatClock(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`
+}
+
+function ActiveScreen({
+  session,
+  onFinish,
+  onBlocked,
+  onPaused,
+}: {
+  session: ActiveFocusView
+  onFinish: () => void
+  onBlocked: (blocked: BlockedStateView) => void
+  onPaused: (paused: ActiveFocusView) => void
+}) {
+  const elapsed = useElapsed(session.startedAt, session.state, session.pausedAt, session.accumulatedPauseMs)
+  const timeUp = elapsed >= session.durationMinutes * 60
+  const [reporting, setReporting] = useState(false)
+  const [pausing, setPausing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notes, setNotes] = useState(session.notes)
+  const [captureOpen, setCaptureOpen] = useState(false)
+
+  async function reportBlocked() {
+    setReporting(true)
+    setError(null)
+    try {
+      const blocked = await trpcClient.focus.blockSession.mutate({
+        focusSessionId: session.id,
+      })
+      onBlocked(blocked)
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not report the blocker. Nothing was changed — try again.',
+      )
+    } finally {
+      setReporting(false)
+    }
+  }
+
+  async function pauseSession() {
+    setPausing(true)
+    setError(null)
+    try {
+      const paused = await trpcClient.focus.pauseSession.mutate({
+        focusSessionId: session.id,
+        notes,
+      })
+      onPaused(paused)
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not pause the session. Nothing was changed — try again.',
+      )
+    } finally {
+      setPausing(false)
+    }
+  }
+
+  async function saveNotes() {
+    try {
+      await trpcClient.focus.updateNotes.mutate({
+        focusSessionId: session.id,
+        notes,
+      })
+    } catch {
+      // Silent — notes are best-effort autosave (M05 §4.4)
+    }
+  }
+
+  return (
+    <section aria-label="Active Focus" className="mx-auto mt-10 max-w-[640px]">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        {session.projectName}
+      </p>
+      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        {session.intendedOutput}
+      </h2>
+
+      <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+        <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+          Current action
+        </p>
+        <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+          {session.currentAction}
+        </p>
+      </div>
+
+      <p
+        aria-live="polite"
+        className="mt-6 text-center text-[length:var(--text-4xl)] font-semibold tabular-nums tracking-tight"
+      >
+        {formatClock(elapsed)}
+      </p>
+      <p className="mt-1 text-center text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+        of {session.durationMinutes} minutes
+      </p>
+
+      {timeUp ? (
+        <p className="mt-4 text-center text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+          Time's up — you can continue or finish.
+        </p>
+      ) : null}
+
+      <label className="mt-6 flex flex-col gap-2">
+        <span className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+          Progress notes
+        </span>
+        <textarea
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          onBlur={() => void saveNotes()}
+          rows={3}
+          placeholder="What progress have you made?"
+          className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+        />
+      </label>
+
+      {error ? (
+        <p role="alert" className="mt-4 text-center text-[length:var(--text-sm)] text-[var(--color-critical)]">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="mt-8 flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={onFinish}
+          className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-6 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)]"
+        >
+          Finish
+        </button>
+        <button
+          type="button"
+          onClick={() => void reportBlocked()}
+          disabled={reporting}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-6 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-60"
+        >
+          {reporting ? 'Reporting…' : "I'm blocked"}
+        </button>
+        <button
+          type="button"
+          onClick={() => void pauseSession()}
+          disabled={pausing}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-6 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)] disabled:opacity-60"
+        >
+          {pausing ? 'Pausing…' : 'Pause'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setCaptureOpen(true)}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-6 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)]"
+        >
+          Capture interruption
+        </button>
+      </div>
+
+      {captureOpen ? (
+        <CaptureDialog onClose={() => setCaptureOpen(false)} />
+      ) : null}
+    </section>
+  )
+}
+
+/**
+ * M05 §4.6: Paused Focus. Pause is not a failure state; no shame, no false
+ * urgency, no congratulatory language. Plain, factual. Shows intended output,
+ * elapsed time, last note, Resume Focus + Finish.
+ */
+function PausedScreen({
+  session,
+  onResume,
+  onFinish,
+}: {
+  session: ActiveFocusView
+  onResume: () => void
+  onFinish: () => void
+}) {
+  const elapsed = useElapsed(session.startedAt, session.state, session.pausedAt, session.accumulatedPauseMs)
+  const [resuming, setResuming] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [captureOpen, setCaptureOpen] = useState(false)
+
+  async function handleResume() {
+    setResuming(true)
+    setError(null)
+    try {
+      await onResume()
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not resume the session. Try again.',
+      )
+    } finally {
+      setResuming(false)
+    }
+  }
+
+  return (
+    <section aria-label="Paused Focus" className="mx-auto mt-10 max-w-[640px]">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        {session.projectName}
+      </p>
+      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        {session.intendedOutput}
+      </h2>
+
+      <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+        <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+          Elapsed time
+        </p>
+        <p className="mt-1 text-[length:var(--text-2xl)] font-semibold tabular-nums">
+          {formatClock(elapsed)}
+        </p>
+      </div>
+
+      {session.notes ? (
+        <div className="mt-4 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+          <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+            Last note
+          </p>
+          <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+            {session.notes}
+          </p>
+        </div>
+      ) : null}
+
+      <p className="mt-4 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+        This session is paused. Resume when you're ready.
+      </p>
+
+      {error ? (
+        <p role="alert" className="mt-4 text-[length:var(--text-sm)] text-[var(--color-critical)]">
+          {error}
+        </p>
+      ) : null}
+
+      <div className="mt-6 flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={() => void handleResume()}
+          disabled={resuming}
+          className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-6 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+        >
+          {resuming ? 'Resuming…' : 'Resume Focus'}
+        </button>
+        <button
+          type="button"
+          onClick={onFinish}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-6 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)]"
+        >
+          Finish session
+        </button>
+        <button
+          type="button"
+          onClick={() => setCaptureOpen(true)}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-6 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)]"
+        >
+          Capture interruption
+        </button>
+      </div>
+
+      {captureOpen ? (
+        <CaptureDialog onClose={() => setCaptureOpen(false)} />
+      ) : null}
+    </section>
+  )
+}
+
+function BlockedScreen({
+  blocked,
+  onResume,
+  onEndSession,
+}: {
+  blocked: BlockedStateView
+  onResume: (resumed: ActiveFocusView) => void
+  onEndSession: (sessionId: string) => void
+}) {
+  const [phase, setPhase] = useState<'diagnosis' | 'intervention'>(
+    blocked.blocker ? 'intervention' : 'diagnosis',
+  )
+  const [selectedType, setSelectedType] = useState<string>(
+    blocked.blocker?.type ?? '',
+  )
+  const [description, setDescription] = useState<string>(
+    blocked.blocker?.description ?? '',
+  )
+  const [editedIntervention, setEditedIntervention] = useState<string>(
+    blocked.blocker?.intervention ?? '',
+  )
+  const [activeBlocker, setActiveBlocker] = useState(
+    blocked.blocker ?? null,
+  )
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submitBlockerType() {
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await trpcClient.focus.classifyBlocker.mutate({
+        focusSessionId: blocked.sessionId,
+        blockerType: selectedType,
+        description: description || undefined,
+      })
+      setEditedIntervention(result.blocker?.intervention ?? '')
+      setActiveBlocker(result.blocker)
+      setPhase('intervention')
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not classify the blocker. Try again.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function applyIntervention() {
+    if (!activeBlocker) return
+    setLoading(true)
+    setError(null)
+    try {
+      const resumed = await trpcClient.focus.useIntervention.mutate({
+        focusSessionId: blocked.sessionId,
+        blockerId: activeBlocker.id,
+        appliedIntervention: editedIntervention,
+      })
+      onResume(resumed)
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not apply the intervention. Try again.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const interventionReady =
+    phase === 'intervention' && editedIntervention.trim().length > 0
+
+  return (
+    <section aria-label="Blocked Focus" className="mx-auto mt-10 max-w-[640px]">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        {blocked.projectName}
+      </p>
+      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        {blocked.intendedOutput}
+      </h2>
+
+      {activeBlocker?.priorAction ? (
+        <div className="mt-4 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+          <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+            Current action before blocker
+          </p>
+          <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+            {activeBlocker.priorAction}
+          </p>
+        </div>
+      ) : null}
+
+      {phase === 'diagnosis' && !activeBlocker ? (
+        <div className="mt-6 flex flex-col gap-5">
+          <fieldset>
+            <legend className="text-[length:var(--text-sm)] font-medium">
+              What is blocking you?
+            </legend>
+            <div className="mt-3 flex flex-col gap-2">
+              {BLOCKER_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+                >
+                  <input
+                    type="radio"
+                    name="blocker-type"
+                    value={option.value}
+                    checked={selectedType === option.value}
+                    onChange={() => setSelectedType(option.value)}
+                    className="sr-only"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <label className="flex flex-col gap-2">
+            <span className="text-[length:var(--text-sm)] font-medium">
+              Description (optional)
+            </span>
+            <textarea
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              rows={3}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+            />
+          </label>
+
+          {error ? (
+            <p role="alert" className="text-[length:var(--text-sm)] text-[var(--color-critical)]">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={() => void submitBlockerType()}
+            disabled={!selectedType || loading}
+            className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+          >
+            {loading ? 'Classifying…' : 'Classify blocker'}
+          </button>
+        </div>
+      ) : phase === 'intervention' || activeBlocker ? (
+        <div className="mt-6 flex flex-col gap-5">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+            <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+              Recommended intervention
+            </p>
+            <label className="mt-2 flex flex-col gap-2">
+              <textarea
+                value={editedIntervention}
+                onChange={(event) => setEditedIntervention(event.target.value)}
+                rows={3}
+                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+              />
+            </label>
+            {activeBlocker?.expectedEffect ? (
+              <p className="mt-2 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+                Expected effect: {activeBlocker.expectedEffect}
+              </p>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p role="alert" className="text-[length:var(--text-sm)] text-[var(--color-critical)]">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => void applyIntervention()}
+              disabled={!interventionReady || loading}
+              className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+            >
+              {loading ? 'Applying…' : 'Use this intervention'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onEndSession(blocked.sessionId)}
+              className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-5 text-[length:var(--text-sm)] font-medium hover:bg-[var(--color-surface-hover)]"
+            >
+              End session as blocked
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+/**
+ * M05 §4.7 / CLOSE-01..03: choosing a result never assumes one; the close
+ * fields are drafts until Save and close. An unfinished Active project cannot
+ * close without a next action.
+ */
+function ClosingScreen({
+  sessionId,
+  initialResult,
+  onSaved,
+}: {
+  sessionId: string
+  initialResult?: string | null
+  onSaved: (resume: ResumeState) => void
+}) {
+  const [result, setResult] = useState<string | null>(initialResult ?? null)
+  const [progressSummary, setProgressSummary] = useState('')
+  const [remainingIssue, setRemainingIssue] = useState('')
+  const [nextAction, setNextAction] = useState('')
+  const [restartSummary, setRestartSummary] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const meaningful = result === 'meaningful_progress'
+  const completed = result === 'completed'
+  const needsSummary = meaningful || completed
+  const canSave =
+    result !== null &&
+    (!needsSummary || progressSummary.trim().length > 0) &&
+    (!meaningful || remainingIssue.trim().length > 0) &&
+    nextAction.trim().length > 0
+
+  async function save() {
+    if (!result) return
+    setSaving(true)
+    setError(null)
+    try {
+      const resume = await trpcClient.focus.finishFocus.mutate({
+        focusSessionId: sessionId,
+        result,
+        progressSummary,
+        remainingIssue,
+        nextAction,
+        restartSummary,
+      })
+      onSaved(resume)
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not save the close. Nothing was changed — try again.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section aria-label="Session completion" className="mt-6 max-w-[640px]">
+      <h2 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        How did it go?
+      </h2>
+
+      <fieldset className="mt-6">
+        <legend className="text-[length:var(--text-sm)] font-medium">
+          Result
+        </legend>
+        <div className="mt-3 flex flex-col gap-2">
+          {RESULT_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+            >
+              <input
+                type="radio"
+                name="result"
+                value={option.value}
+                checked={result === option.value}
+                onChange={() => setResult(option.value)}
+                className="sr-only"
+              />
+              {option.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      {result ? (
+        <div className="mt-6 flex flex-col gap-5">
+          {needsSummary ? (
+            <label className="flex flex-col gap-2">
+              <span className="text-[length:var(--text-sm)] font-medium">
+                Progress summary
+              </span>
+              <textarea
+                value={progressSummary}
+                onChange={(event) => setProgressSummary(event.target.value)}
+                rows={3}
+                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+              />
+            </label>
+          ) : null}
+
+          {meaningful ? (
+            <label className="flex flex-col gap-2">
+              <span className="text-[length:var(--text-sm)] font-medium">
+                Remaining issue
+              </span>
+              <textarea
+                value={remainingIssue}
+                onChange={(event) => setRemainingIssue(event.target.value)}
+                rows={2}
+                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+              />
+            </label>
+          ) : null}
+
+          <label className="flex flex-col gap-2">
+            <span className="text-[length:var(--text-sm)] font-medium">
+              Next action
+            </span>
+            <input
+              value={nextAction}
+              onChange={(event) => setNextAction(event.target.value)}
+              className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-base)] focus:border-[var(--color-accent)] focus:outline-none"
+            />
+          </label>
+
+          <label className="flex flex-col gap-2">
+            <span className="text-[length:var(--text-sm)] font-medium">
+              Restart summary
+            </span>
+            <textarea
+              value={restartSummary}
+              onChange={(event) => setRestartSummary(event.target.value)}
+              rows={2}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
+            />
+          </label>
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="mt-4 text-[length:var(--text-sm)] text-[var(--color-critical)]">
+          {error}
+        </p>
+      ) : null}
+
+      <button
+        type="button"
+        onClick={() => void save()}
+        disabled={!canSave || saving}
+        className="mt-6 min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+      >
+        {saving ? 'Saving…' : 'Save and close'}
+      </button>
+    </section>
+  )
+}
+
+/**
+ * M05 §4.8 / RESUME-01..03: the Project stays unfinished; the accepted close
+ * is the source of the resume content, and Prepare next Focus opens
+ * preparation with the recorded next action.
+ */
+function ResumeScreen({
+  resume,
+  onPrepareNext,
+}: {
+  resume: ResumeState
+  onPrepareNext: () => void
+}) {
+  const close = resume.lastClose
+
+  return (
+    <section aria-label="Project resume" className="mt-6 max-w-[640px]">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        {resume.projectName} · {resume.projectStatus}
+      </p>
+      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+        Where you left off
+      </h2>
+
+      {close ? (
+        <div className="mt-6 flex flex-col gap-4">
+          <div className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+            <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+              Last session · {close.result}
+            </p>
+            <p className="mt-2 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+              {close.progressSummary}
+            </p>
+          </div>
+
+          {close.remainingIssue ? (
+            <div>
+              <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                Remaining issue
+              </p>
+              <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+                {close.remainingIssue}
+              </p>
+            </div>
+          ) : null}
+
+          {close.restartSummary ? (
+            <div>
+              <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                Restart summary
+              </p>
+              <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+                {close.restartSummary}
+              </p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+        <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+          Next action
+        </p>
+        <p className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+          {resume.nextAction ?? 'No next action yet.'}
+        </p>
+      </div>
+
+      {/* Project context (M13 §12.4, US-38): linked Notes and files with
+          source and origin visible, so resuming starts from what exists. */}
+      <LinkedProjectContext projectId={resume.projectId} />
+
+      <button
+        type="button"
+        onClick={onPrepareNext}
+        disabled={!resume.nextAction}
+        className="mt-6 min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+      >
+        Prepare next Focus
+      </button>
+    </section>
+  )
+}
+
+/**
+ * M13 §12.4 / US-38: Project context on Resume — the linked Notes and file
+ * references, with source and origin visible. An unavailable file reference
+ * still appears (its history is never removed).
+ */
+function LinkedProjectContext({ projectId }: { projectId: string }) {
+  const notesQuery = useQuery(trpc.notes.listProjectNotes.queryOptions(projectId))
+  const filesQuery = useQuery(trpc.notes.listProjectFiles.queryOptions(projectId))
+  const notes = notesQuery.data ?? []
+  const files = filesQuery.data ?? []
+
+  if (notes.length === 0 && files.length === 0) return null
+
+  return (
+    <div className="mt-6" aria-label="Project context">
+      <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+        Notes and files for this project
+      </p>
+      <ul className="mt-2 flex flex-col gap-2" role="list">
+        {notes.map((note) => (
+          <li
+            key={note.id}
+            className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
+          >
+            <p className="text-[length:var(--text-sm)] font-medium leading-[var(--leading-reading)]">
+              {note.title ?? note.content.slice(0, 120)}
+            </p>
+            <p className="mt-1 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+              {note.sourceIntegrity
+                ? SOURCE_INTEGRITY_LABELS[note.sourceIntegrity] ??
+                  note.sourceIntegrity
+                : 'Unclassified source'}{' '}
+              · {ORIGIN_LABELS[note.origin] ?? note.origin}
+            </p>
+          </li>
+        ))}
+        {files.map((file) => (
+          <li
+            key={file.id}
+            className="rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3"
+          >
+            <p className="text-[length:var(--text-sm)] font-medium leading-[var(--leading-reading)]">
+              {file.name}
+            </p>
+            <p className="mt-1 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+              {file.source ? `${file.source} · ` : ''}
+              {ORIGIN_LABELS[file.origin] ?? file.origin} ·{' '}
+              {AVAILABILITY_LABELS[file.availability] ?? file.availability}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

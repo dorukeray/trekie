@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 16 — Topic, search, and context resurfacing](./issues/16-topic-search-context-resurfacing.md), [Ticket 17 — Plan around calendar constraints and Routines](./issues/17-calendar-constraints-routines.md), [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md), [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 17 — Plan around calendar constraints and Routines](./issues/17-calendar-constraints-routines.md), [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md), [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -19,11 +19,11 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 
 ## Current repository state
 
-- Tickets 01–15 are done: a bun-workspaces monorepo (`api/` Bun + tRPC + better-auth + Drizzle + Postgres; `web/` Vite + TanStack Router SPA + TanStack Query + tRPC client) with a private workspace, first Capture, Capture → active Project, an accepted reload-durable Today plan, the first complete Focus continuity loop, blocked-session recovery, pause/resume, Today replanning (protect/reduce/replace/remove overrides, explainable before/after diff, accept supersedes / reject leaves unchanged), a Project page with current state, Tasks, Workstreams, next-action invariant enforcement, Activity log, Questions/Decisions tabs (open Questions recorded separately from Tasks; immutable Decisions; correction/supersession/reversal creates a linked record and never rewrites the prior Decision), Dependencies (open Dependencies honestly mark affected Tasks Blocked or Waiting while surfacing alternative work; resolving proposes unblocking which the user must accept; cancel/reopen preserves history), Project-linked Notes and file references (create/link from the Project context, retrievable from current-state and Resume views, non-destructive unlinking, missing files shown in a recoverable unavailable state), governed Inbox processing (editable, separate classification suggestions for Task/Note/Idea/Question/Source/Decision/Project; individual + batch with provenance; promotion shows the attention trade-off against the accepted Today plan before activation; archive retrievable, delete recoverable), Project completion with Artifact (result, final summary, lessons, definition-of-done check, explicit disposition of every incomplete Task; terminal Project stays inspectable and cannot silently return to Active), multiformat Capture provenance (voice/link/image/file/shared-content inputs retain original metadata, honest extraction state, and source-Capture links), and sourced Notes with mixed integrity blocks, inspectable source metadata, local-first recovery, and backlink-preserving Task/Project/Decision/Draft conversions.
+- Tickets 01–16 are done: a bun-workspaces monorepo (`api/` Bun + tRPC + better-auth + Drizzle + Postgres; `web/` Vite + TanStack Router SPA + TanStack Query + tRPC client) with a private workspace, first Capture, Capture → active Project, an accepted reload-durable Today plan, the first complete Focus continuity loop, blocked-session recovery, pause/resume, Today replanning (protect/reduce/replace/remove overrides, explainable before/after diff, accept supersedes / reject leaves unchanged), a Project page with current state, Tasks, Workstreams, next-action invariant enforcement, Activity log, Questions/Decisions tabs (open Questions recorded separately from Tasks; immutable Decisions; correction/supersession/reversal creates a linked record and never rewrites the prior Decision), Dependencies (open Dependencies honestly mark affected Tasks Blocked or Waiting while surfacing alternative work; resolving proposes unblocking which the user must accept; cancel/reopen preserves history), Project-linked Notes and file references (create/link from the Project context, retrievable from current-state and Resume views, non-destructive unlinking, missing files shown in a recoverable unavailable state), governed Inbox processing (editable, separate classification suggestions for Task/Note/Idea/Question/Source/Decision/Project; individual + batch with provenance; promotion shows the attention trade-off against the accepted Today plan before activation; archive retrievable, delete recoverable), Project completion with Artifact (result, final summary, lessons, definition-of-done check, explicit disposition of every incomplete Task; terminal Project stays inspectable and cannot silently return to Active), multiformat Capture provenance (voice/link/image/file/shared-content inputs retain original metadata, honest extraction state, and source-Capture links), sourced Notes with mixed integrity blocks, inspectable source metadata, local-first recovery, backlink-preserving Task/Project/Decision/Draft conversions, and deterministic Topic search/context resurfacing with exact/semantic separation, relevance explanations, integrity-visible relevant Notes, dismissal feedback, and Topic bundles.
 - The local tracker contains 42 dependency-ordered tracer-bullet tickets and 245 observable acceptance checks.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 16, 17, 19, 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 17, 19, 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -303,18 +303,17 @@ If blocked:
 
 Start only (all unblocked — blockers done):
 
-1. [Ticket 16 — Topic, search, and context resurfacing](./issues/16-topic-search-context-resurfacing.md) (needs 15)
-2. [Ticket 17 — Plan around calendar constraints and Routines](./issues/17-calendar-constraints-routines.md) (needs 03)
-3. [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md) (needs 07, 08)
-4. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08)
-5. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
-6. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
-7. [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) (needs 08)
-8. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
+1. [Ticket 17 — Plan around calendar constraints and Routines](./issues/17-calendar-constraints-routines.md) (needs 03)
+2. [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md) (needs 07, 08)
+3. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08)
+4. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
+5. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
+6. [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) (needs 08)
+7. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
 
 These tickets do not block one another and their implementation areas are
-independent (capture provenance, Notes integrity, calendar, Recovery Today,
-Daily Review, Project Review, Artifact progress, sharing, and MCP ingestion
+independent (calendar, Recovery Today, Daily Review, Project Review,
+Artifact progress, sharing, and MCP ingestion
 surface), so they may proceed in parallel.
 
 Tickets 18, 21, 34 remain blocked (18 needs 17; 21 needs 13+18+20; 34 needs 33)
@@ -366,3 +365,22 @@ and `bun run db:migrate` ✓ migration 0014; focused Ticket 15 E2E 1/1 ✓; full
 saved, conversion-error, and conversion-success captures ✓; two independent gate
 reviews ✓. The web production build remains the required build gate; the API
 browser-target `tls`/`perf_hooks` warning remains pre-existing technical debt.
+
+## Ticket 16 completion record
+
+Ticket 16 is complete. Notes now expose a deterministic knowledge search surface
+that separates exact matches from semantic lexical matches and explains semantic
+relevance honestly. Topics are durable private knowledge objects, Topic detail
+bundles current Questions, important Notes, source references, user claims,
+related Projects, and drafts, and standalone Topics never enter Today as work.
+Project and Focus context can resurface strongly relevant Notes with relevance,
+integrity labels, source references, and a dismiss action that suppresses similar
+future resurfacing without deleting the Note.
+
+Verification: `bun run typecheck` ✓; `bun run test` 310/310 ✓; reset migration
+0000→0015 ✓; focused Ticket 16 E2E 1/1 ✓; full E2E 53/53 ✓; web production build
+✓; `git diff --check` ✓. Fresh screenshots cover search, Project context, and
+Topic bundle surfaces in `.scratch/ticket-16-search-results.png`,
+`.scratch/ticket-16-project-context.png`, and `.scratch/ticket-16-topic-page.png`.
+The root build still prints the documented pre-existing API browser-target
+`tls`/`perf_hooks` warning; the web build gate is clean.
