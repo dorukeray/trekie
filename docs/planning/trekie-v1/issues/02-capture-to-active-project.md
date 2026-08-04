@@ -8,7 +8,7 @@
 
 **Spec coverage:** M04, M05, M06, M17; US-25, US-27, US-33, US-34
 
-**Evidence:** [`docs/evidence/ticket-02-work-report.json`](../../docs/evidence/ticket-02-work-report.json), `e2e/projects.spec.ts`
+**Evidence:** [`docs/evidence/ticket-02-work-report.json`](../../../evidence/ticket-02-work-report.json), `e2e/projects.spec.ts`
 
 - [x] A user can promote a Capture into a Project while preserving a link to the unchanged original Capture.
 - [x] Project creation requires purpose, desired result, definition of done, and a concrete first next action before activation.

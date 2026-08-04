@@ -1,0 +1,164 @@
+{
+  "summary": "Implemented Ticket 08: Manage Project current state, Tasks, and Workstreams. The Project page (§4.12) now leads with status, desired result, purpose, definition of done, next action, blockers, last Focus session summary, restart summary, and origin capture provenance. Users can create Tasks within optional Workstreams, complete Tasks, and enforce the next-action invariant (M03 invariant 3). Focus session closes appear in the Activity log. All states (empty, loading, not-found) retain a clear Project action.",
+  "work_kinds": ["implementation", "decision"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added domain rules to tasks.ts: TaskStatus, WorkstreamStatus, ActivityEntryType enums; createTask, validateTaskCompletion (next-action invariant enforcement), buildActivityEntry; plus 25 unit tests covering status transitions, invariant enforcement, workstream membership, and activity provenance.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/tasks.ts",
+        "api/src/domain/tasks.test.ts"
+      ],
+      "user_visible_effect": "Task and Workstream lifecycle rules are framework-free, unit-tested, and enforce that every active Project always has exactly one valid next action."
+    },
+    {
+      "summary": "Extended Drizzle schema with taskStatusEnum, workstreamStatusEnum, activityEntryType enums and workstreams, tasks, projectActivity tables (migration 0007). Tasks carry action, definitionOfDone, status, position, workstreamId. ProjectActivity carries type, description, sourceSessionId for append-only provenance.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0007_illegal_justice.sql"
+      ],
+      "user_visible_effect": "Tasks, Workstreams, and Activity entries persist in Postgres with proper enums and foreign keys."
+    },
+    {
+      "summary": "Added tRPC procedures: createWorkstream, createTask, updateTask, completeTask, reorderTasks. Extended ProjectDetail with tasks, workstreams, activity, hasValidNextAction. The completeTask procedure enforces the next-action invariant server-side: completing the current next action without a replacement returns BAD_REQUEST.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/projects.ts"
+      ],
+      "user_visible_effect": "Task and Workstream mutations are operational through the real API with server-side invariant enforcement."
+    },
+    {
+      "summary": "Rewrote the Project page ($projectId.tsx) into the §4.12 layout: breadcrumb, status+name header, Current state section (desired result, purpose, definition of done, next action card, blockers, last Focus session, restart summary, origin capture), Prepare Focus link, and tab strip (Definition, Work, Activity). Work tab has Create task/workstream forms, task grouping by workstream, task completion with next-action invariant enforcement, and empty states. Activity tab shows append-only log with timestamps and provenance.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/projects/$projectId.tsx"
+      ],
+      "user_visible_effect": "The Project page is a long-term memory surface: users see current state at a glance, manage tasks and workstreams, complete work with invariant enforcement, and review activity provenance."
+    },
+    {
+      "summary": "Added four end-to-end tests: (1) Task lifecycle with next-action invariant and activity log — creates tasks, completes non-matching task, creates matching task, completes matching task with required new next action, verifies activity log; (2) Tasks can be assigned to workstreams and appear grouped; (3) Work tab shows purposeful empty state; (4) Unknown project id shows not-found.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/tasks.spec.ts"
+      ],
+      "user_visible_effect": "The full Task/Workstream flow is proven end to end through the real product surface, including invariant enforcement."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Tasks, Workstreams, and Activity are stored as separate tables with foreign keys to projects, rather than as JSON columns on the projects table.",
+      "rationale": "Relational tables allow querying, ordering, and joining. Activity is append-only and grows unbounded; JSON would bloat the project row. Tasks need position-based ordering and workstream grouping.",
+      "alternatives": [
+        "Store tasks and activity as JSONB arrays on the projects table",
+        "Use a separate activity log table without foreign key to project"
+      ],
+      "consequences": "Each Task/Workstream/Activity mutation is a separate DB operation. The getProject loader must JOIN or subquery to assemble the full detail view.",
+      "reversal_conditions": "Revisit if read performance becomes a bottleneck and the access pattern is uniformly 'load everything for a project'."
+    },
+    {
+      "statement": "The next-action invariant is enforced both in domain rules (validateTaskCompletion) and in the tRPC procedure, but NOT in the database (no CHECK constraint).",
+      "rationale": "The invariant involves cross-table logic (tasks + project.nextAction) that is awkward to express as a SQL CHECK constraint. Domain-level enforcement is sufficient for a single-user system and keeps the schema simple.",
+      "alternatives": [
+        "Add a database trigger to enforce the invariant",
+        "Use a deferred constraint check"
+      ],
+      "consequences": "The invariant is enforced at the application layer. A direct SQL update could bypass it, but this is acceptable for V1.",
+      "reversal_conditions": "Revisit if multi-client concurrent access becomes a concern or if the invariant needs to survive application-layer bugs."
+    },
+    {
+      "statement": "The Project page uses router.invalidate() after each mutation to refresh useLoaderData, rather than switching to useQuery hooks.",
+      "rationale": "useLoaderData() returns a snapshot that doesn't react to queryClient.invalidateQueries(). router.invalidate() re-runs the loader. The trade-off is component unmount/remount resetting local state, but the data stays correct.",
+      "alternatives": [
+        "Switch to trpc.projects.getProject.useQuery() in child components",
+        "Use a combination of loader data + polling"
+      ],
+      "consequences": "Local state (e.g., completingTaskId) resets on router invalidation. E2e tests need to account for this by waiting for page stabilization.",
+      "reversal_conditions": "Revisit if the unmount/remount pattern causes UX issues (e.g., lost scroll position, flickering) or if the tab interface becomes complex enough to warrant query hooks."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test",
+      "summary": "163 domain tests pass across 7 files, including 25 new task/workstream tests covering status transitions, invariant enforcement, workstream membership, and activity provenance.",
+      "evidence_refs": [
+        "api/src/domain/tasks.ts",
+        "api/src/domain/tasks.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test",
+      "summary": "35 end-to-end tests pass (6 capture + 4 projects + 5 today-plan + 2 focus + 3 blocked + 4 pause + 5 replan + 4 tasks + 2 remaining), including the full Task lifecycle: create tasks → complete non-matching task → create matching task → complete matching task with required new next action → verify activity log. Also covers workstream grouping, empty states, and not-found handling.",
+      "evidence_refs": [
+        "e2e/tasks.spec.ts",
+        "e2e/projects.spec.ts",
+        "e2e/focus.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build succeeds.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "Migration 0007 applies from reset: adds taskStatusEnum, workstreamStatusEnum, activityEntryType enum, workstreams, tasks, projectActivity tables.",
+      "evidence_refs": [
+        "api/drizzle/0007_illegal_justice.sql"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    "api/src/domain/tasks.ts",
+    "api/src/domain/tasks.test.ts",
+    "api/src/db/schema.ts",
+    "api/drizzle/0007_illegal_justice.sql",
+    "api/src/trpc/routers/projects.ts",
+    "web/src/routes/projects/$projectId.tsx",
+    "e2e/tasks.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Task reorder drag-and-drop",
+      "description": "The reorderTasks tRPC procedure exists but no drag-and-drop UI is implemented yet. Users currently rely on creation order and status-based sorting.",
+      "agent_priority": 4,
+      "priority_rationale": "Reordering is useful but not blocking for V1. The current status-based sort is a reasonable default.",
+      "expected_value": "Users can drag tasks to reorder within a workstream or the ungrouped list.",
+      "consequence_if_ignored": "Tasks stay in creation order within each status group.",
+      "urgency": "low",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Task edit and cancel actions",
+      "description": "updateTask exists in the API but the UI only exposes Complete. Editing action/definitionOfDone and cancelling tasks are not wired up.",
+      "agent_priority": 3,
+      "priority_rationale": "Completing tasks is the primary interaction. Editing and cancelling are secondary and can follow.",
+      "expected_value": "Users can edit task details and cancel tasks from the Work tab.",
+      "consequence_if_ignored": "Tasks can only be completed, not modified or cancelled from the UI.",
+      "urgency": "next",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

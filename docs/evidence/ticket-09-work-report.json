@@ -1,0 +1,239 @@
+{
+  "summary": "Implemented Ticket 09: Resolve an open Question with a durable Decision. Users can record open Questions (text + why it matters) separately from Tasks on the Project page (M05 §4.15, US-29), and record durable Decisions with statement, context, rationale, alternatives, evidence, assumptions, consequences, and reversal conditions (M05 §4.16, US-28). Recording a Decision can answer the Question — the Question moves to Answered and links to the Decision while both records are kept (M06 §5.3). Decisions are immutable: correction, supersession, or reversal records a NEW linked Decision (supersedesId) and moves the prior record to Superseded or Reversed — never rewriting it (PROJECT-09). End-to-end Playwright tests prove Question creation, Decision recording, resolution, reversal history, and the prohibited silent mutation, all through the real product surface with reload durability.",
+  "work_kinds": ["implementation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added framework-free domain rules in api/src/domain/questions.ts: QuestionStatus/DecisionStatus/DecisionRelationship enums matching M06 §5.2, validateQuestionDraft (text + why it matters, length caps), validateDecisionDraft (statement/context/rationale required per M06 §5.2; five optional fields recorded verbatim), resolveQuestionRules (only open/researching Questions can be answered), supersedeRules (only a recorded Decision can be superseded or reversed), resolvedPriorStatus. 24 new unit tests in questions.test.ts cover drafts, resolution, supersession, and the enums.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/questions.ts",
+        "api/src/domain/questions.test.ts"
+      ],
+      "user_visible_effect": "Question and Decision lifecycle rules are framework-free and unit-tested, including the immutability contract that prior Decisions are never rewritten."
+    },
+    {
+      "summary": "Extended the Drizzle schema (migration 0008_slim_marvel_boy) with questionStatusEnum, decisionStatusEnum, the questions table (text, whyItMatters, status, resolvedDecisionId link to the answering Decision) and the decisions table (statement, context, rationale, alternatives, evidence, assumptions, consequences, reversalConditions, status, supersedesId self-FK for the immutable chain). Universal M06 §5.1 fields (owner, visibility, origin, revision, soft-delete) on both.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0008_slim_marvel_boy.sql"
+      ],
+      "user_visible_effect": "Questions and Decisions persist in Postgres with enums, foreign keys, and the append-only supersedes chain."
+    },
+    {
+      "summary": "Added the questions tRPC router (api/src/trpc/routers/questions.ts, wired into router.ts): createQuestion, listProjectQuestions, recordDecision (optional questionId resolves the Question in the same transaction, keeping both records), supersedeDecision (records a new linked Decision and moves the prior to Superseded/Reversed), listProjectDecisions, getDecisionHistory (full chain oldest-first from any member). Ownership always from the session via protectedProcedure; BAD_REQUEST with the established 'That X could not be found.' pattern; server-side enforcement of resolution and supersession rules.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/questions.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Question and Decision operations are operational through the real API with server-side immutability enforcement."
+    },
+    {
+      "summary": "Added Questions and Decisions tabs to the Project page ($projectId.tsx, matching the M05 §4.12 tab strip): Questions tab records open Questions with why they matter, lists open/answered questions with Resolve as Decision; Decisions tab renders immutable Decision chains (oldest first) via getDecisionHistory with Recorded/Superseded/Reversed status labels and Correct/Reverse actions that open the shared DecisionFormDialog (web/src/components/decision-form-dialog.tsx) with all eight fields, aria-modal, Escape close, focus trap, aria-busy saving, and BAD_REQUEST error recovery. Added the new statuses to STATUS_LABELS.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/projects/$projectId.tsx",
+        "web/src/components/decision-form-dialog.tsx",
+        "web/src/components/status-labels.ts"
+      ],
+      "user_visible_effect": "Users record Questions and Decisions from the Project page, see the full immutable history of each Decision chain, and can correct or reverse a Decision without losing the prior record."
+    },
+    {
+      "summary": "Added e2e/questions.spec.ts with two journeys: (1) an open Question is answered by a Decision — Question creation, resolution, both records preserved (Question stays visible with its why, Decision shows all eight fields), both survive a reload; (2) reversing a Decision — the prior Decision stays verbatim (the prohibited silent mutation is asserted: original statement and context remain visible with Reversed status) while the new linked record becomes current (Recorded — linked), and the history survives a reload. Also hardened the existing createWorkstream helper assertion in tasks.spec.ts from ambiguous getByText('CI') to the region locator, because the new Decisions tab label contains the substring 'ci' (the assertion was already matching two elements afterwards; same strength, precise scope).",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/questions.spec.ts",
+        "e2e/tasks.spec.ts"
+      ],
+      "user_visible_effect": "The full Question-to-Decision journey, resolution, and immutable reversal history are proven end to end through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Questions and Decisions are separate tables (questions, decisions) with a resolution link from Question to Decision (questions.resolvedDecisionId) and an append-only self-link for Decision history (decisions.supersedesId), rather than JSON columns on the projects table.",
+      "rationale": "M06 §5.3 models both relationships explicitly (PROJECT carries Questions and preserves Decisions; a resolved Question links to its Decision; correction/reversal/supersession creates a linked Decision). Relational tables make the resolution link, chain walking, ownership filtering, and soft-deletion rules queryable and enforceable with foreign keys.",
+      "alternatives": [
+        "Store decisions as a JSONB array on the projects row",
+        "A single polymorphic 'judgment' table covering Questions and Decisions"
+      ],
+      "consequences": "Resolution and supersession require multi-row transactions (insert Decision + update Question or prior Decision), which the router does inside db.transaction. Chain history is walked with a small number of queries.",
+      "reversal_conditions": "Revisit if chain-walking queries become a hot path at scale."
+    },
+    {
+      "statement": "Recording a Decision always creates the record with status 'recorded'; the 'proposed' Decision status exists in the schema (M06 §5.2) but is not created anywhere yet.",
+      "rationale": "Ticket 09 is user-entered facts: the user records the Decision directly. AI-drafted Decisions needing explicit approval (DECISION-01) are a later ticket, so the status exists in the enum for the model but is not exercised.",
+      "alternatives": [
+        "Omit 'proposed' until the AI draft ticket",
+        "Create proposed records and require a second approval step now"
+      ],
+      "consequences": "The enum already matches M06 §5.2; no migration is needed when the AI-draft ticket lands.",
+      "reversal_conditions": "None — additive and consistent with the data model."
+    },
+    {
+      "statement": "The Project page's Questions and Decisions tabs fetch their data with useQuery on the tRPC options proxy and mutations invalidate the query cache with the ['questions'] path prefix (the proxy key shape is [pathSegments, input]), instead of extending the getProject loader.",
+      "rationale": "Question and Decision lists are tab-scoped and grow independently of the current-state loader; loading them with the loader would bloat every Project read. The path-prefix invalidation refreshes every question/decision query for the Project in one call.",
+      "alternatives": [
+        "Extend ProjectDetail with questions and decisions arrays",
+        "Fetch each chain with a dedicated loader route"
+      ],
+      "consequences": "Tab data refetches only when a question/decision mutation happens or the route reloads; useQuery keeps the tab responsive.",
+      "reversal_conditions": "Revisit if the Project page gains more data-dependent tabs and the loader/n+1 trade-off shifts."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit clean for both api and web packages.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "187/187 vitest tests pass across 8 files (163 baseline + 24 new questions.test.ts tests covering draft validation, resolution rules, supersession rules, and lifecycle enums).",
+      "evidence_refs": [
+        "api/src/domain/questions.test.ts"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build succeeds. The api package's 'bun build' failure (Browser build cannot import Node.js builtin tls/perf_hooks from the postgres driver) is the PRE-EXISTING monorepo-restructure issue noted in the ticket instructions — not a regression of this ticket.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "All 8 migrations (0000-0008) apply cleanly from a fully reset database; 16 tables present including questions and decisions. NOTE: the literal reset command in the ticket instructions only drops the public schema; the drizzle metadata schema must be dropped too, otherwise stale migration hashes make the migrator skip 0000-0007 and migration 0008 fails on missing enum types. Recorded as an open question / future item.",
+      "evidence_refs": [
+        "api/drizzle/0008_slim_marvel_boy.sql"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "37/37 Playwright tests pass (35 baseline + 2 new questions.spec.ts journeys: Question creation, Decision recording with all eight fields, resolution preserving both records, reversal history with the prior Decision asserted unchanged, and reload durability for both). No existing test regressed.",
+      "evidence_refs": [
+        "e2e/questions.spec.ts",
+        "e2e/tasks.spec.ts"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "The verification gate command (DROP SCHEMA public CASCADE; CREATE SCHEMA public; then bun run db:migrate) leaves drizzle.__drizzle_migrations intact, so after a reset the migrator skips migrations 0000-0007 and the new migration fails on missing enum types. Should the gate instructions be updated to also drop the drizzle metadata schema (DROP SCHEMA drizzle CASCADE)?",
+      "why_it_matters": "Every future ticket will hit the same confusing stale-hash failure unless the reset instructions are corrected; the intent (all migrations apply from a fully reset DB) is verifiable only when both schemas are dropped.",
+      "evidence_refs": [
+        "docs/evidence/ticket-09-work-report.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "title": "Question and Decision domain rules",
+      "type": "domain",
+      "reference": "api/src/domain/questions.ts",
+      "summary": "Framework-free rules: draft validation, resolution rules, supersession rules, lifecycle enums (M06 §5.2)."
+    },
+    {
+      "title": "Question and Decision domain tests",
+      "type": "test",
+      "reference": "api/src/domain/questions.test.ts",
+      "summary": "24 vitest tests covering draft validation, resolution, immutable supersession, and lifecycle enums."
+    },
+    {
+      "title": "Drizzle schema with questions and decisions tables",
+      "type": "data",
+      "reference": "api/src/db/schema.ts",
+      "summary": "questionStatusEnum, decisionStatusEnum, questions (with resolvedDecisionId) and decisions (with supersedesId self-FK) tables."
+    },
+    {
+      "title": "Migration 0008",
+      "type": "data",
+      "reference": "api/drizzle/0008_slim_marvel_boy.sql",
+      "summary": "Creates the two enums, questions and decisions tables, foreign keys, and indexes."
+    },
+    {
+      "title": "Questions tRPC router",
+      "type": "interface",
+      "reference": "api/src/trpc/routers/questions.ts",
+      "summary": "createQuestion, listProjectQuestions, recordDecision, supersedeDecision, listProjectDecisions, getDecisionHistory; wired into appRouter."
+    },
+    {
+      "title": "Project page Questions and Decisions tabs",
+      "type": "interface",
+      "reference": "web/src/routes/projects/$projectId.tsx",
+      "summary": "Tabs per M05 §4.12; question form, open/answered sections, immutable Decision chain rendering with Correct/Reverse actions."
+    },
+    {
+      "title": "Decision form dialog",
+      "type": "interface",
+      "reference": "web/src/components/decision-form-dialog.tsx",
+      "summary": "Modal with all eight Decision fields, three modes (record/correct/reverse), focus trap, aria-busy, BAD_REQUEST recovery."
+    },
+    {
+      "title": "Ticket 09 end-to-end tests",
+      "type": "test",
+      "reference": "e2e/questions.spec.ts",
+      "summary": "Two journeys: Question creation, Decision recording, resolution preserving both records, reversal history with immutability assertion, reload durability."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Working answer and research status on Questions",
+      "description": "M05 §4.15 lists a current working answer, related Notes, and a decision deadline as Question fields, and a Plan research primary action that moves a Question to Researching. Ticket 09 only records text + why it matters and resolves open/researching Questions.",
+      "agent_priority": 3,
+      "priority_rationale": "The researching status and working answer support the investigation step of the ticket's stated journey but were not in its acceptance checkboxes.",
+      "expected_value": "Users can capture partial investigation progress on an open Question.",
+      "consequence_if_ignored": "Questions stay open until fully answered; partial progress is held outside Trekie.",
+      "urgency": "next",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "AI-drafted Decision approval flow",
+      "description": "DECISION-01 requires that AI-drafted Decisions are not recorded until explicit approval. The schema already carries the proposed status; the draft/approve flow belongs with the AI proposal tickets.",
+      "agent_priority": 2,
+      "priority_rationale": "Explicitly out of scope for ticket 09 (user-entered facts only) and depends on the AI layer tickets.",
+      "expected_value": "Proposed Decisions surface with recommendation, reason, evidence, effect, and reversal before recording.",
+      "consequence_if_ignored": "DECISION-01 stays unmet until the AI tickets land.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Decision activity entries in the Project Activity log",
+      "description": "The Project page main column (M05 §4.12) eventually shows the latest Decision, and Activity currently covers sessions, tasks, and status changes only. Recording/superseding a Decision does not write a projectActivity entry yet.",
+      "agent_priority": 2,
+      "priority_rationale": "Nice provenance continuity, not required by ticket 09's acceptance criteria.",
+      "expected_value": "Decision changes appear in the append-only Activity log with provenance.",
+      "consequence_if_ignored": "Activity misses Decision history; the Decisions tab remains the only surface.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    },
+    {
+      "kind": "investigation",
+      "title": "Reset gate leaves stale drizzle metadata hashes",
+      "description": "The verification gate command drops only the public schema; drizzle.__drizzle_migrations survives, so after a reset the migrator skips 0000-0007 and the new migration fails on missing enum types. A clean reset must also drop the drizzle schema. This affects every future ticket's reset verification, not just 09.",
+      "agent_priority": 3,
+      "priority_rationale": "It does not block product behavior, but every future ticket will hit the same confusing failure unless the gate instructions are updated.",
+      "expected_value": "Reliable one-command DB reset verification for all remaining tickets.",
+      "consequence_if_ignored": "Future agents will waste time diagnosing the same stale-hash failure.",
+      "urgency": "next",
+      "estimated_effort": "minutes",
+      "confidence": "high"
+    }
+  ]
+}

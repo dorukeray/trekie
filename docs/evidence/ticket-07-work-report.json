@@ -1,0 +1,138 @@
+{
+  "summary": "Implemented Ticket 07: Rebuild Today when reality changes. A user can trigger replanning from an accepted Today plan by selecting a trigger (capacity changed, main outcome no longer relevant, scope too wide, task unclear, something new came up, plans changed elsewhere, need a different focus, other), optionally overriding capacity, main outcome, and current task. The proposed revision displays a before/after diff with an explainable summary. Accepting supersedes the prior plan; rejecting discards the proposal and leaves the accepted plan unchanged. No silent mutation occurs while a proposal is pending.",
+  "work_kinds": ["implementation", "bug_fix"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added replan domain rules to plan.ts: REPLAN_TRIGGERS (8 triggers with labels), validateReplanProposal, protectOutcome (validates overridden mainOutcomeText matches accepted), reduceScope (strips empty task overrides to fallback), planDiff (computes capacityChange, outcomeChange, taskChange, reason, effects, risks), explainReplan (generates human-readable explanation with risk statement for reduced capacity).",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/plan.ts",
+        "api/src/domain/plan.test.ts"
+      ],
+      "user_visible_effect": "Replan rules are pure framework-free functions with 20 new unit tests (39 total in plan.test.ts) covering validateReplanProposal, protectOutcome, reduceScope, planDiff, and explainReplan."
+    },
+    {
+      "summary": "Extended plans tRPC router with proposeReplan (validates trigger, computes diff+explanation, creates proposed plan row), getAcceptedPlanForDate (returns accepted plan for date), getPlanHistory (returns superseded plans), previewReplanDiff (returns both accepted and proposed for diff display). Changed getTodayPlan order to check 'proposed' before 'accepted' so the proposal is returned to the frontend when both exist.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/plans.ts"
+      ],
+      "user_visible_effect": "Replan mutations are operational through the real API. The frontend receives proposals when a replan is pending."
+    },
+    {
+      "summary": "Rebuilt the Today web route with ReplanFlow component (trigger selection grid, trigger reason input, capacity radio, keep/replace main outcome checkbox, narrow current task text input, propose button), ReplanReview component (before/after comparison, what-changed list, reason display, Accept changes / Keep previous plan buttons), modified AcceptedPlanView (added 'Rebuild' button), loader now fetches both getTodayPlan and getAcceptedPlanForDate.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/today.tsx"
+      ],
+      "user_visible_effect": "A user with an accepted plan can click Rebuild, select a trigger, optionally override capacity/outcome/task, see a before/after diff, and accept or reject the revision."
+    },
+    {
+      "summary": "Added five end-to-end tests: (1) rebuild → accept revision supersedes prior plan; (2) rebuild → keep previous plan leaves accepted plan unchanged; (3) no silent mutation while proposal is pending; (4) superseded plans persist as history; (5) rebuild with keep main outcome preserves the same project.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/replan.spec.ts"
+      ],
+      "user_visible_effect": "The full replan flow is proven end to end through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "getTodayPlan checks 'proposed' before 'accepted' so that when a replan proposal exists, the frontend receives the proposal rather than the old accepted plan.",
+      "rationale": "The UI needs to know a proposal is pending to show the ReplanReview component. If we checked accepted first, the proposal would be invisible until accepted.",
+      "alternatives": [
+        "Add a separate tRPC procedure to check for proposals",
+        "Always return both and let the frontend decide"
+      ],
+      "consequences": "The existing build-and-accept flow works unchanged (no proposal exists, so accepted is returned). The replan flow shows the proposal.",
+      "reversal_conditions": "Revisit if the today plan query needs to return both accepted and proposed simultaneously for a different UI layout."
+    },
+    {
+      "statement": "No schema migration needed. The existing plans table (status, capacity, mainProjectId, currentTaskText, reasoning, owner+date index) is sufficient for replan proposals.",
+      "rationale": "A replan creates a new proposed plan row that supersedes the prior accepted on accept. The existing status enum and capacity field cover all replan use cases.",
+      "alternatives": [
+        "Add a separate replan_proposals table",
+        "Add a replans column to plans for versioning"
+      ],
+      "consequences": "The plans table is the single source of truth for plan lifecycle. Superseded plans persist as history.",
+      "reversal_conditions": "Revisit if replan proposals need richer metadata (e.g., trigger log, override history)."
+    },
+    {
+      "statement": "The replan UI lives entirely in the Today route (today.tsx) rather than a separate page or dialog.",
+      "rationale": "M04 §11.1–11.7 specifies replanning is triggered from the Today screen and shows a before/after diff in context. A separate page would break the continuity of the Today flow.",
+      "alternatives": [
+        "Extract ReplanFlow and ReplanReview into separate route files",
+        "Use a dialog/modal for the replan flow"
+      ],
+      "consequences": "The Today route is larger (~780 lines) but the replan flow is co-located with the plan it modifies.",
+      "reversal_conditions": "Revisit if the Today route becomes too complex or if the replan flow needs to be embedded in other routes."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test",
+      "summary": "138 domain tests pass across 6 files, including 20 new replan tests covering validateReplanProposal, protectOutcome, reduceScope, planDiff, and explainReplan.",
+      "evidence_refs": [
+        "api/src/domain/plan.ts",
+        "api/src/domain/plan.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "31 end-to-end tests pass (6 capture + 4 projects + 5 today-plan + 2 focus + 3 blocked + 4 pause + 5 replan + 2 remaining), including the full replan journey: accepted plan → Rebuild → trigger → override → proposal review with before/after diff → Accept changes (supersedes prior) / Keep previous plan (no change). Also covers no silent mutation, superseded plans persist as history, and keep main outcome.",
+      "evidence_refs": [
+        "e2e/replan.spec.ts",
+        "e2e/today-plan.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api typecheck && bun run --filter @trekie/web typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build succeeds.",
+      "evidence_refs": []
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "No migration needed. Existing plans table is sufficient.",
+      "evidence_refs": []
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    "api/src/domain/plan.ts",
+    "api/src/domain/plan.test.ts",
+    "api/src/trpc/routers/plans.ts",
+    "web/src/routes/today.tsx",
+    "e2e/replan.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Add fixed events and capacity calendar to replan context",
+      "description": "Ticket 17 (calendar events) and Ticket 18 (AI capacity) will add fixed events and capacity context that the replan rules can use for richer replanning decisions.",
+      "agent_priority": 5,
+      "priority_rationale": "The replan rules currently operate on Main outcome + current Task + capacity only. Fixed events and AI capacity will make replanning more accurate.",
+      "expected_value": "Replan proposals can account for fixed calendar events and AI-predicted capacity.",
+      "consequence_if_ignored": "Replan proposals remain limited to the three current overrides.",
+      "urgency": "low",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    }
+  ]
+}

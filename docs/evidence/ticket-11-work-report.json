@@ -1,0 +1,148 @@
+{
+  "summary": "Implemented Ticket 11: Use Project-linked Notes and Files while working. A user creates or links Notes and file references from the Project context (M05 §4.12 'Notes & files' tab, M06 §5.2/§5.3 many-to-many Note↔Project), retrieves them with source and origin visible from the Project current-state view and the Resume view (M13 §12.4, US-38), and unlinks them without ever deleting the underlying Note or file reference (US-42 provenance retained). A file reference whose target is missing is shown as unavailable in a recoverable state — the historical reference and its Project links stay in place and can be marked available again. Built on the pre-existing schema (notes/file_references/project_notes/project_files tables, migration 0010) and draft validations: added framework-free link rules (soft-deleted records cannot be linked; one link per Project) and availability rules (only available/unavailable are valid; recovery is always allowed), a tRPC notes router (create/link/unlink/list for Notes and file references plus setFileAvailability), the Notes & files tab on the Project page, linked Project context on the Focus Resume screen, and two Playwright journeys proving create+link, retrieval, reload durability, the non-destructive unlink (the unlinked Note and file remain available to link back), the prohibited silent mutation (unlink never deletes the record), and the recoverable unavailable-file state.",
+  "work_kinds": ["implementation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Extended api/src/domain/notes.ts with framework-free link and availability rules: linkNoteToProjectRules and linkFileToProjectRules (a soft-deleted record cannot be linked; a record can be linked to the same Project only once), and changeFileAvailabilityRules (only 'available' and 'unavailable' are valid; both directions are always allowed so an unavailable reference is recoverable and never removed). 12 new unit tests in notes.test.ts cover the many-to-many link invariants and the availability transitions.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/notes.ts", "api/src/domain/notes.test.ts"],
+      "user_visible_effect": "Link and availability behavior is governed by framework-free, unit-tested rules; unlinking is structurally a link removal, never a record deletion."
+    },
+    {
+      "summary": "Added api/src/trpc/routers/notes.ts and registered it in the app router: createNote, linkNoteToProject, unlinkNoteFromProject, listProjectNotes, listNotes, createFileReference, linkFileToProject, unlinkFileFromProject, listProjectFiles, listFileReferences, setFileAvailability. Every procedure takes ownership from the session via protectedProcedure, validates the Project belongs to the caller (TRPCError BAD_REQUEST 'That Project could not be found.'), and unlink deletes only the junction row.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/notes.ts", "api/src/trpc/router.ts"],
+      "user_visible_effect": "Notes and file references can be created, linked, listed, unlinked, and marked available/unavailable through the API; unlinking never deletes the underlying record."
+    },
+    {
+      "summary": "Added the 'Notes & files' tab to the Project page between Decisions and Dependencies (M05 §4.12 order): New note and Add file reference forms that create and link in one action from the Project context, Link-a-note / Link-a-file pickers over the caller's existing records, cards showing source-integrity type, origin, status, and availability labels, an Unlink action per item, and the recoverable unavailable-file state (Mark available / Mark unavailable) with an explanatory status message. Extended status-labels.ts with AVAILABILITY_LABELS, ORIGIN_LABELS, and SOURCE_INTEGRITY_LABELS.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/routes/projects/$projectId.tsx", "web/src/components/status-labels.ts"],
+      "user_visible_effect": "The user can create or link Notes and file references from Project work without leaving the Project context, see their source and origin, unlink them, and recover a missing file without losing the historical reference."
+    },
+    {
+      "summary": "Added LinkedProjectContext to the Focus Resume screen (web/src/routes/focus.tsx): after a session close, the Resume view surfaces the Project's linked Notes and file references with source, origin, and availability visible (M13 §12.4 Project context; checkbox 2 Resume view).",
+      "kind": "behavior",
+      "affected_refs": ["web/src/routes/focus.tsx"],
+      "user_visible_effect": "Resuming a Project shows the Notes and files attached to it, with their provenance, so the next start begins from existing context."
+    },
+    {
+      "summary": "Added e2e/notes-files.spec.ts with two Playwright journeys: (1) create Note (title/content/source type) and file reference (name/source) from the Project tab, source+origin visible, reload durability, mark unavailable shows the recoverable state while the reference stays listed, mark available recovers it, unlink removes only the link and the record remains available to link back (the prohibited silent mutation is asserted), reload durability of the re-linked context; (2) the full Focus loop close lands on the Resume view which shows the linked Note and file with source and origin, and survives a reload.",
+      "kind": "verification",
+      "affected_refs": ["e2e/notes-files.spec.ts"],
+      "user_visible_effect": "End-to-end proof of link, retrieval, unlink with retained provenance, the non-destructive invariant, and the recoverable unavailable-file state."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "File references are records of name + containing source with a recoverable availability state (available/unavailable); there is no file upload or storage in this ticket.",
+      "rationale": "M06 §5.2 models the Source record lifecycle as Active/Unavailable/Archived and M13 §12.4 treats files as part of Project context; real upload/storage is a later ticket, so availability is an honest, user-observable state that never removes the historical reference.",
+      "alternatives": ["Implementing real file storage now (prebuilds later tickets)", "Deriving availability from filesystem checks (no storage contract exists yet)"],
+      "consequences": "A missing file is shown as unavailable and can be marked available again; the reference record and its Project links are never deleted.",
+      "reversal_conditions": "When a real storage/integration ticket lands, availability should be derived from the actual target instead of user declaration."
+    },
+    {
+      "statement": "Notes and file references are standalone owner-level records linked to Projects through junction tables (project_notes, project_files); unlinking deletes only the junction row.",
+      "rationale": "M06 §5.3 specifies Notes and Projects as many-to-many; a link is not ownership, so a Note can be linked to several Projects and survives unlinking with its provenance (US-42).",
+      "alternatives": ["A nullable projectId on notes/files that unlinking nulls", "Cascade-deleting the Note on unlink (violates the ticket)"],
+      "consequences": "The same Note or file reference can be re-linked to a Project after unlinking, which the e2e proves through the real surface.",
+      "reversal_conditions": "If the data model later promotes Notes into a shared-first model, the junction tables still map cleanly."
+    },
+    {
+      "statement": "Source-integrity classification lives directly on the Note (sourceIntegrity, nullable) rather than a separate Source record table.",
+      "rationale": "The ticket's smallest correct mapping asked for a Note record with source/origin and a File record with availability; M13 §12.1 requires classification to be optional at capture time and mandatory only when used as evidence, which a nullable column satisfies.",
+      "alternatives": ["A separate source_records table per M06 §5.2", "Requiring classification at creation (violates M13 §12.1)"],
+      "consequences": "Notes can stay unclassified forever; the UI shows 'Unclassified source' and the five M13 §12.2 types when set.",
+      "reversal_conditions": "If Ticket 15 (Sourced Note with integrity distinctions) requires richer source metadata, a source_records table can be introduced without breaking existing rows."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "Both packages clean: api and web tsc --noEmit exit 0.",
+      "evidence_refs": ["api/src/trpc/routers/notes.ts", "web/src/routes/projects/$projectId.tsx", "web/src/routes/focus.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full vitest suite passes: 245/245 (baseline 217 + 28 notes domain tests).",
+      "evidence_refs": ["api/src/domain/notes.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build passes (310 modules, 2.90s). The api package's bun build --target bun failure is the pre-existing restructure issue and was not touched.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "All 11 migrations (0000-0010) apply cleanly from a fully reset database; drizzle.__drizzle_migrations counts 11; notes, file_references, project_notes, project_files tables present. bun run db:generate reports 'No schema changes, nothing to migrate'.",
+      "evidence_refs": ["api/drizzle/0010_narrow_wrecker.sql"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passes: 41/41 (baseline 39 + 2 new Ticket 11 journeys), no regressions.",
+      "evidence_refs": ["e2e/notes-files.spec.ts"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "Availability of a file reference is user-declared (Mark unavailable / Mark available) because this ticket deliberately implements references, not storage. When a storage or integration ticket lands, should availability be derived automatically from the target and only be manually overridable?",
+      "resolution_if_any": "Kept as the smallest honest reversible choice for this slice; recorded as a future item."
+    }
+  ],
+  "artifacts": [],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Record link/unlink events in the Project Activity log",
+      "description": "project_activity's activityEntryTypeEnum has no entries for note/file linking. Linking a Note or file reference to a Project is a meaningful Project-context change and should appear in the append-only Activity tab once the enum grows (M05 §4.12: activity is append-only).",
+      "agent_priority": 2,
+      "priority_rationale": "Useful provenance but the core Ticket 11 behaviors (create/link/retrieve/unlink/recover) are complete without it.",
+      "expected_value": "The Activity tab documents when context was attached or removed, keeping long-term memory complete.",
+      "consequence_if_ignored": "Link history is invisible; the Activity log stays silent about Project-context changes.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "dependencies": ["Ticket 11", "Ticket 08 Activity log"],
+      "affected_refs": ["api/src/db/schema.ts", "api/src/trpc/routers/notes.ts"]
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Replace user-declared file availability with real target checks",
+      "description": "Availability is a stored state the user sets because file storage/upload is not part of this ticket. Once a storage or external-file integration exists, availability should be derived from the actual target with an override path, keeping the recoverable semantics.",
+      "agent_priority": 3,
+      "priority_rationale": "Important to data honesty later: a reference could silently rot while marked available.",
+      "expected_value": "Missing files surface automatically as unavailable instead of requiring the user to notice.",
+      "consequence_if_ignored": "References can claim to be available when their target is gone; recovery depends on the user remembering.",
+      "urgency": "soon",
+      "estimated_effort": "days",
+      "confidence": "medium",
+      "affected_refs": ["api/src/trpc/routers/notes.ts", "api/src/db/schema.ts"]
+    },
+    {
+      "kind": "expectation",
+      "title": "Note conversion to Task/Project/Decision must preserve provenance (US-42, NOTE-04)",
+      "description": "US-42 requires a Note to become a Task, Project, Decision, or draft without losing provenance, with the new object linking back to the source Note. Ticket 11 preserves provenance through linking/unlinking; the conversion path itself belongs to the Notes home / Inbox-processing tickets (13, 15).",
+      "agent_priority": 3,
+      "priority_rationale": "Important to the knowledge→work promise but depends on surfaces that do not exist yet.",
+      "expected_value": "A linked Note can become executable work while its source, origin, and integrity classification remain visible.",
+      "consequence_if_ignored": "Notes stay reference-only; thought cannot become work with provenance.",
+      "urgency": "soon",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "dependencies": ["Ticket 13", "Ticket 15"],
+      "affected_refs": ["api/src/domain/notes.ts", "api/src/trpc/routers/notes.ts"]
+    }
+  ]
+}

@@ -2,13 +2,13 @@
 
 **Status:** Recorded
 **Date:** 2026-08-02
-**Ticket:** [01 — Create a private workspace and capture the first thought](../../planning/trekie-v1/issues/01-private-workspace-first-capture.md)
+**Ticket:** [01 — Create a private workspace and capture the first thought](../planning/trekie-v1/issues/01-private-workspace-first-capture.md)
 
 ## Context
 
 The Product Design Bible deliberately does not select the implementation
 framework, storage engine, authentication provider, or test stack (M20, and the
-Technical Decision rule in `planning/trekie-v1/HANDOFF.md`). Ticket 01 is the
+Technical Decision rule in `docs/planning/trekie-v1/HANDOFF.md`). Ticket 01 is the
 first slice that cannot be built without choosing them.
 
 `HANDOFF.md` requires stopping for user review when a choice materially changes

@@ -1,0 +1,182 @@
+{
+  "summary": "Implemented Ticket 14: multiformat Capture provenance. Text, voice, link, image, file, and shared-content inputs retain original content, metadata, source, received time, and honest extraction state through Inbox and Project conversion.",
+  "work_kinds": ["implementation", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added typed validation for supported Capture formats, attachment metadata, URL references, extraction statuses, and a bounded 5 MB attachment payload.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/capture.ts", "api/src/domain/capture.test.ts"],
+      "user_visible_effect": "Invalid or incomplete media input is rejected honestly; valid input keeps the original content and never fabricates extracted text."
+    },
+    {
+      "summary": "Extended captures persistence with shared capture type, JSON attachment metadata, and an explicit extraction-status enum in migration 0013.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0013_sparkling_screwball.sql"],
+      "user_visible_effect": "Original references, filenames, media types, sizes, received times, source identifiers, and extraction integrity remain available after reload."
+    },
+    {
+      "summary": "Expanded Capture dialog, Inbox cards, and Project Source Capture display with provenance and recovery state.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/components/capture-dialog.tsx", "web/src/components/capture-input-fields.tsx", "web/src/routes/inbox.tsx", "web/src/routes/projects/$projectId.tsx", "api/src/trpc/routers/captures.ts", "api/src/trpc/routers/inbox.ts", "api/src/trpc/routers/projects.ts"],
+      "user_visible_effect": "Users can capture every supported format and inspect capture type, original reference or attachment, source, and extraction integrity without rewriting the original Capture."
+    },
+    {
+      "summary": "Added real-browser coverage for every supported Capture type plus failed extraction and conversion/reload provenance; wrapped Project tabs at narrow widths after visual QA found clipping.",
+      "kind": "verification",
+      "affected_refs": ["e2e/capture-provenance.spec.ts", "web/src/components/app-shell.tsx"],
+      "user_visible_effect": "The multiformat path is verified end-to-end and Project controls remain readable at mobile and tablet widths."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Original attachment/reference data is persisted alongside the Capture instead of replacing content with extracted text.",
+      "rationale": "Ticket 14 requires recoverability and forbids invented content when extraction fails or media is unavailable.",
+      "alternatives": ["Store only extracted text", "Drop unavailable media after failed extraction"],
+      "consequences": "The original Capture remains inspectable and recoverable; extraction state explains what could not be processed.",
+      "reversal_conditions": "A future blob-storage layer may move bytes out of JSONB while preserving the same provenance contract."
+    },
+    {
+      "statement": "Extraction state is explicit: not_attempted, available, failed, or unavailable.",
+      "rationale": "A boolean cannot distinguish unprocessed input from a failed or inaccessible source.",
+      "alternatives": ["A nullable extracted-content field only", "Treat every non-text capture as available"],
+      "consequences": "Inbox and Project surfaces show an honest recovery message without implying content that was never extracted.",
+      "reversal_conditions": "A later extraction pipeline can add provider diagnostics without removing the four-state integrity contract."
+    },
+    {
+      "statement": "Project provenance uses the existing projects.captureId relationship and exposes the linked Capture metadata in ProjectDetail.",
+      "rationale": "This preserves the established conversion path and makes provenance durable without a second relationship model.",
+      "alternatives": ["Copy provenance fields into Project", "Create a separate project-source join table"],
+      "consequences": "Converted Projects show the unchanged source Capture after reload, while the source remains independently recoverable.",
+      "reversal_conditions": "A generic provenance relation can later replace the direct link while preserving source identity."
+    },
+    {
+      "statement": "Project section controls wrap at narrow widths rather than exposing partially clipped labels in a horizontal scroller.",
+      "rationale": "Fresh visual QA found the previous scroller bisected tab labels at mobile/tablet edges.",
+      "alternatives": ["Keep a clipped horizontal scroller", "Hide secondary tabs below a breakpoint"],
+      "consequences": "The Project page remains readable at 375px and 768px with complete tab labels.",
+      "reversal_conditions": "A future compact tab-list primitive may consolidate rows if it preserves full labels and keyboard targets."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/capture.test.ts",
+      "summary": "12/12 Capture validation tests passed.",
+      "evidence_refs": ["api/src/domain/capture.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": ["api/src/trpc/routers/captures.ts", "web/src/components/capture-dialog.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed: 299/299.",
+      "evidence_refs": ["api/src/domain/capture.test.ts"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Generated and applied migration 0013_sparkling_screwball.sql successfully.",
+      "evidence_refs": ["api/drizzle/0013_sparkling_screwball.sql"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/capture-provenance.spec.ts --reporter=line",
+      "summary": "Focused Ticket 14 coverage passed 2/2: every Capture format plus failed extraction and Project conversion/reload provenance.",
+      "evidence_refs": ["e2e/capture-provenance.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Clean full Playwright suite passed 51/51 with no regressions.",
+      "evidence_refs": ["e2e/capture-provenance.spec.ts", "e2e/projects.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed_with_known_issue",
+      "command": "bun run build",
+      "summary": "Web production build passed. API bundle still reports the pre-existing Bun browser-target error for tls and perf_hooks.",
+      "evidence_refs": ["package.json", "api/package.json"]
+    },
+    {
+      "method": "visual_qa",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-14-visual.spec.ts --reporter=line (temporary harness)",
+      "summary": "Fresh Capture dialog, Inbox, and Project screenshots passed at 375px, 768px, and 1280px; two independent visual QA reviewers returned PASS after the tab-wrapping revision.",
+      "evidence_refs": [".scratch/ticket-14-visual/", ".omo/evidence/ticket-14-gate-review.md", ".omo/evidence/ticket-14-visual-fidelity-and-cjk-precision-gate-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "Should production attachment bytes move from inline JSONB data URLs to a blob/object-storage reference once the storage boundary is frozen?",
+      "resolution_if_any": "Keep the bounded inline payload for V1 so original media survives the Capture and reload boundary."
+    },
+    {
+      "question": "Should Project section controls become a full ARIA tablist with tabpanel relationships and arrow-key navigation?",
+      "resolution_if_any": "Existing controls retain keyboard reachability and wrapped labels; richer tab semantics remain a non-blocking follow-up."
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 14 responsive visual QA captures",
+      "description": "Fresh Capture dialog, Inbox provenance, and Project Source Capture screenshots at mobile, tablet, and desktop widths.",
+      "refs": [".scratch/ticket-14-visual/"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Independent visual QA reports",
+      "description": "Two read-only reviewers inspected all nine fresh PNGs; both returned PASS.",
+      "refs": [".omo/evidence/ticket-14-gate-review.md", ".omo/evidence/ticket-14-visual-fidelity-and-cjk-precision-gate-review.md"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Separate the API server build target",
+      "description": "Make the API build explicitly target Bun or Node so the root build no longer reports browser-target errors for tls and perf_hooks.",
+      "agent_priority": 2,
+      "priority_rationale": "Pre-existing and non-blocking, but it obscures the root build result.",
+      "expected_value": "bun run build reports a clean result for both workspaces.",
+      "consequence_if_ignored": "Future verification must distinguish the API target warning from ticket regressions.",
+      "urgency": "soon",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    },
+    {
+      "kind": "opportunity",
+      "title": "Move inline media payloads behind storage",
+      "description": "Replace bounded data URLs in attachment JSONB with a durable object-storage reference once storage and retention are frozen.",
+      "agent_priority": 2,
+      "priority_rationale": "V1 is intentionally bounded; production-scale media should not inflate Capture rows.",
+      "expected_value": "Large original media remains recoverable without oversized database rows.",
+      "consequence_if_ignored": "Attachment rows remain unsuitable for larger production media payloads.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "medium"
+    },
+    {
+      "kind": "investigation",
+      "title": "Add mixed CJK and Latin visual fixtures",
+      "description": "Exercise Capture and Project provenance wrapping with representative CJK punctuation and mixed-script content at 375px and 768px.",
+      "agent_priority": 2,
+      "priority_rationale": "Visual QA source is CJK-safe by construction, but current evidence uses English-only fixtures.",
+      "expected_value": "Glyph-specific wrapping and punctuation behavior becomes evidence-backed.",
+      "consequence_if_ignored": "CJK rendering remains unproven in visual artifacts.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

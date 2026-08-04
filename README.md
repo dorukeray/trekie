@@ -4,44 +4,54 @@ Adaptive work for ambitious people.
 
 ## Getting started
 
-Requires Bun 1.3+ (and Docker) and Docker.
+Requires Bun 1.3+ and Docker.
 
 ```bash
 bun install
 bun run db:up        # Postgres 17 on port 5434
 bun run db:migrate
-bun run dev          # http://localhost:3517
+bun run dev          # API on http://localhost:3518 + web on http://localhost:3517
 ```
 
-Ports 5434 and 3517 are deliberate: 5432 and 3000 are commonly already taken.
-Override the database with `DATABASE_URL`.
+Ports 5434, 3517, and 3518 are deliberate: 5432 and 3000 are commonly already
+taken. The web dev server proxies `/api` and `/trpc` to the API, so the
+browser only ever talks to the web origin. Override the database with
+`DATABASE_URL`.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `bun run dev` | Development server |
+| `bun run dev` | Both dev servers (API + web) |
 | `bun run build` | Production build |
-| `bun run typecheck` | `tsc --noEmit` |
+| `bun run typecheck` | `tsc --noEmit` across packages |
 | `bun run test` | Domain tests (Vitest) |
 | `bun run test:e2e` | End-to-end tests (Playwright) |
 | `bun run db:up` / `db:down` | Start/stop Postgres |
-| `bun run db:generate` | Generate a migration from `src/db/schema.ts` |
+| `bun run db:generate` | Generate a migration from `api/src/db/schema.ts` |
 | `bun run db:migrate` | Apply pending migrations |
-| `bun run generate-routes` | Regenerate the route tree |
+| `bun run generate-routes` | Regenerate the web route tree |
 
-`bun run test:e2e` starts its own dev server and needs Postgres running.
+`bun run test:e2e` starts both dev servers itself and needs Postgres running.
 
 ## Layout
 
 ```
-src/domain/    Framework-free rules and invariants (unit-tested)
-src/db/        Drizzle schema, client, migration runner
-src/server/    Server functions — the only code that touches the database
-src/routes/    File-based routes
-src/components/
+api/           Bun + tRPC + better-auth + Drizzle + Postgres backend
+  src/domain/    Framework-free rules and invariants (unit-tested)
+  src/db/        Drizzle schema, client, migration runner
+  src/trpc/      tRPC routers — the only code that touches the database
+web/           Vite + TanStack Router SPA + TanStack Query + tRPC client
+  src/routes/    File-based routes
+  src/components/
+  src/lib/       tRPC client, auth client
+docs/          Working documents, planning, decisions
+www/           Marketing website (TBD)
 e2e/           Playwright journeys through the real product surface
 ```
+
+See `docs/decisions/0002-api-client-separation.md` for the reasoning behind
+the API/client split.
 
 ## Documentation
 

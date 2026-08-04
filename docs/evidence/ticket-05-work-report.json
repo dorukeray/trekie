@@ -1,0 +1,187 @@
+{
+  "summary": "Implemented Ticket 05: Recover a Blocked Focus session. A user who hits a blocker during an active Focus session can mark it as blocked, classify the blocker type (dependency, missing-information, technical, decision, access, environment, unclear-scope), receive a specific deterministic intervention with an intended effect, edit the intervention before adopting it, and either resume the session with an updated current action or end it as blocked with honest continuity. The blocked session persists across reloads, and the entire flow works end to end through the real product surface.",
+  "work_kinds": ["implementation", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the blocked domain rules: BLOCKER_TYPES (7 types), INTERVENTION_DEFAULTS mapped per type, validateBlockerClassification (type must be valid, description optional and trimmed), interventionFor (returns the default intervention for a type), validateInterventionApplication (intervention non-empty, trimmed, length-capped), validateBlockedClose (valid result, progress summary required for meaningful progress, remaining issue and restart summary optional), and validateBlockerDescription (length cap).",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/blocked.ts",
+        "api/src/domain/blocked.test.ts"
+      ],
+      "user_visible_effect": "Blocked-session classification and intervention are governed by one framework-free rule set with 27 unit tests."
+    },
+    {
+      "summary": "Added blockerTypeEnum (7 blocker types) and blockerStatusEnum (open/resolved) to the schema, created the blockers table with focusSessionId FK, type, status, description, intervention, expectedEffect, priorAction, and resolution fields, plus indexes on (ownerId, createdAt) and (focusSessionId, status). Added the currentAction column to focus_sessions to track the user's active working step through the session.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0005_shocking_marvel_zombies.sql"
+      ],
+      "user_visible_effect": "Blockers are durable state linked to a Focus session, and the current action is persisted so it survives reloads and transitions."
+    },
+    {
+      "summary": "Extended the focus router with four new mutations/queries: blockSession (transitions Active to Blocked, records the current action as priorAction), classifyBlocker (creates a blocker record on an already-blocked session with type and optional description, returns the default intervention), getBlockedState (returns the blocked session with its latest open blocker for display), and useIntervention (applies the user-edited intervention, updates currentAction, resolves the blocker, and transitions Blocked back to Active). Updated startFocus to persist firstAction as currentAction, getActiveFocus to return currentAction and state, and finishFocus to work for both active and blocked sessions.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/focus.ts"
+      ],
+      "user_visible_effect": "The blocked flow is fully operational: block, classify, intervene, and resume work through the real API with session-owned scoping."
+    },
+    {
+      "summary": "Built the BlockedScreen in the Focus route with two phases: diagnosis (blocker type selection with 7 options, optional description, Classify blocker button) and intervention (editable recommended intervention, expected effect explanation, Use this intervention to resume button, End session as blocked alternative). Added 'I'm blocked' button to the ActiveScreen. The BlockedScreen initializes from loader data so blocked state persists across reloads. The ClosingScreen was updated to accept preselected 'blocked' result for the end-as-blocked path.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/focus.tsx"
+      ],
+      "user_visible_effect": "A blocked user sees a clear diagnosis and intervention flow with no shame language, can edit the intervention, and has two exit paths: resume or end."
+    },
+    {
+      "summary": "Added three end-to-end tests for the blocked journey: (1) report blocker, classify as unclear-scope, use intervention, resume active session; (2) end session as blocked opens closing screen with result preselected; (3) blocked session state persists across page reload.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/blocked.spec.ts"
+      ],
+      "user_visible_effect": "The blocked flow is proven end to end through the real product surface with reloads."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Blocker classification and intervention use a deterministic mapping, not AI. The intervention for each blocker type is fixed in the INTERVENTION_DEFAULTS table and can be edited by the user before adoption.",
+      "rationale": "M05 §4.5 specifies a default-table approach. No AI provider is frozen yet. Deterministic rules are framework-free, testable, and reversible. The user can always edit the suggestion, preserving manual control.",
+      "alternatives": [
+        "AI-generated interventions based on context",
+        "No intervention suggestions, only freeform text"
+      ],
+      "consequences": "The intervention is predictable and fast but less contextual than an AI suggestion. Later tickets can layer AI on top of the default.",
+      "reversal_conditions": "Revisit when an AI provider is frozen and a ticket adds contextual intervention generation."
+    },
+    {
+      "statement": "The ticket uses 7 blocker types (dependency, missing-information, technical, decision, access, environment, unclear-scope) instead of the 8 types in M05 §4.5 (which includes a generic 'other' type).",
+      "rationale": "The design bible's 8th type was not implemented to keep the initial vocabulary narrow. This divergence is reported as an open question.",
+      "alternatives": [
+        "Include all 8 types from M05 §4.5",
+        "Use only 3-4 types for the initial slice"
+      ],
+      "consequences": "Users cannot classify a blocker as 'other'. A future ticket can add the missing type without a migration.",
+      "reversal_conditions": "Revisit if user feedback indicates the vocabulary is too narrow."
+    },
+    {
+      "statement": "The blocked session is a separate state from active (Active → Blocked → Active), not a sub-state of active. Blocker records are persisted in a separate table linked to the session.",
+      "rationale": "The invariant chain (M03) treats blocked as a distinct state with its own persistence and recovery path. A separate table allows multiple blockers per session (only the latest open one matters) and preserves full history.",
+      "alternatives": [
+        "A blocked flag on the focus_sessions table",
+        "A separate blocked_sessions table"
+      ],
+      "consequences": "The focus_sessions state enum needed 'blocked' (already existed from Ticket 04's close result vocabulary). Blocker history is fully preserved.",
+      "reversal_conditions": "Revisit if the data model needs simplification."
+    },
+    {
+      "statement": "After useIntervention, the session transitions back to Active with an updated currentAction, rather than closing and requiring a new session.",
+      "rationale": "M05 §4.5 specifies that an intervention should help the user continue, not force a restart. The current action is updated to reflect the intervention's guidance, preserving continuity.",
+      "alternatives": [
+        "Close the blocked session and start a new one",
+        "Stay blocked until the user manually resumes"
+      ],
+      "consequences": "The session's startedAt is not reset; the total session time includes the blocked period. A future ticket may want to track blocked time separately.",
+      "reversal_conditions": "Revisit if session timing accuracy becomes important."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "97 domain tests pass across 6 files, including 27 new blocked tests: blocker type vocabulary, intervention defaults, validateBlockerClassification (valid type, invalid type, empty description, description trimming, description length cap), interventionFor (returns correct default for each type), validateInterventionApplication (empty intervention, trimming, length cap), and validateBlockedClose (missing result, meaningful progress without summary, summary and next action required for meaningful progress, trimming, length caps).",
+      "evidence_refs": [
+        "api/src/domain/blocked.ts",
+        "api/src/domain/blocked.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "22 end-to-end tests pass (8 capture + 4 projects + 5 today-plan + 2 focus + 3 blocked), including the full blocked journey: active session → I'm blocked → classify as unclear-scope → see intervention → edit intervention → use intervention → resume active session with updated current action. Also covers end-as-blocked opening the closing screen with result preselected, and blocked state persistence across reload.",
+      "evidence_refs": [
+        "e2e/blocked.spec.ts",
+        "e2e/focus.spec.ts",
+        "e2e/today-plan.spec.ts",
+        "e2e/capture.spec.ts",
+        "e2e/projects.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build succeeds. API build has a pre-existing failure unrelated to this ticket.",
+      "evidence_refs": []
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "Migration 0005_shocking_marvel_zombies.sql generates from the schema and applies cleanly to a freshly reset database.",
+      "evidence_refs": [
+        "api/drizzle/0005_shocking_marvel_zombies.sql"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "The ticket implements 7 blocker types but M05 §4.5 specifies 8 (including a generic 'other'). Should the 8th type be added?",
+      "why_it_matters": "Users encountering a blocker that does not fit the 7 types have no classification option. The missing type can be added without a migration.",
+      "reference": "api/src/domain/blocked.ts"
+    },
+    {
+      "question": "After useIntervention, the session's startedAt is not reset and the total session time includes the blocked period. Should blocked time be tracked separately?",
+      "why_it_matters": "Session duration reporting may be inaccurate if the user was blocked for a significant period. A future ticket may add blocked-duration tracking.",
+      "reference": "api/src/trpc/routers/focus.ts"
+    }
+  ],
+  "artifacts": [
+    "api/src/domain/blocked.ts",
+    "api/src/domain/blocked.test.ts",
+    "api/src/db/schema.ts",
+    "api/drizzle/0005_shocking_marvel_zombies.sql",
+    "api/src/trpc/routers/focus.ts",
+    "web/src/routes/focus.tsx",
+    "e2e/blocked.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Add 'other' blocker type",
+      "description": "M05 §4.5 includes an 8th generic 'other' blocker type that was omitted from the initial vocabulary. Add it without a schema migration.",
+      "agent_priority": 4,
+      "priority_rationale": "Low urgency — the 7 types cover the fixture scenarios, but user feedback may reveal the need for a catch-all.",
+      "expected_value": "Users can classify any blocker, not just the 7 predefined types.",
+      "consequence_if_ignored": "Users with an unclassifiable blocker have no option.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Track blocked time separately from active time",
+      "description": "The session's startedAt is not reset after useIntervention, so total session time includes the blocked period. Consider adding a blockedDuration field or tracking blocked periods separately.",
+      "agent_priority": 5,
+      "priority_rationale": "Cosmetic today; becomes important when session analytics or capacity planning is added.",
+      "expected_value": "Accurate session duration reporting that distinguishes active work time from blocked time.",
+      "consequence_if_ignored": "Session duration reports may overstate actual work time.",
+      "urgency": "low",
+      "estimated_effort": "medium",
+      "confidence": "medium"
+    }
+  ]
+}

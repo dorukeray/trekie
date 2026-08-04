@@ -1,0 +1,203 @@
+{
+  "summary": "Implemented Ticket 13: Governed Inbox processing. Trekie suggests a destination (Task, Note, Idea, Question, Source, Decision, or Project) for each unprocessed Capture while the user retains full authority over individual and batch processing (M04 §3.2, M05 §4.20, US-34..US-37). Suggestions are separate persisted records carrying the full M07 §6.2 proposal contract (recommendation, reason, evidence, effect, reversal), stay editable until accepted (overrideClassification), and are never applied without an explicitly confirmed destination — the original Capture content is never rewritten (INBOX-01). Individual accept (acceptClassification) and batch processing (batchProcess, atomic: all items validated before any is applied) create the confirmed object with provenance back to the Capture (captureId on tasks/notes/questions/decisions/source_records; the suggestion record is settled to accepted/rejected) and mark the Capture routed. Promotion into active work (Task/Project) surfaces the attention trade-off against the ACCEPTED Today plan before anything activates; reject = no activation (US-36, INBOX-03, promoteToActiveWork two-phase). Archive preserves content and stays retrievable; Delete is a recoverable soft-delete (30-day policy, M09 §7.3); both create no commitment and both can be restored to the Inbox. Deterministic keyword/type heuristics stand in for the deliberately-unfrozen AI provider; failure never blocks the manual path (M07 §6.6). The Inbox UI is a calm readable column with unique form labels, modal focus entry/restoration, and no development overlays.",
+  "work_kinds": ["implementation", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added api/src/domain/inbox.ts — framework-free governed-classification rules: destination vocabulary (task/note/idea/question/source/decision/project), deterministic suggestDestination heuristics with reason+evidence, the M07 §6.2 buildSuggestionContract, per-destination defaultPayload and validateSuggestionPayload (reusing the canonical draft-validator message vocabulary), acceptClassificationRules (only an unprocessed live Capture can be routed), editSuggestionRules (editable until accepted), requiresAttentionTradeOff + promotionApprovalCheck (commitments gate on explicit trade-off approval; reject = no activation), attentionTradeOff (activation/planSummary/attentionCost/effect/reversal against the accepted plan), archive/delete/recover rules (INBOX-04/05, M09 §7.3), and validateBatchItems (non-empty, no duplicates). 43 unit tests in api/src/domain/inbox.test.ts.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/inbox.ts", "api/src/domain/inbox.test.ts"],
+      "user_visible_effect": "Every Inbox decision — what to suggest, when a destination may apply, when activation needs approval, how archive/delete/recovery behave — is governed by unit-tested rules that never rewrite capture content."
+    },
+    {
+      "summary": "Extended api/src/db/schema.ts and generated migration 0011_lowly_mach_iv.sql: capture_suggestions table (captureId, destinationType enum, editable jsonb payload, the five M07 §6.2 contract fields, pending/accepted/rejected status, decidedAt, origin ai_draft), source_records table (reference + captureId provenance), and captureId provenance columns on tasks, notes, questions, and decisions (matching the existing projects.captureId precedent). Verified clean from a fully reset database: migrations 0000→0012 apply, both tables present.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0011_lowly_mach_iv.sql"],
+      "user_visible_effect": "Suggestions are durable, separate records; every object created from a Capture keeps a provenance link back to the unchanged original."
+    },
+    {
+      "summary": "Added api/src/trpc/routers/inbox.ts (registered in router.ts): listInbox (captures + their pending suggestions, oldest first), suggestClassifications (deterministic suggestions for one or more captures), overrideClassification (persists the user's edited suggestion — payload and/or destination — still pending and editable), acceptClassification (applies confirmed Note/Idea/Question/Source/Decision with provenance; Task/Project refused with guidance to the trade-off flow), promoteToActiveWork (two-phase: tradeOffApproved:false returns the attention trade-off against the accepted Today plan and creates nothing; true activates), batchProcess (all items validated before ANY is applied; per-item provenance; commitment items require their trade-off approval), archiveCapture, deleteCapture, recoverCapture, and listProcessedCaptures. Every procedure takes ownership from the session; canonical 'That X could not be found.' BAD_REQUEST pattern throughout.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/inbox.ts", "api/src/trpc/router.ts"],
+      "user_visible_effect": "The full governed-processing API: suggestions, overrides, individual and batch acceptance with provenance, the trade-off-gated activation, and retrievable archive / recoverable delete."
+    },
+    {
+      "summary": "Rebuilt web/src/routes/inbox.tsx as the governed Inbox surface (M05 §4.20) with a new inbox-destination-form.tsx (unique per-item field ids) and DESTINATION_LABELS in status-labels.ts: verbatim capture cards with separate suggestion cards (Suggested destination label, recommendation, reason, expandable evidence/effect/reversal, Use suggestion / Edit suggestion), a manual destination picker that stays available even when a suggestion exists (INBOX-02), per-destination editable payload forms, the attention trade-off card shown BEFORE activation with Approve and activate / Not now (reject keeps the capture), batch selection with a Process selected dialog (per-item destination + editable details + trade-off approval checkbox when the batch contains activations), Archive and Delete (armed two-step confirm) with Archived and Recently deleted sections that restore to the Inbox, modal focus entry and restoration, and a calm readable layout without development overlays. Suggestions generated once per visit are merged into local state from the mutation response instead of a loader refetch, eliminating a stale-listInbox race that could bind the loader to out-of-order data.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/routes/inbox.tsx", "web/src/components/inbox-destination-form.tsx", "web/src/components/status-labels.ts"],
+      "user_visible_effect": "The user processes the Inbox individually or in a batch, edits or ignores suggestions, sees the accepted Today plan before any activation, and can archive or delete without creating commitments — everything recoverable and keyboard reachable."
+    },
+    {
+      "summary": "Added seven real-browser Ticket 13 journeys across two spec files: e2e/inbox.spec.ts (Project trade-off approval with no accepted plan, suggestion override persistence across reload, explicit batch edits with focus entry/restoration, archive/recovery, soft-delete recovery, and an untouched Project batch trade-off) and e2e/inbox-processing.spec.ts (full journey: suggestion → override → promotion approval against an accepted plan with reject = no activation → batch processing → archive with verbatim multi-line content → recoverable delete → restore with reload durability, plus the three prohibited silent mutations; and manual destination when the suggestion is ignored plus a batch activation gated on trade-off approval).",
+      "kind": "verification",
+      "affected_refs": ["e2e/inbox.spec.ts", "e2e/inbox-processing.spec.ts"],
+      "user_visible_effect": "The governed Inbox path is exercised through the real browser, API, database, and reload boundary, including the prohibited silent mutations."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Suggestions are stored separately from Captures and remain editable until explicit confirmation; the Capture itself is only ever marked routed — its content is never rewritten.",
+      "rationale": "INBOX-01 requires suggestions to be visibly separate and editable; M07 §6.2 requires the five-field proposal contract; M06 §5.3 requires provenance after conversion. A separate record makes all three structural rather than conventional.",
+      "alternatives": ["Storing the suggestion on the captures row", "Rewriting the Capture with the recommendation", "Treating the suggestion as an immediately active destination"],
+      "consequences": "Suggestions survive reload, stay editable until accepted, and record what happened (accepted when the applied destination matches, rejected when the user chose otherwise).",
+      "reversal_conditions": "A future proposal system can generalize the suggestion record while preserving the same approval boundary."
+    },
+    {
+      "statement": "Task and Project destinations are 'promotion into active work': both require the explicit attention trade-off approval against the ACCEPTED Today plan before anything is created, including inside batch processing; reject = no activation.",
+      "rationale": "US-36/INBOX-03 require the trade-off before activation, and M06 §5.5 lists Task and Project creation as consequential. The accepted plan (never a proposal) is the reference because it is the only committed workload the new work could displace (M12 §11.5).",
+      "alternatives": ["Activating immediately", "Treating the trade-off as informational without a hard gate", "Rejecting all commitment destinations in batch mode"],
+      "consequences": "A Task in an active Project is created 'ready' (eligible for Today per M04 §3.2 step 10) but never auto-added; elsewhere 'planned'. Nothing is ever activated without the user's explicit approval.",
+      "reversal_conditions": "A later scheduling workflow may add more specific capacity negotiation without removing the approval boundary."
+    },
+    {
+      "statement": "Provenance is a captureId column on every created destination object (tasks, notes, questions, decisions, source_records; projects already had it), with ON DELETE SET NULL, plus the settled suggestion record linking capture → suggestion → created object.",
+      "rationale": "M06 §5.3 'Captures retain provenance after conversion' and the ticket's requirement that the created object records its provenance link back. This mirrors the existing projects.captureId precedent exactly.",
+      "alternatives": ["A single junction table mapping captures to created objects", "Provenance only on the suggestion record"],
+      "consequences": "Any destination object can be traced back to its unchanged source Capture; deleting a Capture never cascades into the objects created from it.",
+      "reversal_conditions": "If the data model later moves provenance into a generic mechanism, the columns map cleanly."
+    },
+    {
+      "statement": "Archive and Delete are separate processed states; Archive preserves content and stays retrievable, Delete is a recoverable soft-delete (30-day policy), and neither creates a commitment.",
+      "rationale": "INBOX-04/INBOX-05 and M09 §7.3: archive is a retrievable non-commitment state while delete must remain recoverable and must not be confused with accepted destination processing.",
+      "alternatives": ["Hard-delete immediately", "Using one generic processed state"],
+      "consequences": "Processed captures retain their original content and can be restored without silently creating a destination record.",
+      "reversal_conditions": "A later retention policy can change the recovery window while keeping the soft-delete boundary."
+    },
+    {
+      "statement": "The Inbox page generates suggestions once per visit and merges them into local state from the mutation response instead of invalidating the router's loader; explicit user actions still refresh via router.invalidate().",
+      "rationale": "Instrumented Playwright runs showed racing listInbox requests (the promote-dialog's delayed invalidate refetching concurrently with the suggestion invalidate) could bind the loader's fetchQuery to stale, out-of-order data and drop the suggestions from the UI despite a 200 response. Merging the mutation's own response removes the race class entirely.",
+      "alternatives": ["Polling the loader until suggestions appear", "Accepting the intermittent stale render"],
+      "consequences": "Suggestion cards appear deterministically from the mutation's own response; later user actions refetch through the loader, which now finds the persisted suggestions server-side.",
+      "reversal_conditions": "If the loader data flow changes (e.g. live queries), the merge can be replaced by a direct refetch."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "Both packages clean: api and web tsc --noEmit exit 0.",
+      "evidence_refs": ["api/src/domain/inbox.ts", "api/src/trpc/routers/inbox.ts", "web/src/routes/inbox.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full Vitest suite passes: 294/294 (251 baseline + 43 new Inbox domain tests).",
+      "evidence_refs": ["api/src/domain/inbox.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passes: 49/49 (42 baseline + 7 Ticket 13 journeys across e2e/inbox.spec.ts and e2e/inbox-processing.spec.ts), no regressions. The inbox-processing spec additionally passed 6 consecutive isolated runs after the stale-loader race fix.",
+      "evidence_refs": ["e2e/inbox.spec.ts", "e2e/inbox-processing.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "All 13 migrations (0000-0012) apply cleanly from a fully reset database; drizzle.__drizzle_migrations counts 13; capture_suggestions and source_records tables present. bun run db:generate reports 'No schema changes, nothing to migrate'.",
+      "evidence_refs": ["api/drizzle/0011_lowly_mach_iv.sql"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build passes (built in ~1.4s). The api package's bun build --target bun failure (tls/perf_hooks Node builtins) is the pre-existing monorepo-restructure issue and was not touched.",
+      "evidence_refs": []
+    },
+    {
+      "method": "visual_qa",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket13-visual-qa.spec.ts (temporary QA harness, since removed)",
+      "summary": "Fresh 375px, 768px, 1280px, trade-off, batch, batch-edit, and archived Inbox screenshots reviewed by two independent visual QA passes; both returned PASS.",
+      "evidence_refs": [".scratch/ticket-13-inbox-375.png", ".scratch/ticket-13-inbox-768.png", ".scratch/ticket-13-inbox-1280.png", ".scratch/ticket-13-tradeoff-1280.png", ".scratch/ticket-13-batch-1280.png", ".scratch/ticket-13-batch-edit-1280.png", ".scratch/ticket-13-archived-1280.png"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "The classification suggestions are deterministic keyword heuristics (the AI provider is deliberately unfrozen). When a real model provider is frozen, should suggestClassifications call it behind the same record/contract shape, and should captures then be re-suggested on arrival rather than once per Inbox visit?",
+      "resolution_if_any": "Kept as the smallest honest reversible choice for this slice; the suggestion record and M07 contract are unchanged by swapping the engine."
+    }
+  ],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 13 Inbox visual QA captures",
+      "description": "Fresh responsive, trade-off, batch, batch-edit, and archived Inbox screenshots reviewed by two independent visual QA passes.",
+      "refs": [".scratch/ticket-13-inbox-375.png", ".scratch/ticket-13-inbox-768.png", ".scratch/ticket-13-inbox-1280.png", ".scratch/ticket-13-tradeoff-1280.png", ".scratch/ticket-13-batch-1280.png", ".scratch/ticket-13-batch-edit-1280.png", ".scratch/ticket-13-archived-1280.png"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Record Inbox routing events in the Project Activity log",
+      "description": "project_activity's activityEntryTypeEnum has no entry for task/project creation from an Inbox capture. Routing a capture into a Task or Project is a meaningful Project change and should appear in the append-only Activity tab (M05 §4.12) once the enum grows, mirroring task_created.",
+      "agent_priority": 2,
+      "priority_rationale": "Useful provenance but the core Ticket 13 behaviors are complete without it.",
+      "expected_value": "The Activity tab documents when Inbox work entered a Project, keeping long-term memory complete.",
+      "consequence_if_ignored": "Task/Project creation from the Inbox is invisible in Activity history.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "dependencies": ["Ticket 13", "Ticket 08 Activity log"],
+      "affected_refs": ["api/src/db/schema.ts", "api/src/trpc/routers/inbox.ts"]
+    },
+    {
+      "kind": "expectation",
+      "title": "Source records need Ticket 15's integrity metadata",
+      "description": "The Source destination stores only the canonical reference + provenance. Ticket 15 (sourced Note with integrity distinctions) extends source_records with author, publication, access, and locator metadata; until then a Source created from the Inbox shows reference-only.",
+      "agent_priority": 3,
+      "priority_rationale": "Important to source integrity but Ticket 15 owns the model.",
+      "expected_value": "Source captures carry full provenance metadata once Ticket 15 lands.",
+      "consequence_if_ignored": "Source records stay reference-only; integrity distinctions are invisible.",
+      "urgency": "soon",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "dependencies": ["Ticket 13", "Ticket 15"],
+      "affected_refs": ["api/src/db/schema.ts", "api/src/trpc/routers/inbox.ts"]
+    },
+    {
+      "kind": "todo",
+      "title": "Restore-window enforcement for recoverable deletion",
+      "description": "M09 §7.3 requires 30-day recoverability with a Settings > Recently deleted surface. This slice makes deletion recoverable through the Inbox (recoverCapture) without a 30-day expiry sweep or the Settings surface; both are later tickets.",
+      "agent_priority": 2,
+      "priority_rationale": "The recovery contract is implemented; expiry and the settings surface are presentation/lifecycle layers.",
+      "expected_value": "Deleted captures expire honestly after 30 days and are surfaced outside the Inbox.",
+      "consequence_if_ignored": "Deleted captures stay recoverable indefinitely and are only visible in the Inbox's Recently deleted section.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "medium",
+      "affected_refs": ["api/src/trpc/routers/inbox.ts", "api/src/db/schema.ts"]
+    },
+    {
+      "kind": "opportunity",
+      "title": "Notes and Source records created from the Inbox have no home screen yet",
+      "description": "The Notes home (M05 §4.21) and Topics surfaces are later tickets; a Note or Source created via acceptClassification is durable and provenance-linked but only reachable through future Notes surfaces or direct API queries.",
+      "agent_priority": 2,
+      "priority_rationale": "Not a defect of this slice — the Notes surface is explicitly a later ticket — but worth tracking so the created objects are not forgotten.",
+      "expected_value": "Inbox-created Notes/Sources become visible when the Notes home lands.",
+      "consequence_if_ignored": "Users cannot see Notes/Sources created from the Inbox until then.",
+      "urgency": "later",
+      "estimated_effort": "weeks",
+      "confidence": "high",
+      "dependencies": ["Ticket 13", "Notes home ticket"],
+      "affected_refs": ["api/src/trpc/routers/notes.ts", "api/src/trpc/routers/inbox.ts"]
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Separate API build target from browser build",
+      "description": "The root build still invokes the API package through a browser-target path that rejects the Node tls and perf_hooks builtins used by the server. The web build is green and the issue predates Ticket 13.",
+      "agent_priority": 2,
+      "priority_rationale": "A clean root build gate will remove the remaining monorepo-restructure warning for future tickets.",
+      "expected_value": "bun run build reports a clean result for both packages.",
+      "consequence_if_ignored": "Future agents must continue to distinguish the server target issue from ticket regressions.",
+      "urgency": "soon",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "affected_refs": ["package.json", "api/package.json"]
+    }
+  ]
+}

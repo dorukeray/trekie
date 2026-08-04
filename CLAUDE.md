@@ -5,28 +5,35 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Stack and commands
 
 Implementation began with Ticket 01. The stack is recorded in
-[`docs/decisions/0001-v1-application-stack.md`](./docs/decisions/0001-v1-application-stack.md):
-**TanStack Start** (React 19, TypeScript), **Postgres 17** via Docker,
-**Drizzle** for schema and migrations, **Vitest** for domain tests, and
-**Playwright** for the end-to-end seam.
+[`docs/decisions/0001-v1-application-stack.md`](./docs/decisions/0001-v1-application-stack.md)
+and the API/client separation in
+[`docs/decisions/0002-api-client-separation.md`](./docs/decisions/0002-api-client-separation.md):
+a bun-workspaces monorepo with **`api/`** (Bun + tRPC + better-auth + Drizzle
++ Postgres 17 via Docker), **`web/`** (Vite + TanStack Router SPA + TanStack
+Query + tRPC client), **`docs/`** (working documents), and **`www/`** (marketing
+site, TBD). **Vitest** for domain tests, **Playwright** for the end-to-end seam.
 
 ```bash
 bun install
 bun run db:up        # Postgres on port 5434 (not 5432 — that port is taken)
 bun run db:migrate
-bun run dev          # http://localhost:3517 (not 3000 — also taken)
+bun run dev          # API on http://localhost:3518 + web on http://localhost:3517
 
-bun run typecheck    # tsc --noEmit
-bun run test        # Vitest domain tests
-bunx vitest run src/domain/capture.test.ts   # a single test file
-bun run test:e2e     # Playwright; starts its own dev server, needs Postgres up
+bun run typecheck    # tsc --noEmit, both packages
+bun run test         # Vitest domain tests (api)
+bunx vitest run api/src/domain/capture.test.ts   # a single test file
+bun run test:e2e     # Playwright; starts both dev servers, needs Postgres up
 bunx playwright test -g 'persists verbatim'  # a single e2e test
 bun run build
 ```
 
-After changing `src/db/schema.ts`, run `bun run db:generate` then
-`bun run db:migrate`. After adding or renaming a route file, run
-`bun run generate-routes`.
+Ports 5434, 3517, and 3518 are deliberate: 5432 and 3000 are commonly already
+taken. The web dev server proxies `/api` and `/trpc` to the API, so the
+browser only ever talks to the web origin — cookies work same-origin in dev.
+
+After changing `api/src/db/schema.ts`, run `bun run db:generate` then
+`bun run db:migrate`. After adding or renaming a route file in `web/`, run
+`bun run generate-routes` (inside `web/`: `bun run --filter @trekie/web generate-routes`).
 
 The AI provider, billing provider, and deployment platform remain
 **deliberately unfrozen**. Do not infer them; follow the Technical Decision
@@ -34,16 +41,17 @@ rule below when a ticket forces one.
 
 ### Layer boundaries
 
-- `src/domain/` — framework-free rules and invariants. No database, no React.
+- `api/src/domain/` — framework-free rules and invariants. No database, no React.
   This is where behavior gets unit-tested.
-- `src/db/` — Drizzle schema, client, migration runner.
-- `src/server/` — server functions; **the only code that touches the database**.
-  Ownership always comes from the session via `requireUser()`, never from
+- `api/src/db/` — Drizzle schema, client, migration runner.
+- `api/src/trpc/` — tRPC routers; **the only code that touches the database**.
+  Ownership always comes from the session via `protectedProcedure`, never from
   client-supplied data.
-- `src/routes/`, `src/components/` — UI.
-
-Server functions that redirect must be called through `useServerFn`, or the
-thrown redirect is returned as a plain value and silently ignored.
+- `api/src/auth.ts` — better-auth: cookie sessions (first-party, same-site),
+  `crossSubDomainCookies` once `COOKIE_DOMAIN` is set for a real domain.
+- `web/src/routes/`, `web/src/components/`, `web/src/lib/` — SPA UI; data via
+  the tRPC options proxy (`queryClient.fetchQuery` in loaders, mutations via
+  `trpcClient`), auth via the better-auth client.
 
 ## Source-of-truth hierarchy
 
@@ -51,7 +59,7 @@ Read in this order; higher authority wins on conflict:
 
 1. `docs/CONSTITUTION.md` — product purpose and promise (31 sections; §7 fixes the product vocabulary).
 2. `docs/PRODUCT-DESIGN-BIBLE.md` — canonical index into `docs/product-design-bible/01..20-*.md`. Governs interaction design and product behavior. Read only the modules in scope.
-3. The assigned ticket under `planning/trekie-v1/issues/` — governs the current slice.
+3. The assigned ticket under `docs/planning/trekie-v1/issues/` — governs the current slice.
 4. Accepted technical Decisions and ADRs — govern implementation architecture.
 
 Tickets reference design modules by **M-code** (M01–M20, matching the numbered bible module) and user stories by **US-code**. Both resolve through the traceability map in `docs/product-design-bible/02-user-stories.md#user-story-traceability`.
@@ -62,7 +70,7 @@ Tickets reference design modules by **M-code** (M01–M20, matching the numbered
 
 ## The work: ticket-driven vertical slices
 
-`planning/trekie-v1/HANDOFF.md` is the operating manual for implementation agents — read it fully before touching a ticket. Summary of what it binds you to:
+`docs/planning/trekie-v1/HANDOFF.md` is the operating manual for implementation agents — read it fully before touching a ticket. Summary of what it binds you to:
 
 - **Work only the frontier.** A ticket starts only when every ticket in its **Blocked by** field is `done`. Status `ready-for-agent` means "specified", not "unblocked". Ticket 01 is currently the only unblocked ticket; recalculate the frontier from blockers after each completion. Ticket number alone never grants permission to start.
 - **One ticket = one vertical slice** through durable state, application behavior, UI, permissions/privacy boundary, applicable empty/loading/error/recovery/stale/offline/return states, automated verification, and manual use through the real surface. Never split a ticket into separate "database", "API", "frontend", "tests" deliverables.

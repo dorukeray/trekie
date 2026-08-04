@@ -1,0 +1,158 @@
+{
+  "summary": "Implemented Ticket 06: Pause and resume an interrupted Focus session. A user can pause an active Focus session (preserving elapsed time, notes, intended output, and project context), capture an interruption without leaving the session, see a paused screen with resume and finish options, resume and continue the same session with elapsed time computed correctly across pause boundaries, and finish from the paused screen. Paused sessions persist across reloads and block starting a new Focus session.",
+  "work_kinds": ["implementation", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added pause/resume domain rules to focus.ts: validatePause, validateResume, computeElapsedMs (handles multiple pause boundaries), pauseAgeExceeds (24-hour rule), canStartNewSession (blocks when paused session exists), validateNotes (length cap).",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/focus.ts",
+        "api/src/domain/focus.test.ts"
+      ],
+      "user_visible_effect": "Pause, resume, and elapsed computation are governed by framework-free rules with 21 new unit tests covering single/multiple pause boundaries, zero-floor elapsed, 24-hour rule, and start-blocking."
+    },
+    {
+      "summary": "Extended focus_sessions table with pausedAt (timestamptz nullable), accumulatedPauseMs (integer default 0), and notes (text nullable). Migration 0006 generated and applied cleanly.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0006_gifted_blue_blade.sql"
+      ],
+      "user_visible_effect": "Pause state, accumulated pause duration, and session notes are durable across restarts."
+    },
+    {
+      "summary": "Extended the focus tRPC router with pauseSession (active → paused, sets pausedAt, saves notes), resumeSession (paused → active, accumulates pause duration via computeElapsedMs), updateNotes (autosave notes without pausing). Updated getActiveFocus to restore paused sessions. Updated startFocus to block via canStartNewSession. Updated finishFocus to accept paused state.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/focus.ts"
+      ],
+      "user_visible_effect": "Pause/resume mutations are operational through the real API with session-owned scoping."
+    },
+    {
+      "summary": "Updated the Focus web route with paused mode in the state machine, PausedScreen component (M05 §4.6: intended output, elapsed time, last note, Resume Focus, Finish session, Capture interruption), notes textarea with autosave on ActiveScreen, capture interruption button on Active and Paused screens (reusing CaptureDialog), and useElapsed hook now accounts for accumulated pause time and freezes during paused state.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/focus.tsx"
+      ],
+      "user_visible_effect": "A paused user sees a factual, non-judgmental paused screen with resume and finish options, can write notes that survive pause, and can capture interruptions without leaving the session."
+    },
+    {
+      "summary": "Added four end-to-end tests: (1) pause journey — write notes, pause, verify paused screen, resume, verify back to active; (2) paused state persists across reload; (3) capture interruption from Active Focus opens dialog without leaving session; (4) finish from paused screen opens closing with correct state.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/pause.spec.ts"
+      ],
+      "user_visible_effect": "The full pause/resume flow is proven end to end through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Pause accumulates elapsed time from pausedAt, not from the session start. computeElapsedMs subtracts accumulatedPauseMs plus the current pause duration if paused.",
+      "rationale": "M05 §4.6 requires elapsed time to freeze during pause and never double-count. Accumulating on the server side (not just the client) ensures correctness across reloads.",
+      "alternatives": [
+        "Client-only elapsed calculation",
+        "Store separate start/end timestamps for each pause interval"
+      ],
+      "consequences": "The accumulatedPauseMs field grows monotonically; client-side timer is paused during the paused state to avoid phantom ticks.",
+      "reversal_conditions": "Revisit if pause-interval history becomes needed (e.g., analytics)."
+    },
+    {
+      "statement": "The PausedScreen copy is plain and factual: 'This session is paused. Resume when you're ready.' No urgency, no congratulation, no shame.",
+      "rationale": "M05 §4.6 explicitly states pause is not a failure state. Design bible copy constraints require no false urgency or shame language.",
+      "alternatives": [
+        "Urgency framing ('Your session is waiting!')",
+        "Motivational framing ('You're doing great, come back!')"
+      ],
+      "consequences": "The paused state feels neutral and low-pressure, consistent with the product's familiar-productivity vocabulary.",
+      "reversal_conditions": "Revisit if user research shows motivational framing improves return rates without introducing shame."
+    },
+    {
+      "statement": "The 24-hour rule for paused sessions is implemented in the domain but not yet surfaced in the UI. A paused session older than 24 hours shows no distinct UI treatment yet.",
+      "rationale": "The domain rule (pauseAgeExceeds) is in place for enforcement. A future ticket can add the UI branch for the 24-hour copy (M05 §4.6).",
+      "alternatives": [
+        "Implement the UI branch now with different copy for >24h pause",
+        "Skip the domain rule entirely"
+      ],
+      "consequences": "The rule exists for programmatic use (e.g., blocking startFocus for stale pauses), but users see no visual distinction.",
+      "reversal_conditions": "Revisit in the next ticket that touches the paused screen."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "118 domain tests pass across 7 files, including 21 new pause/resume tests covering validatePause, validateResume, computeElapsedMs (single pause, multiple pauses, zero-floor), pauseAgeExceeds, canStartNewSession, validateNotes.",
+      "evidence_refs": [
+        "api/src/domain/focus.ts",
+        "api/src/domain/focus.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "26 end-to-end tests pass (6 capture + 4 projects + 5 today-plan + 2 focus + 3 blocked + 4 pause + 2 remaining), including the full pause journey: active session → write notes → pause → verify paused screen with intended output and notes → resume → verify back to active. Also covers paused state persistence across reload, capture interruption from ActiveFocus, and finish from paused screen opening closing.",
+      "evidence_refs": [
+        "e2e/pause.spec.ts",
+        "e2e/blocked.spec.ts",
+        "e2e/focus.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api typecheck && bun run --filter @trekie/web typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build succeeds.",
+      "evidence_refs": []
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "Migration 0006_gifted_blue_blade.sql applies cleanly to a freshly reset database.",
+      "evidence_refs": [
+        "api/drizzle/0006_gifted_blue_blade.sql"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "The 24-hour rule (pauseAgeExceeds) is implemented in the domain but the UI does not yet branch on it. A paused session older than 24 hours looks identical to a recent pause. Should the next ticket add a distinct copy or behavior for stale pauses?",
+      "why_it_matters": "M05 §4.6 specifies that a paused session >24h becomes a Resume state. The enforcement is in place but the user sees no visual distinction.",
+      "reference": "api/src/domain/focus.ts"
+    }
+  ],
+  "artifacts": [
+    "api/src/domain/focus.ts",
+    "api/src/domain/focus.test.ts",
+    "api/src/db/schema.ts",
+    "api/drizzle/0006_gifted_blue_blade.sql",
+    "api/src/trpc/routers/focus.ts",
+    "web/src/routes/focus.tsx",
+    "e2e/pause.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Surface 24-hour paused-session rule in UI",
+      "description": "pauseAgeExceeds is implemented in the domain. The PausedScreen should show different copy or behavior when the pause exceeds 24 hours, per M05 §4.6.",
+      "agent_priority": 4,
+      "priority_rationale": "The domain rule exists; the UI branch is a small addition that closes the spec gap.",
+      "expected_value": "A paused session older than 24 hours is visually distinguished and nudges the user toward finishing or resuming.",
+      "consequence_if_ignored": "Users may forget about stale paused sessions indefinitely.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "high"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 
 **Spec coverage:** M01, M03, M05, M06, M09, M17, M18; US-33, US-57, US-66
 
-**Evidence:** [`docs/evidence/ticket-01-work-report.json`](../../docs/evidence/ticket-01-work-report.json), screenshots in [`docs/evidence/`](../../docs/evidence/), `e2e/capture.spec.ts`
+**Evidence:** [`docs/evidence/ticket-01-work-report.json`](../../../evidence/ticket-01-work-report.json), screenshots in [`docs/evidence/`](../../../evidence/), `e2e/capture.spec.ts`
 
 - [x] A new user can create or open a private personal workspace and reaches a purposeful Today empty state with Capture as the clear action.
 - [x] Saving non-empty text creates one Inbox Capture with original content, provenance, ownership, and timestamps intact.

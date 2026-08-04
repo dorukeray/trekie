@@ -1,0 +1,200 @@
+{
+  "summary": "Implemented Ticket 12: a Project can be explicitly completed or abandoned with a durable final record. The record requires a result, final summary, lessons, a definition-of-done check, an Artifact when one was produced, and an explicit disposition for every unfinished Task. Completed Projects remain inspectable after reload, their next action is invalidated, the Artifact is durable, and the completion action is unavailable in the terminal state. Final re-verified state (2026-08-03): typecheck clean both packages, 294/294 vitest, web build, migrations 0000-0012 from full reset, 49/49 e2e.",
+  "work_kinds": [
+    "implementation",
+    "verification"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added framework-free completion validation for terminal-state protection, required final-record fields, Artifact requirements, and one explicit disposition per unfinished Task.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/completion.ts",
+        "api/src/domain/completion.test.ts"
+      ],
+      "user_visible_effect": "A Project cannot close with missing closure information or silently discard unfinished work."
+    },
+    {
+      "summary": "Added completion and Artifact persistence to the schema in migration 0012, including Project completion fields, one Artifact per Project, Task disposition records, and a project_completed activity entry.",
+      "kind": "persistence",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0012_massive_ben_parker.sql"
+      ],
+      "user_visible_effect": "The final record, Artifact metadata, remaining-work disposition, and terminal date survive reload and restart."
+    },
+    {
+      "summary": "Added the protected projects.completeProject mutation, ownership checks, transactional Project completion, next-action invalidation, Artifact creation, Task disposition updates, activity history, and terminal Task-completion protection.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/projects.ts"
+      ],
+      "user_visible_effect": "Completion is atomic and scoped to the current user; a completed Project cannot be returned to active work through the existing Task flow."
+    },
+    {
+      "summary": "Added a token-driven, accessible Project completion dialog and final-record rendering, including definition confirmation, completed/abandoned outcome, result, summary, lessons, Artifact title/type/description/version/file, remaining-work disposition, reload persistence, focus trapping, Escape handling, and opener focus restoration.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/components/project-completion-dialog.tsx",
+        "web/src/components/project-completion-sections.tsx",
+        "web/src/routes/projects/$projectId.tsx"
+      ],
+      "user_visible_effect": "Users can close a Project without leaving its final meaning ambiguous, then inspect the complete record and Artifact in the Project page."
+    },
+    {
+      "summary": "Added a real browser journey covering failed completion validation, Artifact creation, unfinished-work follow-on disposition, terminal-state action removal, and completed-state reload durability.",
+      "kind": "verification",
+      "affected_refs": [
+        "e2e/completion.spec.ts"
+      ],
+      "user_visible_effect": "The Ticket 12 acceptance path is exercised through the real browser, API, database, and reload boundary."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "An Artifact is an explicit, one-per-Project completion object rather than an inferred status or a free-text-only field.",
+      "rationale": "The acceptance criteria require an inspectable Artifact with title, type, completion date, and optional version/link/file/lessons; a dedicated record preserves those fields without rewriting the Project result.",
+      "alternatives": [
+        "Treating any final summary as an Artifact",
+        "Allowing multiple inferred Artifacts without a completion boundary"
+      ],
+      "consequences": "The user explicitly chooses whether an Artifact was produced; the resulting Artifact remains inspectable and has its own lifecycle status.",
+      "reversal_conditions": "A later multi-artifact ticket can replace the one-per-Project uniqueness constraint with an explicit collection without changing the final-record fields."
+    },
+    {
+      "statement": "Unfinished Tasks are recorded through a disposition junction and moved/follow-on Tasks remain planned while cancelled Tasks become cancelled.",
+      "rationale": "The existing Task model has no separate Project-transfer destination yet; the disposition record makes the user's decision durable and preserves the Task for later follow-on modeling.",
+      "alternatives": [
+        "Deleting unfinished Tasks",
+        "Marking every unfinished Task cancelled",
+        "Silently leaving unfinished Tasks active"
+      ],
+      "consequences": "Completion cannot proceed without a disposition, and the final Project page shows each disposition and its follow-on text.",
+      "reversal_conditions": "A later follow-on Project relationship can attach moved Tasks to a concrete destination while retaining the original disposition record."
+    },
+    {
+      "statement": "Project completion invalidates the current next action and records a project_completed Activity entry in the same transaction.",
+      "rationale": "A terminal Project must not continue to advertise executable work, and the append-only activity history should explain why the lifecycle changed.",
+      "alternatives": [
+        "Leaving the next action valid for historical display",
+        "Relying only on the Project status without activity provenance"
+      ],
+      "consequences": "The terminal Project remains historically inspectable without presenting stale active-work cues.",
+      "reversal_conditions": "A future reopening workflow would need an explicit new next action and a new activity entry rather than mutating this completion record."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api typecheck",
+      "summary": "API TypeScript check passes with the Ticket 12 schema, domain, and router changes.",
+      "evidence_refs": [
+        "api/src/db/schema.ts",
+        "api/src/domain/completion.ts",
+        "api/src/trpc/routers/projects.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passes: 294/294 tests, including 6 new completion-domain tests.",
+      "evidence_refs": [
+        "api/src/domain/completion.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build passes. The API browser-target build still reports the pre-existing tls/perf_hooks Node builtin issue from the monorepo restructure; it was not touched.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "All 13 migrations (0000-0012) apply cleanly from a full reset; drizzle migration count is 13 and artifacts/project_task_dispositions tables exist.",
+      "evidence_refs": [
+        "api/drizzle/0012_massive_ben_parker.sql"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full real-browser Playwright suite passes: 49/49, including the Ticket 12 completion validation, Artifact, remaining-work, and reload journey.",
+      "evidence_refs": [
+        "e2e/completion.spec.ts"
+      ]
+    },
+    {
+      "method": "visual_qa",
+      "result": "passed",
+      "command": "bunx playwright test e2e/visual-qa.spec.ts (temporary QA harness)",
+      "summary": "Fresh full-page dialog and final-record captures were reviewed by two independent read-only visual QA passes; both returned PASS. Captures are 1440x1000 and 1440x1333.",
+      "evidence_refs": [
+        ".scratch/ticket-12-completion-dialog.png",
+        ".scratch/ticket-12-completion-record.png"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck (re-verified after Ticket 13 inbox work completed)",
+      "summary": "Both API and web typechecks now pass clean (exit 0). The mid-flight web/inbox.tsx errors were resolved by the Ticket 13 inbox surface that landed in the same working set; re-verified 2026-08-03 after final e2e.",
+      "evidence_refs": [
+        "web/src/routes/inbox.tsx"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 12 visual QA captures",
+      "description": "Fresh full-page screenshots of the open completion dialog and the reloadable completed Project record.",
+      "refs": [
+        ".scratch/ticket-12-completion-dialog.png",
+        ".scratch/ticket-12-completion-record.png"
+      ]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Repair pre-existing Inbox web typecheck errors",
+      "description": "The current monorepo restructure leaves web/src/routes/inbox.tsx with unused callback props and mismatched Inbox destination-form props; this is outside Ticket 12 but keeps the root typecheck red.",
+      "agent_priority": 2,
+      "priority_rationale": "A clean repository typecheck is useful for future ticket gates, but the errors predate and are independent of Project completion.",
+      "expected_value": "The root bun run typecheck command becomes green again.",
+      "consequence_if_ignored": "Every later ticket must distinguish its own type errors from the existing Inbox baseline failures.",
+      "urgency": "soon",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "affected_refs": [
+        "web/src/routes/inbox.tsx",
+        "web/src/components/inbox-destination-form.tsx"
+      ]
+    },
+    {
+      "kind": "future",
+      "title": "Model concrete follow-on Project destinations for moved Tasks",
+      "description": "The completion record currently preserves moved/follow_on intent and text. A later workflow can attach a moved Task to a concrete follow-on Project while retaining the original completion disposition.",
+      "agent_priority": 3,
+      "priority_rationale": "The current ticket requires explicit disposition, while a destination relationship is a separate scope decision.",
+      "expected_value": "Remaining work can continue in a new Project without losing completion provenance.",
+      "consequence_if_ignored": "Follow-on work remains a durable description rather than a linked executable destination.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/src/trpc/routers/projects.ts"
+      ]
+    }
+  ]
+}

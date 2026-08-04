@@ -1,0 +1,197 @@
+{
+  "summary": "Implemented Ticket 03: a user declares a capacity (High/Normal/Reduced) without justification, chooses one eligible Project outcome whose current next action is executable, reviews the proposal — clearly marked proposed, never the plan — with plain-language reasoning, and accepts it. Accepting creates a durable Today plan for the local calendar day; a later acceptance supersedes (never destroys) the prior accepted plan; leaving without acceptance changes nothing. Today's view leads with capacity, Main outcome, and current Task, with the honest zero-outcome and pending-proposal-review states, all verified through the real product surface with reloads.",
+  "work_kinds": ["implementation", "decision", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the plans table with capacity and status enums: ownerId FK to user, date, capacity, status (proposed/accepted/superseded/closed), mainProjectId FK to projects, snapshotted currentTaskText and reasoning, and the M06 §5.1 universal fields (visibility, origin, revision, soft-delete, archive) matching the captures/projects style, with an index on (ownerId, date).",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0003_nice_hiroim.sql"
+      ],
+      "user_visible_effect": "A Today plan is durable state keyed per owner and local calendar day."
+    },
+    {
+      "summary": "Added the Today-plan domain rules: capacity and status vocabularies, M12 §11.2 proposal defaults (envelope and buffer per capacity), explainFit (three plain-language reasons: capacity fit with envelope and buffer, displaced outcomes or a calm nothing-left-out statement, continuity framing), proposal and next-action validation, and the accept transition that supersedes a prior accepted plan.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/plan.ts"],
+      "user_visible_effect": "Proposals are governed by one framework-free rule set with no shame language and no numeric productivity score."
+    },
+    {
+      "summary": "Added the plans router: getTodayPlan (accepted first, else proposed, else none), listEligibleOutcomes (active Projects with an executable next action), proposeTodayPlan (replaces the day's prior proposal), acceptTodayPlan (propose-only, supersedes the prior accepted plan), and discardTodayProposal (client-local rejection path; an accepted plan is never discardable). Ownership always comes from the session; missing and foreign plans share one disclosure-safe message.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/plans.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Build, propose, review, accept, and discard work through the real API with session-owned scoping."
+    },
+    {
+      "summary": "Built the Today route: the purposeful unplanned state with Build today as the single primary action, the build flow (capacity radios, eligible-outcome radios, auto-proposed preview with reasoning and Accept plan/Cancel), the pending-proposal review that opens after a reload without silently accepting anything, and the accepted-plan view leading with capacity, Main outcome, and current Task. Also fixed the radio label markup so the accessible name reads 'High plans up to…' instead of the concatenated 'Highplans up to…'.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/today.tsx",
+        "web/src/components/today-build-form.tsx"
+      ],
+      "user_visible_effect": "A user can build, review, accept, and rebuild a Today plan, and the proposal is never mistaken for the plan."
+    },
+    {
+      "summary": "Added the end-to-end journey spec for Ticket 03 (five tests: propose-accept-reload, leave-without-acceptance-unchanged, accept-supersedes, pending-proposal review and discard, zero-outcomes honesty) and extended the capture spec's Today empty-state test to assert the Build today primary action.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/today-plan.spec.ts",
+        "e2e/capture.spec.ts"
+      ],
+      "user_visible_effect": "The full Project-to-plan journey, explicit acceptance, reload durability, and rejection-without-mutation are proven through the real surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Add a discardTodayProposal mutation as the rejection path; an accepted plan is never discardable in this slice.",
+      "rationale": "Cancelling a proposal must leave the prior state clean, but an accepted plan is consequential and rejecting it is a later ticket's subject. The client invokes discard only for proposals it created; the router guards that it is still proposed.",
+      "alternatives": [
+        "No discard endpoint; stale proposals linger until replaced",
+        "A single toggle mutation that can also retract an accepted plan"
+      ],
+      "consequences": "The Cancel path and the pending-proposal Discard button both delete the transient proposal; the accepted plan survives untouched.",
+      "reversal_conditions": "Revisit when a later ticket specifies plan revision or rejection after acceptance."
+    },
+    {
+      "statement": "The plans table carries the M06 §5.1 universal fields (visibility, origin, revision, soft-delete, archive) even though this slice uses only a subset, and the id is a uuid default like next_actions.",
+      "rationale": "Every prior table (captures, projects, next_actions) follows the same universal shape; omitting fields here would force migrations when later tickets need them. The uuid id matches the newest table style rather than the text ids of the first two.",
+      "alternatives": [
+        "A minimal plans table with only the used columns",
+        "A text id following the captures/projects convention"
+      ],
+      "consequences": "Later tickets (07 rebuild, 17 calendar, 18 AI plan) extend the table without reshaping it.",
+      "reversal_conditions": "Revisit if the universal-field convention is revised."
+    },
+    {
+      "statement": "The proposal's reasoning is stored as explainFit lines joined with newlines and rendered as a list; the proposal preview, review, and plan views all read the same snapshot.",
+      "rationale": "The explanation is part of the proposal record (M12 §11.7 explainability) and must not change when the underlying Project does, so it is snapshotted at proposal time rather than recomputed.",
+      "alternatives": [
+        "Recompute reasoning on every read",
+        "Store the explanation as structured rows"
+      ],
+      "consequences": "The accepted plan keeps the reasoning that was shown at acceptance; the UI splits on the newline.",
+      "reversal_conditions": "Revisit if structured explanation records are needed for later analysis."
+    },
+    {
+      "statement": "Missing and foreign Today plans share one generic message (same for outcomes), matching the disclosure-safe pattern established by projects and captures.",
+      "rationale": "M09 §7.1 and the privacy boundary require that a nonexistent id and another workspace's id be indistinguishable, so existence is never leaked.",
+      "alternatives": ["Distinct not-found messages per cause"],
+      "consequences": "A foreign plan id resolves to 'That plan could not be found.' without disclosing its existence.",
+      "reversal_conditions": "None expected; this follows the established convention."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "54 domain tests pass across 4 files, including 19 new plan tests: capacity and status vocabularies, defaults per capacity, explainFit for one and several eligible outcomes, proposal and next-action validation, accept transition with and without a prior accepted plan, and rejection of non-proposed plans.",
+      "evidence_refs": [
+        "api/src/domain/plan.test.ts",
+        "api/src/domain/capture.test.ts",
+        "api/src/domain/credentials.test.ts",
+        "api/src/domain/project.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "17 end-to-end tests pass (8 capture + 4 projects + 5 today-plan), including the full journey: build with capacity and outcome selection, proposal preview with plain-language reasoning, explicit accept, accepted-plan view leading with Main outcome and current Task, reload durability, rebuild-and-cancel leaving the accepted plan unchanged, later acceptance superseding the prior plan, a pending proposal surviving a reload as a reviewable proposal, discarding it back to the unplanned state, and the honest zero-outcome state. The capture spec's Today empty-state test now asserts the Build today primary action.",
+      "evidence_refs": [
+        "e2e/today-plan.spec.ts",
+        "e2e/capture.spec.ts",
+        "e2e/projects.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Production build succeeds for both packages.",
+      "evidence_refs": []
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Migration 0003_nice_hiroim.sql generates from the schema and applies cleanly; the full migration chain also applies cleanly to a reset dev database (DROP SCHEMA public CASCADE then migrate), proving a fresh install reaches the same state.",
+      "evidence_refs": ["api/drizzle/0003_nice_hiroim.sql"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "Should a discarded proposal leave any record, or is deletion correct?",
+      "why_it_matters": "M06 §5.2 says revisions supersede without destroying for accepted plans, but proposals were never the plan. This slice deletes the prior proposal when a new one is proposed and on discard; proposal provenance may matter for later explainability tickets.",
+      "reference": "api/src/trpc/routers/plans.ts"
+    },
+    {
+      "question": "When does the declared capacity first constrain plan content (envelope and buffer math, M12 §11.2)?",
+      "why_it_matters": "Capacity is a declared choice in this slice and shapes only the proposal wording; applying the envelope to plan items belongs to the rebuild (07) and explainable-AI-plan (18) tickets.",
+      "reference": "api/src/domain/plan.ts"
+    }
+  ],
+  "artifacts": [
+    "api/src/domain/plan.ts",
+    "api/src/domain/plan.test.ts",
+    "api/src/db/schema.ts",
+    "api/drizzle/0003_nice_hiroim.sql",
+    "api/src/trpc/routers/plans.ts",
+    "api/src/trpc/router.ts",
+    "web/src/routes/today.tsx",
+    "web/src/components/today-build-form.tsx",
+    "e2e/today-plan.spec.ts",
+    "e2e/capture.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Start Focus from an accepted Today plan",
+      "description": "Ticket 04 consumes the accepted plan's Main outcome and current Task to begin a Focus session with an intended output and first action.",
+      "agent_priority": 1,
+      "priority_rationale": "It is the next frontier ticket and the continuity loop's next step after the accepted plan.",
+      "expected_value": "The accepted plan becomes the entry point of Focus.",
+      "consequence_if_ignored": "The plan remains a static view with no execution path.",
+      "urgency": "high",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Rebuild Today after change and apply the capacity envelope to plan items",
+      "description": "Ticket 07 (rebuild) and later tickets expand plans with plan items, secondary outcomes, and buffer calculation; the declared capacity then constrains content rather than only the proposal wording.",
+      "agent_priority": 2,
+      "priority_rationale": "The declared-capacity decision needs its payoff; the rebuild ticket is the natural owner.",
+      "expected_value": "Capacity guides what and how much the plan proposes.",
+      "consequence_if_ignored": "Capacity stays a label with no behavioral effect.",
+      "urgency": "medium",
+      "estimated_effort": "large",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "The build form duplicates the capacity vocabulary that the API owns",
+      "description": "CAPACITY_OPTIONS in today-build-form.tsx mirrors the API's CAPACITIES/CAPACITY_DEFAULTS because the API package exports only its AppRouter type (decision 0002). A shared constants seam would prevent drift as capacities evolve.",
+      "agent_priority": 4,
+      "priority_rationale": "Cosmetic today; drift risk grows with the envelope work in later tickets.",
+      "expected_value": "One capacity vocabulary shared by client and API.",
+      "consequence_if_ignored": "Labels and defaults drift apart silently.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "high"
+    }
+  ]
+}

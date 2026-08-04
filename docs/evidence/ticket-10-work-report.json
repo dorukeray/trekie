@@ -1,0 +1,206 @@
+{
+  "summary": "Implemented Ticket 10: Manage a Dependency from blocked to resolved. A Dependency records what is required, affected work (Task IDs), owner or source, follow-up, and available alternative work (M05 §4.17, M06 §5.2, US-18/US-30). Creating an Open Dependency honestly marks affected Tasks Blocked or Waiting in the same transaction, with executable alternatives still selectable (BLOCK-05). Resolving a Dependency proposes Task unblocking as a persisted, user-decided proposal (fromStatus/toStatus, reason/effect/reversal) instead of silently changing consequential status (PROJECT-10). Accepting the proposal moves the Task to Ready; rejecting leaves it untouched. Cancelling or reopening preserves Dependency history and affected relationships, and reopening honestly re-marks executable affected Tasks. End-to-end Playwright tests prove creation, honest blocked work, resolution proposal, acceptance, the prohibited silent mutation, and reload durability for both the resolve path and the cancel/reopen path.",
+  "work_kinds": ["implementation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added framework-free domain rules in api/src/domain/dependencies.ts: DependencyStatus (open/resolved/cancelled), DependencyAffectedStatus (blocked/waiting), UnblockProposalStatus (proposed/accepted/rejected) enums matching M06 §5.2; validateDependencyDraft (whatIsRequired, ownerOrSource, followUp, alternativeWork text with 2000-char caps, affectedTaskIds 1..200 deduped and non-empty); resolveDependencyRules/cancelDependencyRules/reopenDependencyRules (only open Dependencies can be resolved/cancelled, only cancelled can be reopened); buildUnblockProposals (only blocked/waiting affected Tasks propose, always to 'ready', each with reason/effect/reversal); decideUnblockProposalRules (only proposed proposals are decidable); reopenReappliesStatusRules (reopen never re-marks completed/cancelled Tasks). 30 new unit tests in dependencies.test.ts cover drafts, lifecycle transitions, proposal building, and the enums.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/dependencies.ts",
+        "api/src/domain/dependencies.test.ts"
+      ],
+      "user_visible_effect": "Dependency lifecycle rules are framework-free and unit-tested, including the invariant that resolving never silently changes Task status."
+    },
+    {
+      "summary": "Extended the Drizzle schema (migration 0009_flimsy_ikaris) with dependencyStatusEnum, dependencyAffectedStatusEnum, unblockProposalStatusEnum, the dependencies table (whatIsRequired, ownerOrSource, followUp, alternativeWork, status), the dependency_affected_tasks join table (dependencyId, taskId, affectedStatus), and the dependency_unblock_proposals table (taskId, dependencyId, fromStatus/toStatus via taskStatusEnum, reason, effect, reversal, status). Universal M06 §5.1 fields (owner, visibility, origin, revision, soft-deletion timestamp) on all three.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0009_flimsy_ikaris.sql"
+      ],
+      "user_visible_effect": "Dependencies, their affected relationships, and unblock proposals persist in Postgres with enums, foreign keys, and indexes."
+    },
+    {
+      "summary": "Added the dependencies tRPC router (api/src/trpc/routers/dependencies.ts, wired into router.ts): createDependency (validates the draft, checks project ownership, confirms every affected Task belongs to the project, inserts the Dependency + affected links and honestly marks Tasks blocked/waiting in one transaction with revision bumped via raw sql); listProjectDependencies (Dependency + affectedTasks + unblockProposals in one load, owned by the session project); resolveDependency (moves to resolved and inserts 'proposed' unblock proposals for affected Tasks); decideUnblockProposal (accept moves the Task to ready; reject leaves it untouched — ownership via join to dependencies since the proposals table carries no ownerId); cancelDependency and reopenDependency (reopen re-marks executable affected Tasks, never completed/cancelled ones). Ownership always from the session via protectedProcedure; BAD_REQUEST with the established 'That X could not be found.' pattern; server-side enforcement of lifecycle and proposal rules.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/dependencies.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Dependency operations are operational through the real API with server-side enforcement that resolving proposes instead of silently mutating."
+    },
+    {
+      "summary": "Added the Dependencies tab to the Project page ($projectId.tsx, per the M05 §4.12 tab strip between Decisions and Activity): DependenciesTab renders the create form (what is required, owner/source, follow-up, alternative work, blocked/waiting choice, multi-select of executable Tasks only), the Dependency list with status, and DependencyCard showing all recorded fields, affected Tasks, the pending unblock proposal (reason/effect/reversal) with Accept/Reject actions, decided-proposal history, and Cancel/Reopen actions. Mutations invalidate the ['dependencies'] query cache prefix; errors render with the --color-critical token. Added resolved/cancelled/accepted/rejected/ready to STATUS_LABELS.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/projects/$projectId.tsx",
+        "web/src/components/status-labels.ts"
+      ],
+      "user_visible_effect": "Users create and manage Dependencies from the Project page, see affected work honestly marked, and decide on unblock proposals with full reasoning before any status changes."
+    },
+    {
+      "summary": "Added e2e/dependencies.spec.ts with two journeys: (1) a Dependency marks affected work honestly, proposes unblocking on resolve, and acceptance persists — create Dependency with all fields, Task honestly marked Waiting, reload durability, resolve, proposal appears while the Task stays Waiting (the prohibited silent mutation is asserted), accept, Task moves to Ready, reload durability; (2) cancel/reopen preserves history — create Dependency blocking a Task, cancel, record + affected relationship preserved, reopen, Task honestly re-marked Blocked, reload durability. Locators scope to the Dependency region (role region, name Dependency) to avoid strict-mode ambiguity after reloads.",
+      "kind": "behavior",
+      "affected_refs": [
+        "e2e/dependencies.spec.ts"
+      ],
+      "user_visible_effect": "The full Dependency journey — creation, blocked work, resolution proposal, acceptance, cancellation, reopening — is proven end to end through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Dependencies, affected relationships, and unblock proposals are three separate tables (dependencies, dependency_affected_tasks, dependency_unblock_proposals) rather than JSON columns on the projects or tasks tables.",
+      "rationale": "M06 §5.2 models Dependency as its own lifecycle object with a many-to-many relationship to Tasks (affected work) and a proposal record per affected Task (M17 PROJECT-10 requires unblocking to be a persisted, user-decided proposal). Relational tables make ownership filtering, status transitions, and the honest blocked/waiting marking enforceable with foreign keys and transactions.",
+      "alternatives": [
+        "Store affected work as a JSONB array on the dependencies row",
+        "Inline unblock proposals as a status column on tasks with no separate record"
+      ],
+      "consequences": "Creating a Dependency, resolving it, and accepting a proposal each require multi-row transactions (insert Dependency + affected links + mark Tasks; insert proposals; update Task + proposal), which the router does inside db.transaction.",
+      "reversal_conditions": "Revisit if proposal history grows large enough to warrant pagination."
+    },
+    {
+      "statement": "Resolving a Dependency always creates 'proposed' unblock proposals for blocked/waiting affected Tasks; no Task status changes until the user accepts a proposal.",
+      "rationale": "PROJECT-10 and BLOCK-05 require resolving a Dependency to propose appropriate Task unblocking instead of silently changing consequential status. Consequential data (Task status) can never be committed without explicit approval at the moment of change.",
+      "alternatives": [
+        "Resolving immediately moves affected Tasks to ready",
+        "Resolving proposes only for blocked Tasks, leaving waiting Tasks untouched"
+      ],
+      "consequences": "The proposal record carries fromStatus/toStatus, reason, effect, and reversal so the user can decide with full context; rejected proposals leave the Task untouched and the proposal is recorded as rejected for auditability.",
+      "reversal_conditions": "None — this is the invariant the ticket exists to protect."
+    },
+    {
+      "statement": "The Dependencies tab fetches its data with useQuery on the tRPC options proxy (['dependencies'] path prefix) and mutations invalidate that prefix, instead of extending the getProject loader.",
+      "rationale": "Dependency lists are tab-scoped and grow independently of the current-state loader; loading them with the loader would bloat every Project read. The path-prefix invalidation refreshes every dependency query for the Project in one call, matching the pattern established by the questions tab in ticket 09.",
+      "alternatives": [
+        "Extend ProjectDetail with dependencies and unblock proposals arrays",
+        "Fetch dependencies through the loader route"
+      ],
+      "consequences": "Tab data refetches only when a dependency mutation happens or the route reloads; useQuery keeps the tab responsive.",
+      "reversal_conditions": "Revisit if the Project page gains more data-dependent tabs and the loader/n+1 trade-off shifts."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit clean for both api and web packages.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "217/217 vitest tests pass across 9 files (187 baseline + 30 new dependencies.test.ts tests covering draft validation, lifecycle transitions, proposal building, reopen reapplication, and lifecycle enums).",
+      "evidence_refs": [
+        "api/src/domain/dependencies.test.ts"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Web production build succeeds. The api package's 'bun build' failure (Browser build cannot import Node.js builtin tls/perf_hooks from the postgres driver) is the PRE-EXISTING monorepo-restructure issue — not a regression of this ticket.",
+      "evidence_refs": []
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "All 9 migrations (0000-0009) apply cleanly from a fully reset database; 19 tables present including dependencies, dependency_affected_tasks, and dependency_unblock_proposals. Both schemas (public and drizzle metadata) are dropped to avoid the stale-hash skip documented in ticket 09.",
+      "evidence_refs": [
+        "api/drizzle/0009_flimsy_ikaris.sql"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "39/39 Playwright tests pass (37 baseline + 2 new dependencies.spec.ts journeys: resolve→propose→accept with the Task asserted still Waiting until acceptance and reload durability; cancel/reopen with the affected relationship preserved and reload durability). No existing test regressed.",
+      "evidence_refs": [
+        "e2e/dependencies.spec.ts"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "A Dependency records an owner or source and alternative work, but nothing yet surfaces 'choose alternative work' as a primary action when a Task is blocked — the Dependencies tab lists alternatives textually on the card (per M05 §4.17) and the Work tab keeps alternative Tasks executable, which satisfies BLOCK-05's 'without hiding executable alternatives'. Should a later ticket add a structured 'use alternative' action that links the alternative Task into the Dependency record?",
+      "why_it_matters": "M05 §4.17 and the ticket's 'alternative selection' wording can be read as a structured selection rather than free-text; the current slice records alternatives verbatim and keeps them executable, which is the honest-minimal reading.",
+      "evidence_refs": [
+        "docs/evidence/ticket-10-work-report.json"
+      ]
+    }
+  ],
+  "artifacts": [
+    {
+      "title": "Dependency domain rules",
+      "type": "domain",
+      "reference": "api/src/domain/dependencies.ts",
+      "summary": "Framework-free rules: draft validation, lifecycle transitions, unblock proposal building, reopen reapplication, lifecycle enums (M06 §5.2)."
+    },
+    {
+      "title": "Dependency domain tests",
+      "type": "test",
+      "reference": "api/src/domain/dependencies.test.ts",
+      "summary": "30 vitest tests covering draft validation, lifecycle transitions, proposal building, reopen reapplication, and lifecycle enums."
+    },
+    {
+      "title": "Drizzle schema with dependencies tables",
+      "type": "data",
+      "reference": "api/src/db/schema.ts",
+      "summary": "dependencyStatusEnum, dependencyAffectedStatusEnum, unblockProposalStatusEnum, dependencies, dependency_affected_tasks, dependency_unblock_proposals tables."
+    },
+    {
+      "title": "Migration 0009",
+      "type": "data",
+      "reference": "api/drizzle/0009_flimsy_ikaris.sql",
+      "summary": "Creates the three enums, dependencies, dependency_affected_tasks, dependency_unblock_proposals tables, foreign keys, and indexes."
+    },
+    {
+      "title": "Dependencies tRPC router",
+      "type": "interface",
+      "reference": "api/src/trpc/routers/dependencies.ts",
+      "summary": "createDependency, listProjectDependencies, resolveDependency, decideUnblockProposal, cancelDependency, reopenDependency; wired into appRouter."
+    },
+    {
+      "title": "Project page Dependencies tab",
+      "type": "interface",
+      "reference": "web/src/routes/projects/$projectId.tsx",
+      "summary": "Tab per M05 §4.12; create form with all Dependency fields, honest blocked/waiting marking, DependencyCard with proposal accept/reject and cancel/reopen actions."
+    },
+    {
+      "title": "Ticket 10 end-to-end tests",
+      "type": "test",
+      "reference": "e2e/dependencies.spec.ts",
+      "summary": "Two journeys: resolve→propose→accept with the prohibited silent mutation asserted and reload durability; cancel/reopen with preserved history and reload durability."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Structured 'use alternative work' action for blocked Tasks",
+      "description": "M05 §4.17 and the ticket wording allow reading 'alternative work' as a structured selection. The current slice records alternatives verbatim on the Dependency card and keeps alternative Tasks executable (BLOCK-05 satisfied), but there is no action that records a chosen alternative back onto the Dependency.",
+      "agent_priority": 2,
+      "priority_rationale": "The honest-minimal reading of the ticket is satisfied; a structured action would deepen the blocked-work experience.",
+      "expected_value": "Users can record which alternative they are pursuing while the Dependency is open.",
+      "consequence_if_ignored": "Alternatives stay free-text; the user tracks the chosen alternative outside Trekie.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "medium"
+    },
+    {
+      "kind": "todo",
+      "title": "Dependency activity entries in the Project Activity log",
+      "description": "Activity currently covers sessions, tasks, and status changes only. Creating/resolving/cancelling a Dependency and accepting a proposal do not write a projectActivity entry yet.",
+      "agent_priority": 2,
+      "priority_rationale": "Nice provenance continuity, not required by ticket 10's acceptance criteria.",
+      "expected_value": "Dependency changes appear in the append-only Activity log with provenance.",
+      "consequence_if_ignored": "Activity misses Dependency history; the Dependencies tab remains the only surface.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

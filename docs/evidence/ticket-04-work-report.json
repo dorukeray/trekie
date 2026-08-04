@@ -1,0 +1,209 @@
+{
+  "summary": "Implemented Ticket 04: an accepted Today plan becomes the entry point of Focus. Preparation shows the intended output, the Project's current next action as the first action, a duration choice (10/25/50/80 minutes, 50 default), and the Project purpose as required context; Begin is unavailable until the output is named. Active Focus gives the current work one visual center, hides ordinary navigation, and survives a reload. Finishing opens completion without recording anything automatically; closing as Meaningful progress requires an editable progress summary, remaining issue, next action, and restart summary before Save and close is enabled. The accepted close is durable: the Project page shows the last session's result, progress, and the new next action, the prior next action is invalidated (never destroyed), and the Project itself stays Active — never completed. Resume shows where the user left off and can start the next Focus session directly, prefilled with the recorded next action. All verified through the real product surface with reloads and the Trekie Project fixture.",
+  "work_kinds": ["implementation", "decision", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the focus_sessions and session_closes tables with focus_session_state and session_close_result enums: focus_sessions carries ownerId FK to user, projectId FK to projects, state (active/closed), intendedOutput, firstAction, durationMinutes, startCapacity, startedAt, endedAt, and the M06 §5.1 universal fields; session_closes carries a unique focusSessionId FK, result, progressSummary, remainingIssue, nextAction, restartSummary, and the universal fields, with an index on (ownerId, startedAt).",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0004_ordinary_thunderball.sql"
+      ],
+      "user_visible_effect": "A Focus session and its close are durable state; a session has at most one close record."
+    },
+    {
+      "summary": "Added the Focus domain rules: FOCUS_STATES, FOCUS_DURATIONS (10/25/50/80), CLOSE_RESULTS (blocked/completed/meaningful_progress/interrupted/stopped_intentionally), MAX_FOCUS_TEXT_LENGTH, validateFocusStart (non-empty intended output and first action, supported duration), and validateSessionClose (result required, progress summary and next action required for meaningful progress, remaining issue and restart summary optional, all trimmed and length-capped).",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/focus.ts"],
+      "user_visible_effect": "Session start and close are governed by one framework-free rule set; the close vocabulary already includes blocked and paused states for later tickets."
+    },
+    {
+      "summary": "Added the focus router: startFocus (creates an active session from the accepted plan's project, intended output, first action, and capacity), getActiveFocus (returns the user's active session or null, restoring it after a reload), finishFocus (validates the close, then in one transaction inserts the session_close, marks the session closed with endedAt, invalidates the prior next_action, and inserts the new next action when one is recorded), and getResumeState (the project's current next action and last close for the resume screen). Ownership always comes from the session; a missing or foreign project resolves to the same disclosure-safe message.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/focus.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Start, restore, finish, and resume work through the real API with session-owned scoping and one atomic close transition."
+    },
+    {
+      "summary": "Extended the projects router's getProject to return lastSessionClose (the most recent closed session's result, progress summary, and next action) so the Project page reflects the accepted close without treating the Project as complete.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/projects.ts"],
+      "user_visible_effect": "The Project current state shows the accepted session close and the new next action."
+    },
+    {
+      "summary": "Built the Focus route with four states: preparation (intended output, first action, duration radios, Start Focus disabled until the output is named), active (one visual center, no ordinary navigation, Finish), closing (result radios, editable progress summary/remaining issue/next action/restart summary, Save and close disabled until the required fields are present), and resume (where you left off with the recorded next action prefilled, Start next Focus directly). Today's accepted plan gains a Start Focus link, and the Project page gains a Last Focus session section.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/routes/focus.tsx",
+        "web/src/components/app-shell.tsx",
+        "web/src/routes/today.tsx",
+        "web/src/routes/projects/$projectId.tsx"
+      ],
+      "user_visible_effect": "A user can prepare, run, close, and resume a Focus session, and the accepted plan is the entry point."
+    },
+    {
+      "summary": "Added the end-to-end journey spec for Ticket 04 (two tests: the full persisted loop with reloads and direct next-session start using the Trekie fixture, and the Project current state reflecting the accepted close without completing the Project).",
+      "kind": "behavior",
+      "affected_refs": ["e2e/focus.spec.ts"],
+      "user_visible_effect": "The full Capture-to-Project-to-Plan-to-Focus-to-close-to-Resume loop is proven through the real surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "finishFocus performs the close as one database transaction: insert the session_close, flip the session to closed with endedAt, invalidate the prior next_action, and insert the new next action when one is recorded.",
+      "rationale": "The close is consequential (M06 §5.5) and must never half-apply: the session close, the session state, and the next action must change together or not at all. The prior action is invalidated, never destroyed, matching the supersede-without-destroying rule for revisions.",
+      "alternatives": [
+        "Separate mutations for close and next-action update",
+        "Deleting the prior next action"
+      ],
+      "consequences": "A crash between steps cannot leave a closed session without its close record or a stale next action; the Project's next action always reflects the accepted close.",
+      "reversal_conditions": "Revisit if a later ticket adds a close-edit or undo path."
+    },
+    {
+      "statement": "A session starts only in the active state; preparation is a client-side screen, not a persisted state.",
+      "rationale": "The invariant chain (M03) treats Focus as beginning with an intended output and first action; persisting a preparing state would add a state with no durable meaning and complicate the active-session lookup. The preparation screen is the entry point and the active session is the durable record.",
+      "alternatives": [
+        "A persisted preparing state before active",
+        "No preparation screen; start immediately"
+      ],
+      "consequences": "getActiveFocus returns exactly the running session; a reload during preparation simply shows preparation again.",
+      "reversal_conditions": "Revisit if a later ticket needs to resume an interrupted preparation."
+    },
+    {
+      "statement": "The close result vocabulary includes blocked and interrupted states now, but only meaningful_progress is accepted by this slice's UI; blocked is Ticket 05 and pause is Ticket 06.",
+      "rationale": "The domain vocabulary is the product's (M16), and the schema enum must not be reshaped by later tickets. The router validates against the full vocabulary while the UI only offers the states this ticket implements.",
+      "alternatives": [
+        "A minimal enum with only meaningful_progress",
+        "Accepting all results in this slice"
+      ],
+      "consequences": "Later tickets add their UI without a migration; a client cannot yet record blocked or interrupted closes through the real surface.",
+      "reversal_conditions": "Revisit when Tickets 05 and 06 land."
+    },
+    {
+      "statement": "The Project page shows the last session close and the new next action, and the Project itself is never completed by a close.",
+      "rationale": "Checkbox 4 requires the Project current state to reflect the accepted close without treating the Project as complete; completion is a separate, later decision (M06 §5.5) and must not be inferred from a session close.",
+      "alternatives": [
+        "Marking the Project complete on close",
+        "Hiding the close from the Project page"
+      ],
+      "consequences": "The Project stays Active with its next action advanced; the close is visible provenance on the Project page.",
+      "reversal_conditions": "Revisit when a Project-completion ticket lands."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "70 domain tests pass across 5 files, including 16 new focus tests: state and duration vocabularies, close-result vocabulary, validateFocusStart (empty output, empty first action, unsupported duration), and validateSessionClose (missing result, missing progress summary, missing next action for meaningful_progress, trimming, length caps).",
+      "evidence_refs": [
+        "api/src/domain/focus.test.ts",
+        "api/src/domain/plan.test.ts",
+        "api/src/domain/project.test.ts",
+        "api/src/domain/capture.test.ts",
+        "api/src/domain/credentials.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "19 end-to-end tests pass (8 capture + 4 projects + 5 today-plan + 2 focus), including the full fixture journey: accepted plan to Start Focus, preparation with intended output and first action, active Focus with one visual center and no ordinary navigation, reload restoring the active session, finish opening completion without recording a result, meaningful-progress close with the fixture fields, resume showing where the user left off, and starting the next Focus directly prefilled with the recorded next action. The second test proves the Project page shows the accepted close and the new next action while the Project stays Active.",
+      "evidence_refs": [
+        "e2e/focus.spec.ts",
+        "e2e/today-plan.spec.ts",
+        "e2e/capture.spec.ts",
+        "e2e/projects.spec.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "tsc --noEmit is clean for both api and web.",
+      "evidence_refs": []
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Production build succeeds for both packages.",
+      "evidence_refs": []
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Migration 0004_ordinary_thunderball.sql generates from the schema and applies cleanly to the running dev database.",
+      "evidence_refs": ["api/drizzle/0004_ordinary_thunderball.sql"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    {
+      "question": "Should the close draft be persisted client-side or server-side when the user leaves the closing screen without saving?",
+      "why_it_matters": "CLOSE-01 requires that finishing never records a result automatically; this slice keeps the draft in client state and discards it on navigation. A later ticket may want a durable draft so an interrupted close is not lost.",
+      "reference": "web/src/routes/focus.tsx"
+    },
+    {
+      "question": "When does the declared capacity first constrain the Focus session (duration defaults, buffer)?",
+      "why_it_matters": "This slice records startCapacity on the session and defaults the duration to 50 minutes; applying capacity to session length belongs to the rebuild (07) and explainable-AI-plan (18) tickets.",
+      "reference": "api/src/trpc/routers/focus.ts"
+    }
+  ],
+  "artifacts": [
+    "api/src/domain/focus.ts",
+    "api/src/domain/focus.test.ts",
+    "api/src/db/schema.ts",
+    "api/drizzle/0004_ordinary_thunderball.sql",
+    "api/src/trpc/routers/focus.ts",
+    "api/src/trpc/router.ts",
+    "api/src/trpc/routers/projects.ts",
+    "web/src/routes/focus.tsx",
+    "web/src/components/app-shell.tsx",
+    "web/src/routes/today.tsx",
+    "web/src/routes/projects/$projectId.tsx",
+    "e2e/focus.spec.ts"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Blocked-session interventions (Ticket 05)",
+      "description": "The blocked close result and the intervention flow: a session that hits a blocker records it, the user chooses an intervention, and the session closes with a remaining issue, next action, and restart summary.",
+      "agent_priority": 1,
+      "priority_rationale": "It is the next frontier ticket and the continuity loop's next step after the meaningful-progress close.",
+      "expected_value": "The blocked path of the invariant chain is covered end to end.",
+      "consequence_if_ignored": "A user who hits a blocker has no honest close path.",
+      "urgency": "high",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Pause and resume a Focus session (Ticket 06)",
+      "description": "The interrupted/stopped_intentionally close results and a pause affordance during an active session.",
+      "agent_priority": 2,
+      "priority_rationale": "The close vocabulary already includes these states; the UI and flow are the remaining work.",
+      "expected_value": "A user can pause and resume a session without losing continuity.",
+      "consequence_if_ignored": "The vocabulary exists but is unreachable through the surface.",
+      "urgency": "medium",
+      "estimated_effort": "medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "The Focus route duplicates the duration and close-result vocabularies that the API owns",
+      "description": "DURATION_OPTIONS and the close-result labels in focus.tsx mirror the API's FOCUS_DURATIONS and CLOSE_RESULTS because the API package exports only its AppRouter type (decision 0002). A shared constants seam would prevent drift as durations and results evolve.",
+      "agent_priority": 4,
+      "priority_rationale": "Cosmetic today; drift risk grows with the blocked and pause tickets.",
+      "expected_value": "One duration and close-result vocabulary shared by client and API.",
+      "consequence_if_ignored": "Labels and defaults drift apart silently.",
+      "urgency": "low",
+      "estimated_effort": "small",
+      "confidence": "high"
+    }
+  ]
+}
