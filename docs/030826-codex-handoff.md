@@ -70,7 +70,7 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
 
 ## 5. Current state (as of 2026-08-04 ~16:40)
 
-**Tickets 01–16 are `done`**, verified through the real surface:
+**Tickets 01–17 are `done`**, verified through the real surface:
 
 - 01 private workspace + first Capture; 02 Capture → active Project;
 - 03 accepted reload-durable Today plan; 04 first complete Focus continuity loop;
@@ -91,6 +91,10 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
   knowledge search, durable private Topics, Topic bundles, integrity-visible
   Project/Focus Note resurfacing, weak-match omission, dismissal feedback, and
   Today exclusion for standalone Topics.
+- 17 Calendar constraints and Routines — manual fixed events, flexible work,
+  protected work, optional work, buffer, available capacity, routine recurrence
+  and minimum versions, approved overcommitment, fixed-event protection,
+  flexible movement, and conflict source/sync/resolution metadata on Today plans.
 
 **Suite baseline after Tickets 11–13:** 294 vitest, 47 production e2e, API and
 web typecheck clean, web build clean, and migrations 0000–0012 apply from a fully
@@ -220,13 +224,13 @@ Summary of what binds every agent:
   external state/failing invariant, submit a Work Report. Do NOT start a downstream
   ticket or invent Trekie state to work around a blocker.
 
-### Frontier after 16
+### Frontier after 17
 
-Tickets **17, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
+Tickets **18, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
 tickets) and may run in any order / in parallel — their implementation areas are
 independent:
 
-- 17 Calendar constraints + Routines
+- 18 Explainable AI plan
 - 19 Recovery Today after absence
 - 20 Daily Review + close day
 - 22 Project Review on drift
@@ -337,10 +341,10 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 
 ## 13. Immediate next step
 
-1. Tickets 11, 12, 13, 14, 15, and 16 are complete; their work reports and journal
+1. Tickets 11, 12, 13, 14, 15, 16, and 17 are complete; their work reports and journal
    entries are on disk.
 2. Recalculate the frontier from ticket blockers. Then continue with the next
-   unblocked tickets: 17, 19, 20, 22, 23, 31, or 33.
+   unblocked tickets: 18, 19, 20, 22, 23, 31, or 33.
 
 ---
 
@@ -372,5 +376,35 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
   `tls`/`perf_hooks` warning.
 
 ### Next
-- Frontier after 16: 17, 19, 20, 22, 23, 31, 33. Tickets 18, 21, and 34 remain
+- Historical frontier after 16 was 17, 19, 20, 22, 23, 31, 33. Ticket 17 is
+  now complete; see the Ticket 17 section below for the current frontier.
+
+---
+
+## 2026-08-04 — Ticket 17 closed
+
+### Ticket 17 — Plan around calendar constraints and Routines ✅ done
+- Added a manual calendar/routine planning layer for Today plans: fixed events,
+  flexible work, protected work, optional work, buffer, available capacity,
+  conflict source/sync metadata, and explicit overcommitment approval persist in
+  the Plan schedule snapshot.
+- Calendar items visibly distinguish Fixed event, Flexible work, Protected work,
+  Routine, Buffer, and Optional work. Routines expose recurrence and minimum
+  version; optional work drops before impossible capacity is consumed.
+- Accepted plans can move flexible work by direct user action, persist the moved
+  plan item, refuse fixed-event movement, and record conflict resolution choices.
+
+### Gates
+- `bun run --filter @trekie/api test -- src/domain/plan.test.ts src/domain/calendar-plan.test.ts` ✓ 47/47.
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 318/318.
+- Temporary fresh DB migration 0000→0016 with `DATABASE_URL=postgresql://trekie:trekie@localhost:5434/trekie_ticket17 bun run --filter @trekie/api db:migrate` ✓.
+- `bunx playwright test e2e/calendar-constraints-routines.spec.ts` ✓ 1/1.
+- `bun run test:e2e` ✓ 54/54.
+- `bun run --filter @trekie/web build` ✓; existing large-chunk warning remains.
+- `git diff --check` ✓.
+- Fresh screenshots: `.scratch/ticket-17-calendar-desktop.png` and `.scratch/ticket-17-calendar-mobile.png`.
+
+### Next
+- Frontier after 17: 18, 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain
   blocked by their declared dependencies.

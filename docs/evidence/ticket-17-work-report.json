@@ -1,0 +1,186 @@
+{
+  "summary": "Implemented Ticket 17: Today plans can include manual calendar constraints and Routines, compute honest available capacity with buffer, refuse unapproved overcommitment, visibly distinguish schedule item types, preserve fixed commitments, allow direct flexible-work movement, and show conflict source/sync/resolution choices.",
+  "work_kinds": ["implementation", "persistence", "verification", "visual_qa", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added calendar-plan domain rules for fitting fixed events, flexible work, protected work, Routines, optional work, buffer, overcommitment, conflicts, and movable item updates.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/calendar-plan.ts", "api/src/domain/calendar-plan.test.ts"],
+      "user_visible_effect": "Today proposals are capacity-honest and preserve fixed commitments while allowing flexible work movement after acceptance."
+    },
+    {
+      "summary": "Stored the manual schedule snapshot on plans and exposed movePlanItem and resolvePlanConflict mutations through the owner-scoped plans router.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0016_mighty_moon_knight.sql", "api/drizzle/meta/0016_snapshot.json", "api/drizzle/meta/_journal.json", "api/src/trpc/routers/plans.ts"],
+      "user_visible_effect": "Schedule items, conflict metadata, flexible-work movement, and conflict choices survive reload with the accepted plan."
+    },
+    {
+      "summary": "Added manual constraint entry to Build Today and a reusable day-sequence view for proposed and accepted plans.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/today-build-form.tsx", "web/src/components/plan-sequence.tsx", "web/src/routes/today.tsx"],
+      "user_visible_effect": "Users can enter fixed events and Routines manually, see capacity/buffer math, and distinguish Fixed event, Flexible work, Protected work, Routine, Buffer, and Optional work."
+    },
+    {
+      "summary": "Added a real-browser Ticket 17 journey with desktop and mobile screenshots.",
+      "kind": "verification",
+      "affected_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png", ".scratch/ticket-17-calendar-mobile.png"],
+      "user_visible_effect": "The complete manual constraint flow is verified through the product surface and durable database boundary."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Ticket 17 uses deterministic manual calendar constraints rather than a fake external calendar integration.",
+      "rationale": "The current codebase has no accepted external calendar provider. The ticket requires source/sync metadata and conflict choices, not actual provider synchronization.",
+      "alternatives": ["Introduce a calendar provider", "Hard-code hidden conflicts without user-entered source metadata"],
+      "consequences": "The feature is honest, locally testable, and preserves user control; external provider synchronization remains future work.",
+      "reversal_conditions": "A future calendar integration ticket can replace manual source entry with provider-backed events while preserving fixed-event immutability and conflict metadata."
+    },
+    {
+      "statement": "The schedule is snapshotted as JSONB on the Plan for this slice.",
+      "rationale": "Ticket 17 needs accepted/proposed plan schedule durability without requiring a full Calendar Event/Plan Item table model before external integrations and daily/weekly calendar views are implemented.",
+      "alternatives": ["Add normalized calendar_events, work_blocks, routines, and plan_items tables now", "Keep schedule state only in the client"],
+      "consequences": "The accepted plan persists the exact user-approved schedule with a small reversible schema change; later tickets can normalize if the calendar surface needs cross-plan querying.",
+      "reversal_conditions": "Normalize when a later ticket needs recurring Routine lifecycle, week calendar views, provider synchronization, or cross-plan schedule analytics."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/plan.test.ts src/domain/calendar-plan.test.ts",
+      "summary": "Focused domain tests passed 47/47, including 8 Ticket 17 tests for capacity fit, Routine minimums, optional drops, overcommitment refusal/approval, conflicts, flexible movement, and fixed immutability.",
+      "evidence_refs": ["api/src/domain/calendar-plan.test.ts", "api/src/domain/plan.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": ["api/src/domain/calendar-plan.ts", "api/src/trpc/routers/plans.ts", "web/src/components/plan-sequence.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 318/318.",
+      "evidence_refs": ["api/src/domain/calendar-plan.test.ts"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d postgres -c 'DROP DATABASE IF EXISTS trekie_ticket17;' -c 'CREATE DATABASE trekie_ticket17;' && DATABASE_URL=postgresql://trekie:trekie@localhost:5434/trekie_ticket17 bun run --filter @trekie/api db:migrate && docker exec trekie-postgres psql -U trekie -d postgres -c 'DROP DATABASE trekie_ticket17;'",
+      "summary": "Fresh temporary database migration from 0000 through 0016 applied successfully and the temporary database was removed.",
+      "evidence_refs": ["api/drizzle/0016_mighty_moon_knight.sql", "api/drizzle/meta/0016_snapshot.json"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "summary": "Focused Ticket 17 browser journey passed 1/1, covering constraint entry, overcommitment refusal, plan fit, item treatments, Routine minimum, optional drop, fixed-event protection, flexible movement, conflict resolution, reload durability, and screenshot capture.",
+      "evidence_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png", ".scratch/ticket-17-calendar-mobile.png"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passed 54/54 with Ticket 17 included and no regressions.",
+      "evidence_refs": ["e2e/calendar-constraints-routines.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed. Vite reported the existing large chunk warning.",
+      "evidence_refs": ["web/package.json"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "Whitespace/error diff check passed.",
+      "evidence_refs": ["api/src/domain/calendar-plan.ts", "web/src/components/plan-sequence.tsx", "e2e/calendar-constraints-routines.spec.ts"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "manual /code-review pass over Ticket 17 diff",
+      "summary": "Required review found no remaining blocking standards or spec defects. The session lacked a subagent tool, so the two-axis review was performed directly.",
+      "evidence_refs": [".scratch/nightly-work-journal.md"]
+    }
+  ],
+  "acceptance_evidence": [
+    {
+      "criterion": "Calendar items visibly distinguish fixed events, flexible work blocks, protected work, optional work, and buffer.",
+      "scenario": "Today Build creates a plan with an Investor call, current task, protected launch review, optional backlog tidy, and buffer.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "The Day sequence region renders labels 'Fixed event', 'Flexible work', 'Protected work', 'Optional work', and 'Buffer' before acceptance and after reload.",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png"]
+    },
+    {
+      "criterion": "Routines expose recurrence and minimum version without silently consuming impossible capacity.",
+      "scenario": "Morning planning routine asks for 60 minutes with a 15-minute minimum while the plan has only enough remaining schedulable capacity for the minimum.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "The Routine item shows 'Minimum version', 'Recurs weekdays', and 'Minimum version: Review today and choose first action.'",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png"]
+    },
+    {
+      "criterion": "A plan cannot schedule more work than capacity plus explicit user-approved overcommitment.",
+      "scenario": "Current task duration is set to 300 minutes with fixed/protected/routine/optional inputs and overcommitment approval unchecked.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "The UI shows an alert containing 'Approve overcommitment' and no proposal card appears until duration is reduced to fit.",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts"]
+    },
+    {
+      "criterion": "Moving flexible work updates the accepted plan consistently; fixed commitments cannot be moved by Trekie.",
+      "scenario": "After accepting the fitted plan, the user selects 'Move flexible work later'.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "The accepted plan shows 'Moved by user' for Flexible work after the action and after reload; the fixed event displays 'Fixed commitments cannot be moved by Trekie.'",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-mobile.png"]
+    },
+    {
+      "criterion": "Conflicts show source, last synchronization state, and direct resolution choices.",
+      "scenario": "The fixed event source is 'Manual Google Calendar import' with sync state 'conflict'.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "The conflict region shows source, last sync timestamp, state 'conflict', and the user can choose 'Keep fixed event', which persists as 'Conflict reviewed: Keep fixed event' after reload.",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png", ".scratch/ticket-17-calendar-mobile.png"]
+    },
+    {
+      "criterion": "An end-to-end test proves constraint entry, plan fit, flexible movement, protected fixed work, and conflict handling.",
+      "scenario": "Single production-browser Ticket 17 journey covers signup, Project creation, Today Build constraints, proposal refusal/fit, acceptance, flexible move, conflict resolution, and reload.",
+      "invocation": "bunx playwright test e2e/calendar-constraints-routines.spec.ts",
+      "binary_observable": "Playwright reports 1 passed and writes non-empty PNG screenshots for desktop and mobile plan states.",
+      "artifact_refs": ["e2e/calendar-constraints-routines.spec.ts", ".scratch/ticket-17-calendar-desktop.png", ".scratch/ticket-17-calendar-mobile.png"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 17 desktop accepted plan screenshot",
+      "description": "Fresh browser capture of accepted Today plan with schedule item treatments and resolved conflict.",
+      "refs": [".scratch/ticket-17-calendar-desktop.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Ticket 17 mobile accepted plan screenshot",
+      "description": "Fresh browser viewport capture of accepted Today plan at mobile width after scrolling to the schedule/conflict region.",
+      "refs": [".scratch/ticket-17-calendar-mobile.png"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Normalize calendar events, work blocks, Routines, and plan items when provider sync or week calendar views arrive",
+      "description": "Ticket 17 stores the approved manual schedule snapshot as JSONB on Plan. A later calendar integration or week-view ticket should introduce normalized tables if cross-plan querying and recurring Routine lifecycle become necessary.",
+      "agent_priority": 2,
+      "priority_rationale": "The current slice is complete and avoids fake external integration while preserving a migration path.",
+      "expected_value": "Provider synchronization, richer calendar views, and Routine lifecycle management without changing Ticket 17 user-visible guarantees.",
+      "consequence_if_ignored": "Manual Today schedules remain durable, but calendar-wide querying stays limited.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high"
+    }
+  ]
+}

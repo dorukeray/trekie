@@ -10,6 +10,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
+import type { ManualPlanSnapshot } from '../domain/calendar-plan.ts'
 
 /**
  * Shared vocabulary from M06 §5.1. Every Trekie object carries visibility and
@@ -478,6 +479,8 @@ export const plans = pgTable(
     currentTaskText: text('current_task_text').notNull(),
     /** explainFit lines, newline-joined (M12 §11.7). */
     reasoning: text('reasoning').notNull(),
+    /** Manual calendar/routine/capacity schedule snapshot (Ticket 17). */
+    schedule: jsonb('schedule').$type<ManualPlanSnapshot>(),
   },
   (table) => [index('plans_owner_date_idx').on(table.ownerId, table.date)],
 )
