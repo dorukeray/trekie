@@ -1,0 +1,340 @@
+# Trekie — Codex Handoff (2026-08-03, 030826)
+
+**Audience:** a fresh Codex agent continuing the Trekie V1 implementation.
+**Read fully before touching anything.** This handoff captures the session state,
+the process, the gates, and the hard-won gotchas so you do not rediscover them.
+
+---
+
+## 1. Mission and product
+
+Trekie is an adaptive personal productivity system whose central continuity loop is:
+
+> Capture → Project → Today → Focus → Session close → Resume → Finish
+
+It is for Doruk and Afşin as a private personal work system plus a narrowly shared
+Project thought space. Personal life context stays private; shared Projects expose
+only explicitly shared Project state. Full purpose and promise:
+[`docs/CONSTITUTION.md`](./CONSTITUTION.md) (31 sections; §7 fixes the vocabulary).
+
+## 2. Source-of-truth hierarchy
+
+Read in this order; higher authority wins on conflict:
+
+1. `docs/CONSTITUTION.md` — product purpose and promise.
+2. `docs/PRODUCT-DESIGN-BIBLE.md` + `docs/product-design-bible/01..20-*.md` — interaction
+   design and product behavior. Tickets reference modules by **M-code** (M01–M20).
+3. The assigned ticket under `docs/planning/trekie-v1/issues/` — governs the current slice.
+4. `docs/decisions/` — accepted technical Decisions and ADRs.
+
+User stories resolve through `docs/product-design-bible/02-user-stories.md#user-story-traceability`
+(**US-code**). On conflict: preserve the higher-authority meaning, report an open
+Question/blocker, propose the smallest reversible resolution. Do not silently choose.
+
+`docs/grill-01.md` is a critique artifact, not a spec — no authority.
+
+## 3. Stack and layout
+
+Bun-workspaces monorepo, **Bun 1.3+ only — never `npx`, never `node`, never `npm`**.
+
+| Path | Role |
+|---|---|
+| `api/` | Bun + tRPC + better-auth + Drizzle + Postgres 17 |
+| `api/src/domain/` | Framework-free rules and invariants, unit-tested (Vitest) |
+| `api/src/db/` | Drizzle schema, client, migration runner |
+| `api/src/trpc/` | tRPC routers — **the only code that touches the database** |
+| `web/` | Vite + TanStack Router SPA + TanStack Query + tRPC client |
+| `e2e/` | Playwright journeys through the real product surface |
+| `docs/` | Working documents, planning, decisions |
+
+Ports are deliberate: Postgres **5434**, API dev **3518**, web dev **3517**
+(5432/3000 are commonly taken). The web dev server proxies `/api` and `/trpc`
+to the API, so the browser only talks to the web origin.
+
+## 4. Commands
+
+```bash
+bun install
+bun run db:up        # Postgres on 5434
+bun run db:migrate
+bun run dev          # API 3518 + web 3517
+bun run typecheck    # tsc --noEmit, both packages
+bun run test         # Vitest domain tests (api)
+bunx vitest run api/src/domain/notes.test.ts   # single file
+bun run test:e2e     # Playwright; starts both dev servers itself, needs Postgres
+bun run build        # web build
+bun run db:generate  # after changing api/src/db/schema.ts
+```
+
+e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
+
+## 5. Current state (as of 2026-08-04 ~01:45)
+
+**Tickets 01–15 are `done`**, verified through the real surface:
+
+- 01 private workspace + first Capture; 02 Capture → active Project;
+- 03 accepted reload-durable Today plan; 04 first complete Focus continuity loop;
+- 05 blocked-session recovery (7 blocker types, interventions);
+- 06 pause/resume (24h rule, notes autosave); 07 Today replanning (protect/reduce/
+  replace/change-capacity overrides, explainable diff, accept supersedes);
+- 08 Project page current state + Tasks + Workstreams + Activity log +
+  next-action invariant enforcement;
+- 09 Questions/Decisions — open Questions separate from Tasks; immutable Decisions
+  (statement/context/rationale/alternatives/evidence/assumptions/consequences/
+  reversal conditions); recording a Decision can answer the Question keeping both
+  records; correction/supersession/reversal creates a linked record, never rewrites
+  the prior Decision;
+- 10 Dependencies — open Dependencies mark affected Tasks honestly Blocked/Waiting
+  while surfacing alternative work; resolving **proposes** unblocking which the user
+  must accept; cancel/reopen preserves history + affected relationships.
+
+**Suite baseline after Tickets 11–13:** 294 vitest, 47 production e2e, API and
+web typecheck clean, web build clean, and migrations 0000–0012 apply from a fully
+reset DB. The API browser-target build error remains the documented pre-existing
+monorepo-restructure issue.
+
+### Ticket 11 — DONE
+
+`docs/planning/trekie-v1/issues/11-project-notes-and-files.md` — Project-linked
+Notes and file references, retrievable from current-state and Resume views.
+Non-destructive unlinking; missing files show a recoverable unavailable state;
+source and origin visible.
+
+Completed work on disk:
+- `api/src/domain/notes.ts` — Note/File draft validation, `NoteStatus`
+  (draft/active/archived), `SourceIntegrityType`, `FileAvailability`
+  (available/unavailable), link/unlink rules.
+- `api/src/domain/notes.test.ts` — unit tests.
+- `api/src/trpc/routers/notes.ts` — createNote, linkNoteToProject,
+  unlinkNoteFromProject, listProjectNotes, createFileReference, linkFileToProject,
+  unlinkFileFromProject, listProjectFiles.
+- `api/src/db/schema.ts` — `notes`, `fileReferences`, `projectNotes`, `projectFiles`
+  tables added.
+- `api/drizzle/0010_narrow_wrecker.sql` + meta snapshot — migration generated.
+- Project page `Notes & files` tab wiring is the current edit point.
+
+Evidence: `docs/evidence/ticket-11-work-report.json`; the actual E2E file is
+`e2e/notes-files.spec.ts`.
+
+### Ticket 12 — DONE
+
+`docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md` — Project
+completion records a result, final summary, lessons, definition-of-done check,
+Artifact details, and explicit disposition for every unfinished Task. The final
+record, Artifact, next-action invalidation, activity history, and remaining-work
+disposition survive reload; terminal Projects no longer expose Complete Project.
+
+Evidence: `docs/evidence/ticket-12-work-report.json`; fresh visual captures are
+in `.scratch/ticket-12-completion-dialog.png` and
+`.scratch/ticket-12-completion-record.png`.
+
+### Ticket 13 — DONE
+
+`docs/planning/trekie-v1/issues/13-governed-inbox-processing.md` — Inbox
+classification is proposal-first and user-governed. Original capture wording and
+provenance remain intact while editable suggestions can be accepted or replaced
+for Task, Note, Idea, Question, Source, Decision, or Project destinations.
+Individual and batch processing persist only explicit confirmed destinations;
+Task/Project activation shows an attention trade-off against the accepted plan,
+and rejection leaves the capture in Inbox. Archive is retrievable and Delete is
+soft/recoverable, with neither path creating a commitment.
+
+Completed work on disk:
+- `api/src/domain/inbox.ts`, `api/src/domain/inbox.test.ts` — governed
+  classification, suggestion editing, confirmation/rejection, batch entries,
+  promotion trade-off, archive/delete recovery, provenance, and transactional
+  routing rules.
+- `api/src/trpc/routers/inbox.ts`, `api/src/db/schema.ts`,
+  `api/drizzle/0011_lowly_mach_iv.sql` — durable suggestions and protected
+  Inbox mutations, including recoverable deleted-capture loading.
+- `web/src/routes/inbox.tsx`, `web/src/components/inbox-destination-form.tsx` —
+  explicit suggestion/edit/confirm flows, batch processing, trade-off cards,
+  readable Inbox layout, unique form labels, and accessible batch-dialog focus
+  entry/restoration.
+- `e2e/inbox.spec.ts` — five real-browser journeys for trade-off approval,
+  override persistence, explicit batch edits, archive/recovery, soft-delete
+  recovery, and untouched Project batch trade-offs.
+
+Evidence: `docs/evidence/ticket-13-work-report.json`; fresh visual captures are
+in `.scratch/ticket-13-inbox-375.png`, `.scratch/ticket-13-inbox-768.png`,
+`.scratch/ticket-13-inbox-1280.png`, `.scratch/ticket-13-tradeoff-1280.png`,
+`.scratch/ticket-13-batch-1280.png`, `.scratch/ticket-13-batch-edit-1280.png`,
+and `.scratch/ticket-13-archived-1280.png`.
+
+### Ticket 14 — DONE
+
+`docs/planning/trekie-v1/issues/14-multiformat-capture-provenance.md` — Captures
+now support text, voice, link, image, file, and shared-content inputs. Original
+content/reference, received time, source, attachment metadata, and explicit
+extraction state persist. Failed or unavailable extraction keeps the original
+Capture recoverable without inventing content; Inbox cards and converted Projects
+show the provenance and integrity state. Project section controls wrap cleanly on
+mobile widths.
+
+Evidence: `docs/evidence/ticket-14-work-report.json`; fresh screenshots are in
+`.scratch/ticket-14-visual/` and were independently reviewed at 375/768/1280.
+
+### Ticket 15 — DONE
+
+`docs/planning/trekie-v1/issues/15-sourced-note-integrity.md` — Notes now support
+classification-free writing with ordered mixed-integrity blocks, explicit source
+record links, canonical reference metadata, local-first recovery, quotation
+locators, and backlink-preserving conversion into Tasks, Projects, Decisions, and
+Draft Notes. The shared shell also follows the documented desktop rail, compact
+collapsible menu, and mobile bottom-navigation/floating-Capture behavior.
+
+Evidence: `docs/evidence/ticket-15-work-report.json`; fresh CJK/long-citation
+captures are in `.scratch/ticket-15-visual-cjk/` and state captures are in
+`.scratch/ticket-15-states/`; both were independently gate-reviewed.
+
+## 6. Ticket process (the non-negotiables)
+
+`docs/planning/trekie-v1/HANDOFF.md` is the operating manual — read it in full.
+Summary of what binds every agent:
+
+- **Work only the frontier.** A ticket starts only when every ticket in its
+  **Blocked by** field is `done`. `ready-for-agent` means "specified", not
+  "unblocked". Recalculate the frontier from blockers after each completion;
+  ticket number alone never grants permission.
+- **One ticket = one vertical slice** through durable state, app behavior, UI,
+  permissions/privacy boundary, applicable empty/loading/error/recovery/stale/
+  offline/return states, automated verification, and manual use through the real
+  surface. Never split a ticket into "database", "API", "frontend", "tests" slices.
+- **Keep the slice narrow.** No prebuilding later tickets, no speculative
+  abstraction, no unrelated cleanup. Discovered work → reported *future item*.
+- **Never revert work you did not author.** Other agents and the user edit
+  concurrently; re-read overlapping files before editing. The working tree is
+  intentionally dirty — never `git reset`, `checkout`, `stash`, or commit.
+- **Definition of done:** every checkbox passes, behavior works through the real
+  surface, durable state survives reload/restart, prohibited silent mutations are
+  tested as well as successful transitions, relevant empty/loading/error/recovery
+  states work, accessibility proportional to the change, targeted + full applicable
+  tests and build pass, no test deleted or weakened, evidence referenced in the
+  ticket, Work Report submitted.
+- **Blocker protocol:** stop broad work, preserve completed work + evidence, mark
+  the ticket `blocked`, name the exact missing Decision/dependency/permission/
+  external state/failing invariant, submit a Work Report. Do NOT start a downstream
+  ticket or invent Trekie state to work around a blocker.
+
+### Frontier after 15
+
+Tickets **16, 17, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
+tickets) and may run in any order / in parallel — their implementation areas are
+independent:
+
+- 16 Topic, search, and context resurfacing
+- 17 Calendar constraints + Routines
+- 19 Recovery Today after absence
+- 20 Daily Review + close day
+- 22 Project Review on drift
+- 23 Artifact-first progress
+- 31 Invite a co-founder to a shared Project
+- 33 Pair an agent + one receipt-only Work Report (MCP ingestion surface)
+
+Ticket 12 is complete after 09+10+11; Ticket 15 is complete and therefore 16 is
+now unblocked; 18 needs 17; 34 needs 33.
+Ticket 42 is the final real-workday grill.
+
+## 7. Verification gates (run in this order, fix until green)
+
+1. `bun run typecheck` — both packages clean.
+2. `bun run test` — full vitest passes including new domain tests.
+3. `bun run build` — web build passes. **The api package's `bun build --target bun`
+   failure is a PRE-EXISTING monorepo-restructure issue — do NOT fix it**, do not
+   treat it as your regression.
+4. Migration from FULL reset — the corrected gate:
+   ```bash
+   docker exec trekie-postgres psql -U trekie -d trekie \
+     -c "DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;"
+   bun run db:migrate
+   ```
+   **You must drop BOTH schemas.** Dropping only `public` leaves
+   `drizzle.__drizzle_migrations` behind; the migrator then sees stale hashes,
+   skips 0000–000N, and your new migration fails on missing enum types. This was
+   discovered on Ticket 09 and is a confirmed trap.
+5. `bun run test:e2e` — full suite passes, existing tests do not regress.
+
+## 8. Work Report
+
+Every ticket ends with a structured JSON report at
+`docs/evidence/ticket-NN-work-report.json`. Normative schema:
+`docs/product-design-bible/08-mcp-work-report-gateway.md#normative-input-schema`.
+Key points:
+
+- Top-level: `summary`, `work_kinds`, `completion` (`completed` |
+  `meaningful_progress` | `blocked` | `interrupted` | `no_change`), `changes[]`,
+  `decisions[]`, `verification[]` (method/result/command/summary), `blockers[]`,
+  `open_questions[]`, `artifacts[]`, `future_items[]`.
+- **Future items use the field name `agent_priority` (integer 1–5), NOT
+  `priority`** — each also needs kind/title/description/priority_rationale/
+  expected_value/consequence_if_ignored/urgency/estimated_effort/confidence.
+- No secrets, no raw prompt transcripts, no source dumps. Agent-reported priority
+  is evidence, never accepted Trekie priority.
+
+## 9. Evidence line convention (agents repeatedly get this wrong)
+
+The ticket file ends with a compact Evidence line, not prose:
+
+```markdown
+**Evidence:** [ticket-NN-work-report.json](../../evidence/ticket-NN-work-report.json) — full e2e suite NN/NN pass, vitest NN/NN, typecheck + web build + DB reset migrate clean.
+```
+
+Tickets 06, 07, 08, and 10 all shipped with a missing or prose Evidence line and
+had to be fixed. Write it correctly the first time.
+
+## 10. Conventions and gotchas (pay for these in advance)
+
+- **No `any`, no `@ts-ignore`/`@ts-expect-error`**, no silent data changes, no
+  empty catch blocks.
+- tRPC errors: `TRPCError({ code: 'BAD_REQUEST', message: 'That X could not be found.' })`.
+- **tRPC options-proxy query keys are `[pathSegments, input]`** — invalidate with
+  prefix `[['path']]`, e.g. `[['questions']]`. `['questions']` alone does NOT match.
+- UI: `aria-busy` loading, one primary action per screen, error color token is
+  `--color-critical` (there is no `--color-danger`).
+- e2e: scope post-reload text assertions to region locators + exact text to avoid
+  strict-mode violations. If a new tab/UI makes an existing selector ambiguous,
+  harden the assertion to a more precise region (Ticket 10 did this legitimately:
+  `getByText('CI')` → `Workstream: CI` region) — never weaken it.
+- Every object carries: stable id, owner, visibility (private|shared),
+  shared-Project id when shared, timestamps, lifecycle status, **origin**
+  (user|import|integration|AI draft), revision metadata, soft-deletion timestamp.
+- Decisions are **immutable**; correction/reversal/supersession creates a *linked*
+  Decision. Work Reports are immutable provenance.
+- **Consequential data** (Goal/Project/Task status + deadlines, accepted Today
+  plan, recorded Decisions, external calendar events, subscription state,
+  deletion/merge/share/communication) can never be changed by AI without explicit
+  approval at the moment of change. Resolving a Dependency PROPOSES unblocking;
+  the user must accept.
+- **Frozen product constraints:** desktop-first responsive, one primary action per
+  screen, no dashboard-first, no dense widget grid, no permanent AI chat sidebar
+  (AI appears contextually), familiar productivity terminology, no fantasy visuals,
+  no shame mechanics, no arbitrary customization initially, no auto-changing
+  consequential data, every active Project needs a valid next action, every Focus
+  session ends with continuity, Today never shows the entire system.
+- Design system: 4px base, spacing 4/8/12/16/24/32/48/64, type 13/14/16/18/24/32/40
+  (base 16), control radius 8px, card radius 12px, borders before shadows, critical
+  color reserved for destructive/time-critical only, status meaning never color alone.
+
+## 11. Work log
+
+Append every ticket run to `.scratch/nightly-work-journal.md` (same style as the
+existing Session 1/2 entries). Do not rewrite or trim existing entries.
+
+## 12. Environment notes
+
+- Background implementation tasks run as deep sub-agents; the free-tier model
+  (`opencode/deepseek-v4-flash-free`) exhausts/503s and tasks complete on the paid
+  fallback (`opencode-go/deepseek-v4-flash`). This is normal — do not treat a
+  503/retry as a failure.
+- Postgres container name: `trekie-postgres`. DB `trekie`, user `trekie`,
+  host localhost:5434. Override with `DATABASE_URL`.
+- The working tree contains an unrelated in-progress monorepo restructure
+  (renames `src/` → `api/src/`, etc.) — the current code lives at the
+  `api/src/...` paths; do not touch or revert the restructure.
+
+## 13. Immediate next step
+
+1. Tickets 11, 12, 13, 14, and 15 are complete; their work reports and journal
+   entries are on disk.
+2. Recalculate the frontier from ticket blockers. Then continue with the next
+   unblocked tickets: 16, 17, 19, 20, 22, 23, 31, or 33.

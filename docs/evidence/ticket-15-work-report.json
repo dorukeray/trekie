@@ -1,0 +1,173 @@
+{
+  "summary": "Implemented Ticket 15: sourced Notes support classification-free writing, five mixed integrity labels, inspectable source metadata and block-to-source links, local-first recovery, and backlink-preserving conversion into Tasks, Projects, Decisions, and Draft Notes.",
+  "work_kinds": ["implementation", "persistence", "verification", "visual_qa"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added bounded validation for ordered Note content blocks and Source record metadata while preserving the legacy plain-text projection.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/notes.ts", "api/src/domain/notes.test.ts"],
+      "user_visible_effect": "Users can write without a title or classification, then distinguish quotations, summaries, interpretations, claims, and AI-generated material as the Note develops."
+    },
+    {
+      "summary": "Persisted ordered content blocks, source metadata, and nullable source-note provenance across Notes, Projects, Tasks, and Decisions in migration 0014.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0014_amusing_chameleon.sql"],
+      "user_visible_effect": "Canonical references, author, publication date, access date, locator, and excerpt remain inspectable after reload; converted work retains a backlink to its source Note."
+    },
+    {
+      "summary": "Extended the Notes router with create, read, update, source-link resolution, ownership and attribution invariants, and explicit conversion procedures for Task, Project, Decision, and Draft Note destinations.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/notes.ts", "api/src/trpc/routers/projects.ts", "api/src/trpc/routers/questions.ts"],
+      "user_visible_effect": "A source record created in the editor can be linked to a block before save; quotations require locators, summaries require authored source links, and conversions never silently discard the originating Note."
+    },
+    {
+      "summary": "Added Notes home and editor surfaces with local draft recovery, per-block integrity/source controls, quotation treatment, source inspection, conversion forms, and responsive shell behavior.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/note-editor.tsx", "web/src/components/app-shell.tsx", "web/src/routes/notes/index.tsx", "web/src/routes/notes/new.tsx", "web/src/routes/notes/$noteId.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "Notes are reachable from navigation; mobile uses bottom navigation and floating Capture, tablet uses a collapsible menu, desktop uses the rail, and save/recovery/conversion feedback remains explicit."
+    },
+    {
+      "summary": "Added real-browser coverage for mixed-integrity editing, source linking, save/reload, and all four conversion destinations.",
+      "kind": "verification",
+      "affected_refs": ["e2e/notes-integrity.spec.ts"],
+      "user_visible_effect": "The complete Ticket 15 path is verified through the real browser and durable database boundary."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Ordered integrity blocks are stored as JSONB while content remains available as a flattened text projection.",
+      "rationale": "Mixed labels and source links must survive reload without breaking existing consumers of the Note content field.",
+      "alternatives": ["Store only one Note-level integrity label", "Replace the existing content field with a new block table"],
+      "consequences": "Existing readers keep a plain-text projection while the editor and future retrieval surfaces can inspect block-level provenance.",
+      "reversal_conditions": "A later normalized block table can replace the JSONB representation without changing the editor contract if it preserves order and stable block identity."
+    },
+    {
+      "statement": "New source records receive durable IDs server-side and editor-only client IDs resolve block links during create/update.",
+      "rationale": "A user must be able to link a block to a source record before either has been persisted, while client IDs must not become durable provenance identifiers.",
+      "alternatives": ["Disable source linking until after the first save", "Persist editor client IDs as source record IDs"],
+      "consequences": "New and existing source links are normalized to owned durable Source record IDs at the API boundary.",
+      "reversal_conditions": "A future generic provenance relation may replace the direct Note/source-record link while preserving source identity."
+    },
+    {
+      "statement": "Conversions are explicit and destination-specific; every created object stores sourceNoteId while the source Note remains unchanged.",
+      "rationale": "Ticket 15 requires backlink continuity and the product constitution prohibits silent commitments.",
+      "alternatives": ["Mutate the Note into the destination object", "Copy content without a provenance relationship"],
+      "consequences": "The user can inspect the originating Note and the created work independently, with no destructive conversion.",
+      "reversal_conditions": "A future universal provenance model can consolidate these links without changing the non-destructive conversion behavior."
+    },
+    {
+      "statement": "The shared shell uses a 1280px desktop rail, a 768–1279px collapsible header, and a below-768px bottom bar with floating Capture.",
+      "rationale": "The Notes visual contract depends on the documented M05/M10 responsive transformations and must remain usable on small screens.",
+      "alternatives": ["Keep the desktop rail at every width", "Hide navigation below tablet width"],
+      "consequences": "The same destinations and action names remain reachable without the rail consuming mobile/tablet space.",
+      "reversal_conditions": "A future shell primitive may refine the breakpoint while preserving the same reachable actions and responsive responsibilities."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final shell, source-link, and save-feedback changes.",
+      "evidence_refs": ["api/src/trpc/routers/notes.ts", "web/src/components/note-editor.tsx", "web/src/components/app-shell.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/notes.test.ts",
+      "summary": "Focused Note domain suite passed 32/32.",
+      "evidence_refs": ["api/src/domain/notes.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 303/303.",
+      "evidence_refs": ["api/src/domain/notes.test.ts"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Generated and applied migration 0014_amusing_chameleon.sql successfully.",
+      "evidence_refs": ["api/drizzle/0014_amusing_chameleon.sql", "api/drizzle/meta/0014_snapshot.json"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/notes-integrity.spec.ts --reporter=line",
+      "summary": "Focused Ticket 15 browser coverage passed 1/1, including exact post-save Note URL matching, source linking before save, reload inspection, and four backlink-preserving conversions.",
+      "evidence_refs": ["e2e/notes-integrity.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passed 52/52 with Ticket 15 included and no regressions.",
+      "evidence_refs": ["e2e/notes-integrity.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed_with_known_issue",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed. The root API browser-target warning for tls and perf_hooks remains pre-existing technical debt.",
+      "evidence_refs": ["web/package.json", "api/package.json"]
+    },
+    {
+      "method": "visual_qa",
+      "result": "passed",
+      "command": "temporary Playwright visual harness at 375px, 768px, and 1280px",
+      "summary": "Fresh 3x3 CJK/long-citation captures plus empty, recovered, saving, saved, conversion variant, conversion error, and conversion success states were inspected by two independent gate reviewers; both returned PASS with no blocking findings.",
+      "evidence_refs": [".scratch/ticket-15-visual-cjk/", ".scratch/ticket-15-states/", ".omo/evidence/ticket-15-gate-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 15 responsive and CJK visual matrix",
+      "description": "Notes home, new editor, and saved detail captures at 375px, 768px, and 1280px with mixed Japanese, Korean, Chinese, Latin, and long citation text.",
+      "refs": [".scratch/ticket-15-visual-cjk/"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Ticket 15 state captures",
+      "description": "Recovered draft, Saving…, Saved, conversion variant, conversion error, and conversion success screenshots.",
+      "refs": [".scratch/ticket-15-states/"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Independent visual gate reports",
+      "description": "Two fresh read-only gate reviewers inspected the final implementation and all supplied screenshots; both returned PASS with no blockers.",
+      "refs": [".omo/evidence/ticket-15-gate-review.md"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Topic and search context resurfacing",
+      "description": "Ticket 16 should add Topic/search metadata and context resurfacing on top of the durable block and source-record model delivered here.",
+      "agent_priority": 3,
+      "priority_rationale": "Ticket 16 depends on Ticket 15 and is the next Notes knowledge-retrieval slice.",
+      "expected_value": "Relevant sourced Notes can be found and resurfaced by current work context.",
+      "consequence_if_ignored": "Notes remain inspectable but retrieval stays manual.",
+      "urgency": "next_frontier",
+      "estimated_effort": "days",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Separate the API production build target",
+      "description": "Make the API bundle explicitly target Bun or Node so the root build no longer reports browser-target errors for tls and perf_hooks.",
+      "agent_priority": 2,
+      "priority_rationale": "The warning predates Ticket 15 and does not affect the web production build or runtime tests.",
+      "expected_value": "Root production verification reports a clean result for both workspaces.",
+      "consequence_if_ignored": "Future build verification must continue distinguishing the known API target warning from regressions.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}
