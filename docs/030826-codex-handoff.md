@@ -70,6 +70,11 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
 
 ## 5. Current state (as of 2026-08-04 ~16:40)
 
+Ticket 19 is now complete: Recovery Today summarizes current return state,
+supports reduced commitments and explicit Project decisions, and hands one
+small valid action into Focus. See the Ticket 19 evidence and completion record
+below.
+
 **Tickets 01–18 are `done`**, verified through the real surface:
 
 - 01 private workspace + first Capture; 02 Capture → active Project;
@@ -231,13 +236,12 @@ Summary of what binds every agent:
   external state/failing invariant, submit a Work Report. Do NOT start a downstream
   ticket or invent Trekie state to work around a blocker.
 
-### Frontier after 18
+### Frontier after 19
 
-Tickets **19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
+Tickets **20, 22, 23, 31, 33** are unblocked (each depends only on done
 tickets) and may run in any order / in parallel — their implementation areas are
 independent:
 
-- 19 Recovery Today after absence
 - 20 Daily Review + close day
 - 22 Project Review on drift
 - 23 Artifact-first progress
@@ -349,7 +353,7 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 1. Tickets 11, 12, 13, 14, 15, 16, 17, and 18 are complete; their work reports and journal
    entries are on disk.
 2. Recalculate the frontier from ticket blockers. Then continue with the next
-   unblocked tickets: 19, 20, 22, 23, 31, or 33.
+   unblocked tickets: 20, 22, 23, 31, or 33.
 
 ---
 
@@ -467,5 +471,17 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 - `.scratch/ticket-18-code-review.md`
 
 ### Next
-- Frontier after 18: 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain
+- Frontier after 19: 20, 22, 23, 31, 33. Tickets 21 and 34 remain
   blocked by their declared dependencies.
+
+## Ticket 19 completion record
+
+Recovery Today is complete. The API assembles the latest Focus progress,
+unresolved issues, current Project constraints, and open Questions with strict
+owner filtering. Today presents current capacity choices and one small valid
+action, while explicit Continue, Pause, Reduce, and End decisions preserve the
+Project next-action invariant. Accepting the reduced plan hands off to Focus
+with fresh resume data. Copy stays neutral about absence.
+
+Evidence: `docs/evidence/ticket-19-work-report.json`; focused E2E:
+`e2e/recovery-today.spec.ts`.

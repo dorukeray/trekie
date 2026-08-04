@@ -1,0 +1,179 @@
+{
+  "summary": "Implemented Ticket 19: Recovery Today now reconstructs current return state, reduces commitments, preserves the active-Project next-action invariant, and hands one small valid action into Focus.",
+  "work_kinds": ["implementation", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added framework-free Recovery rules for elapsed absence, primary-action eligibility, explicit Project decisions, and neutral copy.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/recovery.ts", "api/src/domain/recovery.test.ts"],
+      "user_visible_effect": "Recovery only appears for a prior calendar day, never promotes paused/waiting/blocked work into the primary executable action, and requires a concrete action/reason/summary for consequential choices."
+    },
+    {
+      "summary": "Added owner-scoped Recovery Today query and explicit Continue, Pause, Reduce, and End mutation.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/plans.ts"],
+      "user_visible_effect": "The return state shows last progress, unresolved issues, current constraints, open Questions needing a Decision, and only valid active work as the primary small action."
+    },
+    {
+      "summary": "Added the Recovery Today panel with current-capacity selection, Project decisions, reduced plan acceptance, and fresh Focus resume handoff.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/recovery-today.tsx", "web/src/routes/today.tsx", "web/src/routes/focus.tsx"],
+      "user_visible_effect": "A returning user can review what remains true, choose a smaller capacity, continue/pause/reduce/end Projects explicitly, and enter Focus without replaying old commitments."
+    },
+    {
+      "summary": "Added a real-browser absence journey using the next calendar day and an unresolved current constraint.",
+      "kind": "verification",
+      "affected_refs": ["e2e/recovery-today.spec.ts"],
+      "user_visible_effect": "The browser suite verifies prior-day return, changed reality, neutral Recovery copy, reduced planning, and Focus resume."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Recovery is gated by a prior calendar day rather than appearing immediately after every Focus close.",
+      "rationale": "Ticket 19 is specifically a return-after-absence flow; same-day Focus continuity remains the existing Resume path.",
+      "alternatives": ["Show Recovery after every close", "Require a separate absence flag or background job"],
+      "consequences": "The real-browser test can advance the browser clock to the next day while keeping the durable close from the previous day; no fake database timestamps are needed.",
+      "reversal_conditions": "A future timezone-aware calendar model can replace the ISO calendar-day comparison while preserving the explicit return-state contract."
+    },
+    {
+      "statement": "Only Active Projects with a valid next action are eligible for the primary Recovery action.",
+      "rationale": "Paused, Waiting, and Blocked Projects need an explicit decision and must not be silently reactivated by the primary handoff.",
+      "alternatives": ["Rank blocked work as a candidate", "Auto-reactivate the highest-ranked Project"],
+      "consequences": "Those Projects remain reviewable through explicit Continue, Pause, Reduce, or End controls, while Focus starts only from an already Active valid action.",
+      "reversal_conditions": "A later dependency-aware recovery flow may add a separate user-approved unblock path."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/recovery.test.ts",
+      "summary": "Focused Recovery domain suite passed 8/8, including elapsed absence, active-only primary selection, explicit decision validation, and neutral language rules.",
+      "evidence_refs": ["api/src/domain/recovery.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final Recovery and fresh-resume changes.",
+      "evidence_refs": ["api/src/domain/recovery.ts", "api/src/trpc/routers/plans.ts", "web/src/components/recovery-today.tsx", "web/src/routes/focus.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 333/333.",
+      "evidence_refs": ["api/src/domain/recovery.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/recovery-today.spec.ts",
+      "summary": "Focused Recovery browser journey passed 1/1, including next-day return, unresolved constraint, reduced capacity, and Focus resume.",
+      "evidence_refs": ["e2e/recovery-today.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passed 57/57 with the Recovery journey included.",
+      "evidence_refs": ["e2e/recovery-today.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed_with_known_issue",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed with the existing Vite large-chunk warning.",
+      "evidence_refs": ["web/package.json"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "Whitespace/error diff check passed.",
+      "evidence_refs": ["api/src/trpc/routers/plans.ts", "web/src/components/recovery-today.tsx", "e2e/recovery-today.spec.ts"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "two-axis /code-review against HEAD 6c53815",
+      "summary": "Standards and Ticket 19 spec review findings were addressed: elapsed absence is covered, blocked/waiting/paused work is not the primary action, the duplicate loader call is removed, and this Work Report is present.",
+      "evidence_refs": [".scratch/ticket-19-code-review.md"]
+    }
+  ],
+  "acceptance_evidence": [
+    {
+      "criterion": "Return state summarizes last meaningful progress, unresolved issues, changed constraints, and Projects needing a Decision.",
+      "scenario": "The browser closes meaningful Focus progress with an unresolved issue, advances to the next calendar day, and opens Recovery Today.",
+      "invocation": "bun run test:e2e -- e2e/recovery-today.spec.ts",
+      "binary_observable": "Recovery Today renders the progress summary, Still open constraint, and Projects needing a Decision data when present.",
+      "artifact_refs": ["api/src/trpc/routers/plans.ts", "e2e/recovery-today.spec.ts"]
+    },
+    {
+      "criterion": "Recovery Today asks for current capacity and proposes fewer commitments rather than replaying accumulated overdue work.",
+      "scenario": "The returning user selects Reduced capacity and accepts the one-project Recovery plan.",
+      "invocation": "bun run test:e2e -- e2e/recovery-today.spec.ts",
+      "binary_observable": "Reduced is selectable and Start this action in Focus accepts a reduced Today plan.",
+      "artifact_refs": ["web/src/components/recovery-today.tsx", "e2e/recovery-today.spec.ts"]
+    },
+    {
+      "criterion": "The user can continue, pause, end, or reduce stale Projects and leaves every Active Project with a valid next action.",
+      "scenario": "Recovery Project cards expose explicit Continue, Pause, Reduce to this action, and End Project controls; domain rules reject missing actions/reasons/summaries.",
+      "invocation": "bun run --filter @trekie/api test -- src/domain/recovery.test.ts",
+      "binary_observable": "Decision validation requires the appropriate explicit field, and only an Active Project with a valid action can be the primary Focus handoff.",
+      "artifact_refs": ["api/src/domain/recovery.test.ts", "api/src/trpc/routers/plans.ts", "web/src/components/recovery-today.tsx"]
+    },
+    {
+      "criterion": "One small executable action is primary and can enter Focus directly.",
+      "scenario": "Recovery selects the Active Project action, accepts a reduced plan, and navigates to Focus resume.",
+      "invocation": "bun run test:e2e -- e2e/recovery-today.spec.ts",
+      "binary_observable": "Focus opens with Where you left off and the valid next action after the Recovery handoff.",
+      "artifact_refs": ["web/src/components/recovery-today.tsx", "web/src/routes/focus.tsx", "e2e/recovery-today.spec.ts"]
+    },
+    {
+      "criterion": "Language remains neutral and never frames absence as failure, debt, or a broken streak.",
+      "scenario": "The next-day Recovery surface is inspected by the browser test and the domain copy test.",
+      "invocation": "bun run --filter @trekie/api test -- src/domain/recovery.test.ts",
+      "binary_observable": "Recovery copy and rendered page contain none of failure, debt, streak, or overdue framing.",
+      "artifact_refs": ["api/src/domain/recovery.test.ts", "e2e/recovery-today.spec.ts"]
+    },
+    {
+      "criterion": "An end-to-end test simulates absence, changed reality, reduced plan, and resumed Focus.",
+      "scenario": "The E2E advances the browser clock one calendar day, preserves an unresolved close issue, selects Reduced capacity, and lands in Focus resume.",
+      "invocation": "bun run test:e2e -- e2e/recovery-today.spec.ts",
+      "binary_observable": "Playwright reports 1 passed and the surface shows Recovery Today before the reduced Focus handoff.",
+      "artifact_refs": ["e2e/recovery-today.spec.ts"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Ticket 19 Work Report",
+      "description": "Structured completion evidence for Recovery Today after absence.",
+      "refs": ["docs/evidence/ticket-19-work-report.json"]
+    },
+    {
+      "kind": "review",
+      "title": "Ticket 19 two-axis code review",
+      "description": "Standards and Ticket 19 spec review artifact.",
+      "refs": [".scratch/ticket-19-code-review.md"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the Recovery Project-card UI when the next review surface lands",
+      "description": "Recovery Today is intentionally self-contained for this vertical slice; future daily/review tickets can extract shared Project decision cards once their interaction contracts stabilize.",
+      "agent_priority": 2,
+      "priority_rationale": "The current slice is fully verified, but the panel combines the Recovery-specific orchestration and card rendering.",
+      "expected_value": "Smaller review units for later review surfaces without prematurely coupling their contracts.",
+      "consequence_if_ignored": "Later review work may remain concentrated in one UI module.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

@@ -2,7 +2,12 @@ import { TRPCError } from '@trpc/server'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
-import { plans, projects } from '../../db/schema.ts'
+import {
+  nextActions,
+  plans,
+  projectActivity,
+  projects,
+} from '../../db/schema.ts'
 import {
   explainFit,
   explainReplan,
@@ -38,6 +43,13 @@ import type {
   PlanProposalFingerprintInput,
   ProposalBasedOn,
 } from '../../domain/plan-explainability.ts'
+import {
+  chooseSmallProject,
+  hasElapsedAbsence,
+  recoveryCopy,
+  recoveryRecommendation,
+  validateRecoveryDecision,
+} from '../../domain/recovery.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 
 /**
@@ -67,6 +79,54 @@ export type EligibleOutcome = {
   id: string
   name: string
   nextAction: string
+}
+
+export type RecoveryProgress = {
+  readonly result: string
+  readonly progressSummary: string
+  readonly remainingIssue: string | null
+  readonly nextAction: string | null
+  readonly restartSummary: string | null
+  readonly closedAt: string
+}
+
+export type RecoveryProjectView = {
+  readonly id: string
+  readonly name: string
+  readonly status: string
+  readonly statusReason: string | null
+  readonly lastTouchedAt: string
+  readonly nextAction: string | null
+  readonly hasValidNextAction: boolean
+  readonly recommendation: 'continue' | 'reduce' | 'decide'
+  readonly lastProgress: RecoveryProgress | null
+  readonly openDecisions: ReadonlyArray<{
+    readonly id: string
+    readonly text: string
+    readonly whyItMatters: string
+  }>
+}
+
+export type RecoveryTodayView = {
+  readonly date: string
+  readonly isRecovery: boolean
+  readonly title: string
+  readonly description: string
+  readonly planDescription: string
+  readonly lastMeaningfulProgress: (RecoveryProgress & {
+    readonly projectId: string
+    readonly projectName: string
+  }) | null
+  readonly changedConstraints: readonly string[]
+  readonly decisionProjects: ReadonlyArray<{
+    readonly projectId: string
+    readonly projectName: string
+    readonly questionId: string
+    readonly text: string
+    readonly whyItMatters: string
+  }>
+  readonly projects: ReadonlyArray<RecoveryProjectView>
+  readonly recommendedProject: RecoveryProjectView | null
 }
 
 const LOCAL_DATE = z
@@ -123,6 +183,16 @@ const conflictResolutionChoice = z.enum([
   'Reduce planned work',
 ])
 
+const recoveryAction = z.enum(['continue', 'pause', 'reduce', 'end'])
+
+const RECOVERY_PROJECT_STATUSES = [
+  'planned',
+  'active',
+  'waiting',
+  'blocked',
+  'paused',
+] as const
+
 /** The current next action for a Project, when one exists. */
 async function currentNextAction(projectId: string) {
   const row = await db.query.nextActions.findFirst({
@@ -154,6 +224,176 @@ async function listEligibleRows(ownerId: string) {
     }
   }
   return outcomes
+}
+
+async function recoveryProjectRows(ownerId: string): Promise<RecoveryProjectView[]> {
+  const rows = await db.query.projects.findMany({
+    where: (project, { and, eq, inArray, isNull }) =>
+      and(
+        eq(project.ownerId, ownerId),
+        inArray(project.status, RECOVERY_PROJECT_STATUSES),
+        isNull(project.deletedAt),
+      ),
+    orderBy: (project, { asc, desc }) => [asc(project.updatedAt), desc(project.id)],
+  })
+
+  return Promise.all(
+    rows.map(async (project): Promise<RecoveryProjectView> => {
+      const [nextAction, lastSession, openDecisions] = await Promise.all([
+        db.query.nextActions.findFirst({
+          where: (row, { and, eq }) =>
+            and(eq(row.projectId, project.id), eq(row.validity, 'valid')),
+          orderBy: (row, { desc }) => [desc(row.createdAt), desc(row.id)],
+        }),
+        db.query.focusSessions.findFirst({
+          where: (row, { and, eq, isNull }) =>
+            and(
+              eq(row.projectId, project.id),
+              eq(row.ownerId, ownerId),
+              eq(row.state, 'closed'),
+              isNull(row.deletedAt),
+            ),
+          orderBy: (row, { desc }) => [desc(row.endedAt), desc(row.id)],
+        }),
+        db.query.questions.findMany({
+          where: (row, { and, eq, inArray, isNull }) =>
+            and(
+              eq(row.projectId, project.id),
+              eq(row.ownerId, ownerId),
+              inArray(row.status, ['open', 'researching']),
+              isNull(row.deletedAt),
+            ),
+          orderBy: (row, { desc }) => [desc(row.createdAt), desc(row.id)],
+          columns: { id: true, text: true, whyItMatters: true },
+        }),
+      ])
+
+      let lastProgress: RecoveryProgress | null = null
+      if (lastSession) {
+        const close = await db.query.sessionCloses.findFirst({
+          where: (row, { eq }) => eq(row.focusSessionId, lastSession.id),
+        })
+        if (close) {
+          lastProgress = {
+            result: close.result,
+            progressSummary: close.progressSummary,
+            remainingIssue: close.remainingIssue,
+            nextAction: close.nextAction,
+            restartSummary: close.restartSummary,
+            closedAt: (lastSession.endedAt ?? lastSession.createdAt).toISOString(),
+          }
+        }
+      }
+
+      const hasValidNextAction = Boolean(nextAction?.action.trim())
+      return {
+        id: project.id,
+        name: project.name,
+        status: project.status,
+        statusReason: project.statusReason,
+        lastTouchedAt: project.updatedAt.toISOString(),
+        nextAction: nextAction?.action ?? null,
+        hasValidNextAction,
+        recommendation: recoveryRecommendation({
+          status: project.status,
+          hasValidNextAction,
+          hasOpenDecision: openDecisions.length > 0,
+        }),
+        lastProgress,
+        openDecisions,
+      }
+    }),
+  )
+}
+
+async function recoveryToday(
+  ownerId: string,
+  date: string,
+): Promise<RecoveryTodayView> {
+  const [projectRows, acceptedPlan] = await Promise.all([
+    recoveryProjectRows(ownerId),
+    db.query.plans.findFirst({
+      where: (plan, { and, eq, isNull }) =>
+        and(
+          eq(plan.ownerId, ownerId),
+          eq(plan.date, date),
+          eq(plan.status, 'accepted'),
+          isNull(plan.deletedAt),
+        ),
+      columns: { id: true, createdAt: true },
+    }),
+  ])
+
+  const copy = recoveryCopy()
+  const progress = projectRows
+    .filter((project) => project.lastProgress !== null)
+    .sort((left, right) =>
+      right.lastProgress!.closedAt.localeCompare(left.lastProgress!.closedAt),
+    )
+  const lastMeaningfulProgress = progress[0]?.lastProgress
+    ? {
+        ...progress[0].lastProgress,
+        projectId: progress[0].id,
+        projectName: progress[0].name,
+      }
+    : null
+
+  const decisionProjects = projectRows.flatMap((project) =>
+    project.openDecisions.map((question) => ({
+      projectId: project.id,
+      projectName: project.name,
+      questionId: question.id,
+      text: question.text,
+      whyItMatters: question.whyItMatters,
+    })),
+  )
+
+  const changedConstraints = projectRows.flatMap((project) => {
+    const constraints: string[] = []
+    if (project.statusReason) {
+      constraints.push(`${project.name}: ${project.statusReason}`)
+    }
+    if (project.lastProgress?.remainingIssue) {
+      constraints.push(`${project.name}: ${project.lastProgress.remainingIssue}`)
+    }
+    return constraints
+  })
+
+  const hasReturnSignal =
+    lastMeaningfulProgress !== null ||
+    projectRows.some(
+      (project) => project.status !== 'active' || project.openDecisions.length > 0,
+    )
+  const acceptedPlanIsStale =
+    acceptedPlan !== undefined &&
+    lastMeaningfulProgress !== null &&
+    new Date(lastMeaningfulProgress.closedAt) > acceptedPlan.createdAt
+  const elapsedAbsence = projectRows.some((project) =>
+    hasElapsedAbsence({
+      today: date,
+      lastTouchedAt: project.lastTouchedAt,
+      lastProgressAt: project.lastProgress?.closedAt ?? null,
+    }),
+  )
+  const recoverySignal =
+    projectRows.length > 0 &&
+    hasReturnSignal &&
+    elapsedAbsence &&
+    (!acceptedPlan || acceptedPlanIsStale)
+
+  const recommendedProject = chooseSmallProject(projectRows)
+  return {
+    date,
+    isRecovery: recoverySignal,
+    title: copy.title,
+    description: copy.description,
+    planDescription: copy.planDescription,
+    lastMeaningfulProgress,
+    changedConstraints,
+    decisionProjects,
+    projects: projectRows,
+    recommendedProject,
+  }
 }
 
 function scheduleDuration(schedule: ManualPlanSnapshot | null | undefined): number {
@@ -599,6 +839,152 @@ export const plansRouter = t.router({
       })
       if (!row) return null
       return planView(row, await outcomeContext(row.mainProjectId))
+    }),
+
+  /**
+   * M05 §4.8 / M12 §11.2: a compact current-state view for returning users.
+   * It is informational until the user chooses a Project decision or accepts
+   * the small plan below.
+   */
+  getRecoveryToday: protectedProcedure
+    .input(z.object({ date: LOCAL_DATE }))
+    .query(({ ctx, input }): Promise<RecoveryTodayView> =>
+      recoveryToday(ctx.auth.user.id, input.date),
+    ),
+
+  /** Apply one explicit Recovery decision while preserving Project history. */
+  applyRecoveryDecision: protectedProcedure
+    .input(
+      z.object({
+        projectId: z.string(),
+        action: recoveryAction,
+        nextAction: z.string().optional(),
+        reason: z.string().optional(),
+        summary: z.string().optional(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const project = await db.query.projects.findFirst({
+        where: (row, { and, eq, isNull }) =>
+          and(
+            eq(row.id, input.projectId),
+            eq(row.ownerId, ctx.auth.user.id),
+            isNull(row.deletedAt),
+          ),
+      })
+      if (!project) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That Project could not be found.',
+        })
+      }
+
+      const current = await db.query.nextActions.findFirst({
+        where: (row, { and, eq }) =>
+          and(eq(row.projectId, project.id), eq(row.validity, 'valid')),
+        orderBy: (row, { desc }) => [desc(row.createdAt), desc(row.id)],
+      })
+      const validation = validateRecoveryDecision({
+        action: input.action,
+        currentNextAction: current?.action ?? null,
+        nextAction: input.nextAction,
+        reason: input.reason,
+        summary: input.summary,
+      })
+      if (!validation.ok) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: validation.message })
+      }
+
+      const changedAt = new Date()
+      const finalNextAction = validation.nextAction
+      const replacesNextAction =
+        (validation.action === 'reduce' ||
+          (validation.action === 'continue' && input.nextAction?.trim())) &&
+        finalNextAction !== current?.action
+
+      await db.transaction(async (tx) => {
+        if (validation.action === 'end') {
+          await tx
+            .update(projects)
+            .set({
+              status: 'abandoned',
+              statusReason: null,
+              completionCheck: 'partially',
+              completionResult: 'Ended from Recovery Today',
+              finalSummary: validation.summary,
+              completedAt: changedAt,
+              revision: project.revision + 1,
+              updatedAt: changedAt,
+            })
+            .where(eq(projects.id, project.id))
+
+          await tx
+            .update(nextActions)
+            .set({ validity: 'invalidated', updatedAt: changedAt })
+            .where(
+              and(
+                eq(nextActions.projectId, project.id),
+                eq(nextActions.validity, 'valid'),
+              ),
+            )
+          await tx.insert(projectActivity).values({
+            ownerId: ctx.auth.user.id,
+            projectId: project.id,
+            type: 'project_completed',
+            description: `Project ended from Recovery Today: ${validation.summary}`,
+          })
+          return
+        }
+
+        const nextStatus = validation.action === 'pause' ? 'paused' : 'active'
+        await tx
+          .update(projects)
+          .set({
+            status: nextStatus,
+            statusReason: validation.action === 'pause' ? validation.reason : null,
+            revision: project.revision + 1,
+            updatedAt: changedAt,
+          })
+          .where(eq(projects.id, project.id))
+
+        if (replacesNextAction && finalNextAction) {
+          await tx
+            .update(nextActions)
+            .set({ validity: 'invalidated', updatedAt: changedAt })
+            .where(
+              and(
+                eq(nextActions.projectId, project.id),
+                eq(nextActions.validity, 'valid'),
+              ),
+            )
+          await tx.insert(nextActions).values({
+            projectId: project.id,
+            action: finalNextAction,
+          })
+          await tx.insert(projectActivity).values({
+            ownerId: ctx.auth.user.id,
+            projectId: project.id,
+            type: 'next_action_changed',
+            description: `Next action changed to: ${finalNextAction}`,
+          })
+        }
+
+        if (project.status !== nextStatus) {
+          await tx.insert(projectActivity).values({
+            ownerId: ctx.auth.user.id,
+            projectId: project.id,
+            type: 'status_change',
+            description: `Status changed to ${nextStatus} from Recovery Today`,
+          })
+        }
+      })
+
+      return {
+        ok: true,
+        projectId: project.id,
+        status: validation.action === 'pause' ? 'paused' : validation.action === 'end' ? 'abandoned' : 'active',
+        nextAction: validation.action === 'end' ? null : finalNextAction,
+      }
     }),
 
   /**

@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md), [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -21,9 +21,10 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 
 - Tickets 01–18 are done: a bun-workspaces monorepo (`api/` Bun + tRPC + better-auth + Drizzle + Postgres; `web/` Vite + TanStack Router SPA + TanStack Query + tRPC client) with a private workspace, first Capture, Capture → active Project, an accepted reload-durable Today plan, the first complete Focus continuity loop, blocked-session recovery, pause/resume, Today replanning (protect/reduce/replace/remove overrides, explainable before/after diff, accept supersedes / reject leaves unchanged), a Project page with current state, Tasks, Workstreams, next-action invariant enforcement, Activity log, Questions/Decisions tabs (open Questions recorded separately from Tasks; immutable Decisions; correction/supersession/reversal creates a linked record and never rewrites the prior Decision), Dependencies (open Dependencies honestly mark affected Tasks Blocked or Waiting while surfacing alternative work; resolving proposes unblocking which the user must accept; cancel/reopen preserves history), Project-linked Notes and file references (create/link from the Project context, retrievable from current-state and Resume views, non-destructive unlinking, missing files shown in a recoverable unavailable state), governed Inbox processing (editable, separate classification suggestions for Task/Note/Idea/Question/Source/Decision/Project; individual + batch with provenance; promotion shows the attention trade-off against the accepted Today plan before activation; archive retrievable, delete recoverable), Project completion with Artifact (result, final summary, lessons, definition-of-done check, explicit disposition of every incomplete Task; terminal Project stays inspectable and cannot silently return to Active), multiformat Capture provenance (voice/link/image/file/shared-content inputs retain original metadata, honest extraction state, and source-Capture links), sourced Notes with mixed integrity blocks, inspectable source metadata, local-first recovery, backlink-preserving Task/Project/Decision/Draft conversions, deterministic Topic search/context resurfacing with exact/semantic separation, relevance explanations, integrity-visible relevant Notes, dismissal feedback, Topic bundles, manual calendar constraints and Routines in Today plans with honest capacity, visible buffers, fixed-event protection, flexible movement, and conflict resolution choices, plus explainable deterministic plan recommendations with recommendation/reason/evidence/effect/confidence/reversal, overrideable protect/reduce/exclude/replace/reorder controls, accepted-plan revision stale guards, manual fallback copy, and Undo for accepted plan changes.
 - The local tracker contains 42 dependency-ordered tracer-bullet tickets and 245 observable acceptance checks.
+- Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 19, 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -319,6 +320,22 @@ Tickets 21 and 34 remain blocked (21 needs 13+18+20; 34 needs 33)
 and must NOT be started yet.
 
 When any is done, recalculate the frontier from ticket blockers. Do not assume ticket number alone grants permission to start.
+
+## Ticket 19 completion record
+
+Ticket 19 is complete. Recovery Today now assembles a private return state from
+the latest Focus close, unresolved issues, status constraints, and open
+Questions. It asks for current capacity, proposes one small executable outcome,
+and supports explicit Continue, Pause, Reduce, and End decisions. Active
+Projects retain a valid next action, and the reduced plan hands the user into
+Focus with fresh resume data. Copy is neutral and does not frame absence as a
+failure, debt, streak, or overdue-work problem.
+
+Verification: `bun run typecheck` ✓; focused Recovery domain tests 6/6 ✓;
+focused Recovery E2E 1/1 ✓; full Vitest and E2E suites are recorded in the
+ticket evidence; `bun run --filter @trekie/web build` ✓; `git diff --check` ✓.
+
+Evidence: [`docs/evidence/ticket-19-work-report.json`](../evidence/ticket-19-work-report.json).
 
 The early continuity chain is:
 

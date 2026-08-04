@@ -13,6 +13,10 @@ import {
   ExplainablePlanCard,
   type PlanProposalMetadata,
 } from '../components/plan-explainability.tsx'
+import {
+  RecoveryTodayPanel,
+  type RecoveryToday,
+} from '../components/recovery-today.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
 
 type PlanView = {
@@ -81,7 +85,7 @@ export const Route = createFileRoute('/today')({
 
     const date = new Date().toLocaleDateString('en-CA')
 
-    const [inboxCount, plan, acceptedPlan, eligibleOutcomes] =
+    const [inboxCount, plan, acceptedPlan, eligibleOutcomes, recovery] =
       await Promise.all([
         queryClient.fetchQuery(
           trpc.captures.countInboxCaptures.queryOptions(),
@@ -94,6 +98,9 @@ export const Route = createFileRoute('/today')({
         ),
         queryClient.fetchQuery(
           trpc.plans.listEligibleOutcomes.queryOptions(),
+        ),
+        queryClient.fetchQuery(
+          trpc.plans.getRecoveryToday.queryOptions({ date }),
         ),
       ])
 
@@ -109,6 +116,7 @@ export const Route = createFileRoute('/today')({
       plan: plan as PlanView | null,
       acceptedPlan: acceptedPlan as PlanView | null,
       eligibleOutcomes: eligibleOutcomes as Array<EligibleOutcome>,
+      recovery: recovery as RecoveryToday,
     }
   },
   component: TodayPage,
@@ -126,8 +134,16 @@ function TodayPending() {
 }
 
 function TodayPage() {
-  const { user, inboxCount, date, dateLabel, plan, acceptedPlan, eligibleOutcomes } =
-    Route.useLoaderData()
+  const {
+    user,
+    inboxCount,
+    date,
+    dateLabel,
+    plan,
+    acceptedPlan,
+    eligibleOutcomes,
+    recovery,
+  } = Route.useLoaderData()
   const [building, setBuilding] = useState(false)
   const [rebuilding, setRebuilding] = useState(false)
 
@@ -165,6 +181,8 @@ function TodayPage() {
         />
       ) : hasProposal ? (
         <ProposalReview plan={plan} hasAcceptedPlan={false} />
+      ) : recovery.isRecovery ? (
+        <RecoveryTodayPanel date={date} recovery={recovery} />
       ) : hasAccepted ? (
         <AcceptedPlanView
           plan={plan}

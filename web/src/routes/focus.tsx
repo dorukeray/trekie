@@ -114,12 +114,13 @@ export const Route = createFileRoute('/focus')({
           )
         : null
 
+    // Resume must be read fresh when Today hands off after Recovery. The
+    // route may have been visited earlier in this browser session with a
+    // null close, so a cached query would hide the newly accepted close.
     const resumeState = plan
-      ? await queryClient.fetchQuery(
-          trpc.focus.getResumeState.queryOptions({
-            projectId: plan.mainProjectId,
-          }),
-        )
+      ? await trpcClient.focus.getResumeState.query({
+          projectId: plan.mainProjectId,
+        })
       : null
 
     return {
