@@ -70,7 +70,7 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
 
 ## 5. Current state (as of 2026-08-04 ~16:40)
 
-**Tickets 01–17 are `done`**, verified through the real surface:
+**Tickets 01–18 are `done`**, verified through the real surface:
 
 - 01 private workspace + first Capture; 02 Capture → active Project;
 - 03 accepted reload-durable Today plan; 04 first complete Focus continuity loop;
@@ -95,6 +95,13 @@ e2e needs ports free: `lsof -ti :3517|:3518 | xargs -r kill -9` first if busy.
   protected work, optional work, buffer, available capacity, routine recurrence
   and minimum versions, approved overcommitment, fixed-event protection,
   flexible movement, and conflict source/sync/resolution metadata on Today plans.
+- 18 Explainable AI plan — deterministic, inspectable plan recommendations
+  show recommendation, reason, evidence, effect, confidence, and reversal path;
+  capacity, Main outcome, fixed constraints, next actions, duration, energy,
+  buffer, and Project health influence the proposal; users can protect, reduce,
+  exclude, replace, and reorder before acceptance; stale accepted-plan revisions
+  disable acceptance; accepted changes can be undone; the manual path remains
+  complete when no external AI runtime is connected.
 
 **Suite baseline after Tickets 11–13:** 294 vitest, 47 production e2e, API and
 web typecheck clean, web build clean, and migrations 0000–0012 apply from a fully
@@ -224,13 +231,12 @@ Summary of what binds every agent:
   external state/failing invariant, submit a Work Report. Do NOT start a downstream
   ticket or invent Trekie state to work around a blocker.
 
-### Frontier after 17
+### Frontier after 18
 
-Tickets **18, 19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
+Tickets **19, 20, 22, 23, 31, 33** are unblocked (each depends only on done
 tickets) and may run in any order / in parallel — their implementation areas are
 independent:
 
-- 18 Explainable AI plan
 - 19 Recovery Today after absence
 - 20 Daily Review + close day
 - 22 Project Review on drift
@@ -238,8 +244,7 @@ independent:
 - 31 Invite a co-founder to a shared Project
 - 33 Pair an agent + one receipt-only Work Report (MCP ingestion surface)
 
-Ticket 12 is complete after 09+10+11; Ticket 16 is complete after 15; 18 needs
-17; 34 needs 33.
+Ticket 12 is complete after 09+10+11; Ticket 16 is complete after 15; 34 needs 33.
 Ticket 42 is the final real-workday grill.
 
 ## 7. Verification gates (run in this order, fix until green)
@@ -341,10 +346,10 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 
 ## 13. Immediate next step
 
-1. Tickets 11, 12, 13, 14, 15, 16, and 17 are complete; their work reports and journal
+1. Tickets 11, 12, 13, 14, 15, 16, 17, and 18 are complete; their work reports and journal
    entries are on disk.
 2. Recalculate the frontier from ticket blockers. Then continue with the next
-   unblocked tickets: 18, 19, 20, 22, 23, 31, or 33.
+   unblocked tickets: 19, 20, 22, 23, 31, or 33.
 
 ---
 
@@ -406,5 +411,61 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 - Fresh screenshots: `.scratch/ticket-17-calendar-desktop.png` and `.scratch/ticket-17-calendar-mobile.png`.
 
 ### Next
-- Frontier after 17: 18, 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain
+- Ticket 18 is now complete; see the Ticket 18 section below for the current
+  frontier.
+
+---
+
+## 2026-08-04 — Ticket 18 closed
+
+### Ticket 18 — Receive and override an explainable AI plan ✅ done
+- Added deterministic explainable recommendation metadata for Today proposals.
+  The product does not claim an external model is connected: the UI states that
+  no external AI runtime is required and exposes an explicit accept-capable
+  Manual fallback proposal path.
+- Proposal metadata records recommendation, reason, evidence, effect,
+  confidence, reversal path, manual fallback, override summary, and a complete
+  stale-input fingerprint.
+- Capacity, Main outcome, fixed constraints, next actions, duration, energy,
+  buffer, and Project health all feed the recommendation evidence.
+- Replan controls now support protecting work, reducing the current task,
+  excluding work, replacing the Main outcome, and reordering work before
+  proposal acceptance.
+- Acceptance now requires the expected proposal revision and rejects proposals
+  whose accepted-plan basis, Project health, ready actions, schedule/capacity
+  summary, or override fingerprint changed. The UI consumes the server stale flag
+  and disables Accept changes until recalculation.
+- Accepted changes are undoable through `undoLastAcceptedPlan`, which restores
+  the prior superseded accepted plan through the API boundary.
+
+### Gates
+- Focused domain tests: `bun run --filter @trekie/api test -- src/domain/plan-explainability.test.ts src/domain/plan.test.ts` ✓ 46/46.
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 325/325.
+- Focused E2E: `bunx playwright test e2e/replan.spec.ts --reporter=line` ✓ 7/7 with screenshots
+  `.scratch/ticket-18-manual-fallback.png`,
+  `.scratch/ticket-18-explainable-proposal.png`,
+  `.scratch/ticket-18-stale-prevention.png`, and
+  `.scratch/ticket-18-undo-restored.png`.
+- Isolated rerun of a transient unrelated inbox-processing full-suite failure:
+  `bunx playwright test e2e/inbox-processing.spec.ts --reporter=line` ✓ 2/2.
+- Final `bun run test:e2e` ✓ 56/56.
+- `bun run --filter @trekie/web build` ✓ with the existing large-chunk warning.
+- `git diff --check` ✓.
+
+### Review
+- Required `/code-review` pass was performed directly because no subagent tool is
+  exposed in this session. No blocking standards/spec issue remained after final
+  gates. Review artifact: `.scratch/ticket-18-code-review.md`.
+
+### Evidence
+- `docs/evidence/ticket-18-work-report.json`
+- `.scratch/ticket-18-manual-fallback.png`
+- `.scratch/ticket-18-explainable-proposal.png`
+- `.scratch/ticket-18-stale-prevention.png`
+- `.scratch/ticket-18-undo-restored.png`
+- `.scratch/ticket-18-code-review.md`
+
+### Next
+- Frontier after 18: 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain
   blocked by their declared dependencies.

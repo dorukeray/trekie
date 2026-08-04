@@ -1,0 +1,225 @@
+{
+  "summary": "Implemented Ticket 18: explainable Today and replan proposals now carry deterministic recommendation metadata, honest manual fallback, complete stale-input fingerprints, override effects before acceptance, explicit acceptance, and undo.",
+  "work_kinds": ["implementation", "verification", "visual_qa", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the explainable-plan domain contract with recommendation, reason, evidence, effect, confidence, reversal path, manual fallback, override summaries, input fingerprints, and stale comparison.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/plan-explainability.ts", "api/src/domain/plan-explainability.test.ts"],
+      "user_visible_effect": "Trekie can distinguish deterministic explainable proposals from manual fallback proposals and refuses stale accepted-plan inputs before acceptance."
+    },
+    {
+      "summary": "Extended the plans router to persist proposal metadata, compute fingerprints from capacity, outcome/task, Project health, ready actions, schedule/capacity summary, and overrides, and recompute them during stale checks.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/plans.ts"],
+      "user_visible_effect": "Acceptance is disabled/rejected when relevant proposal inputs change, even if the accepted plan revision itself did not change."
+    },
+    {
+      "summary": "Added an explicit manual fallback proposal mode and UI affordance that remains accept-capable without claiming an external AI result.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/today-build-form.tsx", "web/src/components/plan-explainability.tsx", "web/src/routes/today.tsx"],
+      "user_visible_effect": "Users can switch to a Manual fallback proposal, inspect why it is fallback, and accept only by explicit action."
+    },
+    {
+      "summary": "Strengthened the replan E2E journey to prove protect, exclude, and reorder affect the proposed schedule while rejection leaves the accepted schedule unchanged.",
+      "kind": "verification",
+      "affected_refs": ["e2e/replan.spec.ts"],
+      "user_visible_effect": "The browser suite verifies the actual override effects, stale prevention, manual fallback acceptance, final acceptance, and undo."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "The proposal engine remains deterministic and local; manual fallback is represented as a separate engine value rather than pretending an AI call succeeded.",
+      "rationale": "The repository has no accepted external AI provider. Ticket 18 requires an explainable AI plan surface, but also requires honest fallback when AI/explainable generation cannot be used.",
+      "alternatives": ["Introduce a fake external AI adapter", "Hide fallback inside the deterministic engine"],
+      "consequences": "The UI and API can show manual fallback clearly, and tests can assert no external AI result is claimed.",
+      "reversal_conditions": "A later accepted AI provider can add a provider-backed engine variant if it preserves explicit fallback and stale-input acceptance guards."
+    },
+    {
+      "statement": "Proposal staleness is enforced by a canonical input fingerprint rather than accepted-plan revision alone.",
+      "rationale": "Relevant inputs include Project health and ready actions that can change without mutating the accepted plan row.",
+      "alternatives": ["Only compare accepted plan id/revision", "Store full proposal input payloads as the acceptance contract"],
+      "consequences": "Acceptance is blocked when current inputs no longer match the proposal basis, while persisted proposal JSON stays compact.",
+      "reversal_conditions": "If future planning needs explainable diffing of every changed input, the stored fingerprint can be expanded into a stored typed input snapshot."
+    },
+    {
+      "statement": "The stale UI consumes a server-computed flag instead of trying to infer database-side input changes in the browser.",
+      "rationale": "The browser cannot know Project health, Tasks, Workstreams, and ready-action state changed without asking the API.",
+      "alternatives": ["Client-only id/revision stale checks", "Let acceptance fail only after clicking"],
+      "consequences": "The user sees the disabled acceptance state before clicking, and the API still enforces the same guard.",
+      "reversal_conditions": "A future live query/subscription layer could update the stale flag immediately without changing the acceptance contract."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/plan-explainability.test.ts src/domain/plan.test.ts",
+      "summary": "Focused domain suites passed 46/46, including manual fallback, complete input fingerprint changes, stale fingerprint comparison, and existing plan/replan rules.",
+      "evidence_refs": ["api/src/domain/plan-explainability.test.ts", "api/src/domain/plan.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final stale-fingerprint cleanup.",
+      "evidence_refs": ["api/src/domain/plan-explainability.ts", "api/src/trpc/routers/plans.ts", "web/src/routes/today.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 325/325 after all code edits.",
+      "evidence_refs": ["api/src/domain/plan-explainability.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "summary": "Focused Ticket 18 browser coverage passed 7/7, including manual fallback acceptance and the strengthened override/stale/undo journey.",
+      "evidence_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-manual-fallback.png", ".scratch/ticket-18-explainable-proposal.png", ".scratch/ticket-18-stale-prevention.png", ".scratch/ticket-18-undo-restored.png"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/inbox-processing.spec.ts --reporter=line",
+      "summary": "A transient unrelated full-suite inbox-processing failure was rerun directly and passed 2/2 without code changes.",
+      "evidence_refs": ["e2e/inbox-processing.spec.ts", "test-results/inbox-processing-governed--d1a97-hive-and-recoverable-delete-chromium/error-context.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Final full Playwright suite passed 56/56 after the unrelated transient rerun.",
+      "evidence_refs": ["e2e/replan.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed_with_known_issue",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed. Vite emitted the existing large-chunk warning.",
+      "evidence_refs": ["web/package.json"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check -- api/src/domain/plan-explainability.ts api/src/domain/plan-explainability.test.ts api/src/trpc/routers/plans.ts web/src/components/today-build-form.tsx web/src/components/plan-explainability.tsx web/src/routes/today.tsx e2e/replan.spec.ts",
+      "summary": "Whitespace/error diff check passed for Ticket 18 code paths.",
+      "evidence_refs": ["api/src/trpc/routers/plans.ts", "e2e/replan.spec.ts"]
+    },
+    {
+      "method": "visual_qa",
+      "result": "passed",
+      "command": "manual screenshot inspection of fresh Playwright captures plus non-empty artifact stat check",
+      "summary": "Fresh Ticket 18 screenshots were verified non-empty and manually inspected for manual fallback, explainable proposal, stale prevention, and undo-restored states.",
+      "evidence_refs": [".scratch/ticket-18-manual-fallback.png", ".scratch/ticket-18-explainable-proposal.png", ".scratch/ticket-18-stale-prevention.png", ".scratch/ticket-18-undo-restored.png"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "manual /code-review pass over Ticket 18 paths against 584c1cafad23f1a142bf48e05d5b757327bc4c34",
+      "summary": "Required review found no remaining blocking standards or spec defects after extracting the stale-guard fingerprint expression.",
+      "evidence_refs": [".scratch/ticket-18-code-review.md"]
+    }
+  ],
+  "acceptance_evidence": [
+    {
+      "criterion": "The proposal shows recommendation, reason, evidence, effect, confidence where useful, and reversal path.",
+      "scenario": "The Ticket 18 replan journey opens a Proposed revision after selecting capacity and scope overrides.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "The page renders the Explainable proposal card with Recommendation, Reason, Evidence, Effect, Confidence, and Reversal path sections.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-explainable-proposal.png"]
+    },
+    {
+      "criterion": "Capacity, Main outcome, fixed constraints, next actions, duration, energy, buffer, and Project health influence the proposal.",
+      "scenario": "Build Today creates a constrained plan with fixed event, routine, protected work, optional work, duration, and buffer, then replan creates recommendation evidence.",
+      "invocation": "bun run --filter @trekie/api test -- src/domain/plan-explainability.test.ts src/domain/plan.test.ts",
+      "binary_observable": "Domain tests assert the exact evidence labels and fingerprint-sensitive inputs; E2E renders those evidence rows in the proposal card.",
+      "artifact_refs": ["api/src/domain/plan-explainability.test.ts", ".scratch/ticket-18-explainable-proposal.png"]
+    },
+    {
+      "criterion": "The user can protect, reduce, exclude, replace, or reorder work before acceptance.",
+      "scenario": "The replan journey protects Prepare launch note, excludes Optional polish pass, replaces the Main outcome, narrows the task, and moves Optional polish pass earlier before proposing.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "The proposed API view has Prepare launch note as protected and immovable, Optional polish pass as dropped with zero duration, a changed item order, replacement Main outcome, and narrowed task.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-explainable-proposal.png"]
+    },
+    {
+      "criterion": "Consequential plan data changes only after explicit acceptance and accepted changes are undoable.",
+      "scenario": "The same journey rejects the first override proposal, accepts a recalculated Reduced proposal, then uses Undo last accepted change.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "After rejection, the accepted schedule equals its pre-rejection API snapshot; after acceptance and undo, the UI returns to Normal capacity and the original Main outcome.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-undo-restored.png"]
+    },
+    {
+      "criterion": "Stale inputs disable acceptance until recalculation.",
+      "scenario": "After a replan proposal is created, a Task is added to the accepted plan's Project, changing Project health without changing the accepted plan revision.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "The proposed revision reload shows 'Inputs changed. Recalculate this proposal before accepting.' and the Accept changes button is disabled.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-stale-prevention.png"]
+    },
+    {
+      "criterion": "AI failure leaves the complete manual planning path available.",
+      "scenario": "The user selects an outcome, clicks Use manual fallback, receives a manual_fallback_engine proposal, and accepts it.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "The UI labels the card 'Manual fallback proposal', the API proposal engine is manual_fallback_engine, and Accept plan creates the accepted plan.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-manual-fallback.png"]
+    },
+    {
+      "criterion": "An end-to-end test proves proposal, explanation, override, rejection, stale-state prevention, acceptance, and Undo.",
+      "scenario": "The focused replan suite runs seven browser tests covering Ticket 07 legacy flows plus Ticket 18 manual fallback and full explainable replan journey.",
+      "invocation": "bunx playwright test e2e/replan.spec.ts --reporter=line",
+      "binary_observable": "Playwright reports 7 passed and writes non-empty Ticket 18 screenshots.",
+      "artifact_refs": ["e2e/replan.spec.ts", ".scratch/ticket-18-manual-fallback.png", ".scratch/ticket-18-explainable-proposal.png", ".scratch/ticket-18-stale-prevention.png", ".scratch/ticket-18-undo-restored.png"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "evidence",
+      "title": "Manual fallback proposal screenshot",
+      "description": "Fresh browser capture showing the honest manual fallback proposal and enabled explicit acceptance.",
+      "refs": [".scratch/ticket-18-manual-fallback.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Explainable proposal and override screenshot",
+      "description": "Fresh browser capture showing recommendation, reason, evidence, effect, confidence, reversal path, and override-influenced schedule.",
+      "refs": [".scratch/ticket-18-explainable-proposal.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Stale prevention screenshot",
+      "description": "Fresh browser capture showing stale-input recalculation alert and disabled acceptance after Project health changed.",
+      "refs": [".scratch/ticket-18-stale-prevention.png"]
+    },
+    {
+      "kind": "evidence",
+      "title": "Undo restored screenshot",
+      "description": "Fresh browser capture showing the accepted plan restored to the prior Normal-capacity state after undo.",
+      "refs": [".scratch/ticket-18-undo-restored.png"]
+    },
+    {
+      "kind": "review",
+      "title": "Ticket 18 code-review pass",
+      "description": "Manual two-axis /code-review artifact for Ticket 18 paths against the Ticket 17 base.",
+      "refs": [".scratch/ticket-18-code-review.md"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split Today planning router and route modules as future work expands",
+      "description": "Ticket 18 continues the existing Today planning concentration in api/src/trpc/routers/plans.ts and web/src/routes/today.tsx. Later planning tickets should split shared proposal metadata, stale checking, and UI subflows when ownership boundaries stabilize.",
+      "agent_priority": 2,
+      "priority_rationale": "The current slice is verified and scoped, but these files are large from accumulated planning tickets.",
+      "expected_value": "Smaller review units and clearer ownership for future daily/weekly planning features.",
+      "consequence_if_ignored": "Future planning changes remain harder to review, increasing regression risk.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

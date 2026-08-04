@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 18 — Explainable AI plan](./issues/18-explainable-ai-plan.md), [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md), [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md), [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -19,11 +19,11 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 
 ## Current repository state
 
-- Tickets 01–17 are done: a bun-workspaces monorepo (`api/` Bun + tRPC + better-auth + Drizzle + Postgres; `web/` Vite + TanStack Router SPA + TanStack Query + tRPC client) with a private workspace, first Capture, Capture → active Project, an accepted reload-durable Today plan, the first complete Focus continuity loop, blocked-session recovery, pause/resume, Today replanning (protect/reduce/replace/remove overrides, explainable before/after diff, accept supersedes / reject leaves unchanged), a Project page with current state, Tasks, Workstreams, next-action invariant enforcement, Activity log, Questions/Decisions tabs (open Questions recorded separately from Tasks; immutable Decisions; correction/supersession/reversal creates a linked record and never rewrites the prior Decision), Dependencies (open Dependencies honestly mark affected Tasks Blocked or Waiting while surfacing alternative work; resolving proposes unblocking which the user must accept; cancel/reopen preserves history), Project-linked Notes and file references (create/link from the Project context, retrievable from current-state and Resume views, non-destructive unlinking, missing files shown in a recoverable unavailable state), governed Inbox processing (editable, separate classification suggestions for Task/Note/Idea/Question/Source/Decision/Project; individual + batch with provenance; promotion shows the attention trade-off against the accepted Today plan before activation; archive retrievable, delete recoverable), Project completion with Artifact (result, final summary, lessons, definition-of-done check, explicit disposition of every incomplete Task; terminal Project stays inspectable and cannot silently return to Active), multiformat Capture provenance (voice/link/image/file/shared-content inputs retain original metadata, honest extraction state, and source-Capture links), sourced Notes with mixed integrity blocks, inspectable source metadata, local-first recovery, backlink-preserving Task/Project/Decision/Draft conversions, deterministic Topic search/context resurfacing with exact/semantic separation, relevance explanations, integrity-visible relevant Notes, dismissal feedback, and Topic bundles, plus manual calendar constraints and Routines in Today plans with honest capacity, visible buffers, fixed-event protection, flexible movement, and conflict resolution choices.
+- Tickets 01–18 are done: a bun-workspaces monorepo (`api/` Bun + tRPC + better-auth + Drizzle + Postgres; `web/` Vite + TanStack Router SPA + TanStack Query + tRPC client) with a private workspace, first Capture, Capture → active Project, an accepted reload-durable Today plan, the first complete Focus continuity loop, blocked-session recovery, pause/resume, Today replanning (protect/reduce/replace/remove overrides, explainable before/after diff, accept supersedes / reject leaves unchanged), a Project page with current state, Tasks, Workstreams, next-action invariant enforcement, Activity log, Questions/Decisions tabs (open Questions recorded separately from Tasks; immutable Decisions; correction/supersession/reversal creates a linked record and never rewrites the prior Decision), Dependencies (open Dependencies honestly mark affected Tasks Blocked or Waiting while surfacing alternative work; resolving proposes unblocking which the user must accept; cancel/reopen preserves history), Project-linked Notes and file references (create/link from the Project context, retrievable from current-state and Resume views, non-destructive unlinking, missing files shown in a recoverable unavailable state), governed Inbox processing (editable, separate classification suggestions for Task/Note/Idea/Question/Source/Decision/Project; individual + batch with provenance; promotion shows the attention trade-off against the accepted Today plan before activation; archive retrievable, delete recoverable), Project completion with Artifact (result, final summary, lessons, definition-of-done check, explicit disposition of every incomplete Task; terminal Project stays inspectable and cannot silently return to Active), multiformat Capture provenance (voice/link/image/file/shared-content inputs retain original metadata, honest extraction state, and source-Capture links), sourced Notes with mixed integrity blocks, inspectable source metadata, local-first recovery, backlink-preserving Task/Project/Decision/Draft conversions, deterministic Topic search/context resurfacing with exact/semantic separation, relevance explanations, integrity-visible relevant Notes, dismissal feedback, Topic bundles, manual calendar constraints and Routines in Today plans with honest capacity, visible buffers, fixed-event protection, flexible movement, and conflict resolution choices, plus explainable deterministic plan recommendations with recommendation/reason/evidence/effect/confidence/reversal, overrideable protect/reduce/exclude/replace/reorder controls, accepted-plan revision stale guards, manual fallback copy, and Undo for accepted plan changes.
 - The local tracker contains 42 dependency-ordered tracer-bullet tickets and 245 observable acceptance checks.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 18, 19, 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 19, 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -303,16 +303,15 @@ If blocked:
 
 Start only (all unblocked — blockers done):
 
-1. [Ticket 18 — Explainable AI plan](./issues/18-explainable-ai-plan.md) (needs 17)
-2. [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md) (needs 07, 08)
-3. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08)
-4. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
-5. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
-6. [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) (needs 08)
-7. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
+1. [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md) (needs 07, 08)
+2. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08)
+3. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
+4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
+5. [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) (needs 08)
+6. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
 
 These tickets do not block one another and their implementation areas are
-independent (explainability, Recovery Today, Daily Review, Project Review,
+independent (Recovery Today, Daily Review, Project Review,
 Artifact progress, sharing, and MCP ingestion
 surface), so they may proceed in parallel.
 
@@ -403,3 +402,32 @@ E2E 1/1 ✓; full E2E 54/54 ✓; `bun run --filter @trekie/web build` ✓; `git 
 --check` ✓. Fresh screenshots: `.scratch/ticket-17-calendar-desktop.png` and
 `.scratch/ticket-17-calendar-mobile.png`. The web build still emits the existing
 large-chunk warning.
+
+## Ticket 18 completion record
+
+Ticket 18 is complete. Today/replan proposals now carry deterministic,
+inspectable proposal metadata: recommendation, reason, evidence, effect,
+confidence, reversal path, manual fallback, override summary, and a complete
+input fingerprint. The product remains honest that no external AI runtime is
+connected; users can explicitly create and accept a Manual fallback proposal
+without any fake AI success claim.
+
+Replan proposals now prove protect, reduce, exclude, replace, and reorder before
+acceptance. Stale proposal acceptance is blocked by a server-recomputed
+fingerprint over accepted-plan basis, capacity, Main outcome/current task,
+Project health, ready actions, schedule/capacity summary, and overrides. The UI
+uses the server stale flag to disable acceptance until recalculation. Rejection
+leaves the accepted schedule unchanged, accepted changes remain explicit, and
+Undo restores the previous accepted plan.
+
+Verification: `bun run --filter @trekie/api test -- src/domain/plan-explainability.test.ts
+src/domain/plan.test.ts` ✓ 46/46; `bun run typecheck` ✓; `bun run test` ✓
+325/325; `bunx playwright test e2e/replan.spec.ts --reporter=line` ✓ 7/7;
+isolated rerun of a transient unrelated inbox-processing full-suite failure ✓
+2/2; final `bun run test:e2e` ✓ 56/56; `bun run --filter @trekie/web build` ✓
+with the existing large-chunk warning; `git diff --check` ✓. Fresh screenshots:
+`.scratch/ticket-18-manual-fallback.png`,
+`.scratch/ticket-18-explainable-proposal.png`,
+`.scratch/ticket-18-stale-prevention.png`, and
+`.scratch/ticket-18-undo-restored.png`. Required `/code-review` pass is recorded
+at `.scratch/ticket-18-code-review.md`.

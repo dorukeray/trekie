@@ -794,3 +794,52 @@ files green, one merged work report.
 ### Next
 - Frontier after 17: 18, 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain blocked
   by their declared dependencies.
+
+---
+
+## 2026-08-04 — Ticket 18 closed
+
+### Ticket 18 — Receive and override an explainable AI plan ✅ done
+- Added deterministic, inspectable proposal metadata to Today plan proposals:
+  recommendation, reason, evidence, effect, confidence, reversal path, override
+  summary, complete input fingerprint, and explicit manual fallback. The copy is
+  honest that no external AI runtime is required.
+- Capacity, Main outcome, fixed constraints, next actions, duration, energy,
+  buffer, and Project health all feed the proposal evidence.
+- Replan now lets the user protect, reduce, exclude, replace, and reorder work
+  before acceptance. Accepted plan data still changes only through explicit
+  acceptance.
+- Accepted proposal/replan changes now carry expected revisions and complete
+  proposal fingerprints. Stale accepted-plan basis, Project health, ready work,
+  schedule/capacity inputs, or override inputs block acceptance until
+  recalculation, and accepted changes can be undone through the API boundary.
+- Proposal-generation failure/manual mode now returns a `manual_fallback_engine`
+  recommendation instead of pretending deterministic AI success, leaving an
+  accept-capable manual plan path available.
+
+### Gates
+- `bun run --filter @trekie/api test -- src/domain/plan-explainability.test.ts src/domain/plan.test.ts` ✓ 46/46.
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 325/325.
+- `bunx playwright test e2e/replan.spec.ts --reporter=line` ✓ 7/7 and refreshed screenshots.
+- `bunx playwright test e2e/inbox-processing.spec.ts --reporter=line` ✓ 2/2 after a transient unrelated full-suite failure.
+- Final `bun run test:e2e` ✓ 56/56.
+- `bun run --filter @trekie/web build` ✓ with the existing large-chunk warning.
+- `git diff --check` ✓.
+
+### Review
+- Required `/code-review` pass was performed directly because no subagent tool is
+  exposed in this session. No blocking standards/spec issue remained after final
+  gates. Review artifact: `.scratch/ticket-18-code-review.md`.
+
+### Evidence
+- `docs/evidence/ticket-18-work-report.json`
+- `.scratch/ticket-18-code-review.md`
+- `.scratch/ticket-18-manual-fallback.png`
+- `.scratch/ticket-18-explainable-proposal.png`
+- `.scratch/ticket-18-stale-prevention.png`
+- `.scratch/ticket-18-undo-restored.png`
+
+### Next
+- Frontier after 18: 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain blocked
+  by their declared dependencies.

@@ -9,6 +9,10 @@ import {
   CAPACITY_OPTIONS,
 } from '../components/today-build-form.tsx'
 import { PlanSequence, type PlanSchedule } from '../components/plan-sequence.tsx'
+import {
+  ExplainablePlanCard,
+  type PlanProposalMetadata,
+} from '../components/plan-explainability.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
 
 type PlanView = {
@@ -21,11 +25,15 @@ type PlanView = {
   mainProjectPurpose: string
   currentTaskText: string
   reasoning: string
+  revision: number
   createdAt: string
   schedule: PlanSchedule | null
+  proposal: PlanProposalMetadata | null
+  stale: boolean
 }
 
 type EligibleOutcome = { id: string; name: string; nextAction: string }
+type PlanScheduleItem = PlanSchedule['items'][number]
 
 const REPLAN_TRIGGERS = [
   { value: 'capacity_changed', label: 'My capacity changed' },
@@ -37,6 +45,32 @@ const REPLAN_TRIGGERS = [
   { value: 'dependency_changed', label: 'A dependency resolved or appeared' },
   { value: 'schedule_no_longer_fits', label: 'The remaining schedule no longer fits' },
 ] as const
+
+function movableWorkItems(schedule: PlanSchedule | null): readonly PlanScheduleItem[] {
+  return (
+    schedule?.items.filter(
+      (item) => item.kind !== 'fixed_event' && item.kind !== 'buffer',
+    ) ?? []
+  )
+}
+
+function moveId(
+  ids: readonly string[],
+  id: string,
+  direction: 'up' | 'down',
+): readonly string[] {
+  const index = ids.indexOf(id)
+  if (index < 0) return ids
+  const target = direction === 'up' ? index - 1 : index + 1
+  if (target < 0 || target >= ids.length) return ids
+  const next = [...ids]
+  const current = next[index]
+  const replacement = next[target]
+  if (!current || !replacement) return ids
+  next[index] = replacement
+  next[target] = current
+  return next
+}
 
 export const Route = createFileRoute('/today')({
   loader: async () => {
@@ -198,6 +232,29 @@ function AcceptedPlanView({
 }) {
   const option = capacityOption(plan.capacity)
   const router = useRouter()
+  const [undoing, setUndoing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function undoLastAcceptedChange() {
+    setUndoing(true)
+    setError(null)
+    try {
+      await trpcClient.plans.undoLastAcceptedPlan.mutate({
+        date: plan.date,
+        acceptedPlanId: plan.id,
+        expectedRevision: plan.revision,
+      })
+      await router.invalidate()
+    } catch (caught) {
+      setError(
+        caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
+          ? caught.message
+          : 'Could not undo the last accepted change. Nothing was changed.',
+      )
+    } finally {
+      setUndoing(false)
+    }
+  }
 
   return (
     <section aria-label="Today's plan" className="mt-6 max-w-[640px] pb-32 md:pb-0">
@@ -230,6 +287,15 @@ function AcceptedPlanView({
         }}
       />
 
+      {error ? (
+        <p
+          role="alert"
+          className="mt-4 text-[length:var(--text-sm)] text-[var(--color-critical)]"
+        >
+          {error}
+        </p>
+      ) : null}
+
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Link
           to="/focus"
@@ -250,6 +316,14 @@ function AcceptedPlanView({
           className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]"
         >
           Change capacity
+        </button>
+        <button
+          type="button"
+          onClick={() => void undoLastAcceptedChange()}
+          disabled={undoing}
+          className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)] disabled:opacity-60"
+        >
+          {undoing ? 'Undoing...' : 'Undo last accepted change'}
         </button>
       </div>
     </section>
@@ -276,10 +350,19 @@ function ReplanFlow({
   )
   const [keepMain, setKeepMain] = useState(true)
   const [reducedTask, setReducedTask] = useState('')
+  const workItems = movableWorkItems(acceptedPlan.schedule)
+  const [protectedItemIds, setProtectedItemIds] = useState<readonly string[]>([])
+  const [excludedItemIds, setExcludedItemIds] = useState<readonly string[]>([])
+  const [orderedItemIds, setOrderedItemIds] = useState<readonly string[]>(
+    workItems.map((item) => item.id),
+  )
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const canSubmit = trigger !== null && triggerReason.trim().length > 0
+  const orderChanged =
+    orderedItemIds.length === workItems.length &&
+    orderedItemIds.some((id, index) => id !== workItems[index]?.id)
 
   async function propose() {
     if (!canSubmit) return
@@ -291,6 +374,9 @@ function ReplanFlow({
         newMainProjectId?: string
         reducedTaskText?: string
         newCapacity?: string
+        protectedScheduleItemIds?: string[]
+        excludeScheduleItemIds?: string[]
+        orderedScheduleItemIds?: string[]
       } = {}
 
       if (keepMain) {
@@ -304,6 +390,15 @@ function ReplanFlow({
       }
       if (capacity !== acceptedPlan.capacity) {
         overrides.newCapacity = capacity
+      }
+      if (protectedItemIds.length > 0) {
+        overrides.protectedScheduleItemIds = [...protectedItemIds]
+      }
+      if (excludedItemIds.length > 0) {
+        overrides.excludeScheduleItemIds = [...excludedItemIds]
+      }
+      if (orderChanged) {
+        overrides.orderedScheduleItemIds = [...orderedItemIds]
       }
 
       await trpcClient.plans.proposeReplan.mutate({
@@ -454,10 +549,14 @@ function ReplanFlow({
           ) : null}
 
           <div className="mt-4">
-            <label className="text-[length:var(--text-sm)] font-medium">
+            <label
+              htmlFor="replan-reduced-task"
+              className="text-[length:var(--text-sm)] font-medium"
+            >
               Narrow the current task (optional)
             </label>
             <input
+              id="replan-reduced-task"
               type="text"
               value={reducedTask}
               onChange={(e) => setReducedTask(e.target.value)}
@@ -465,6 +564,115 @@ function ReplanFlow({
               className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-sm)]"
             />
           </div>
+
+          {workItems.length > 0 ? (
+            <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
+              <p className="text-[length:var(--text-sm)] font-medium">
+                Work overrides
+              </p>
+              <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+                Protect, exclude, or reorder work before this becomes a proposal.
+              </p>
+
+              <fieldset className="mt-4 grid gap-2">
+                <legend className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                  Protect work
+                </legend>
+                {workItems.map((item) => (
+                  <label
+                    key={`protect-${item.id}`}
+                    className="flex min-h-[44px] items-center gap-2 text-[length:var(--text-sm)]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={protectedItemIds.includes(item.id)}
+                      onChange={(event) =>
+                        setProtectedItemIds((current) =>
+                          event.target.checked
+                            ? [...current, item.id]
+                            : current.filter((id) => id !== item.id),
+                        )
+                      }
+                      className="accent-[var(--color-accent)]"
+                    />
+                    {item.title}
+                  </label>
+                ))}
+              </fieldset>
+
+              <fieldset className="mt-4 grid gap-2">
+                <legend className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                  Exclude work
+                </legend>
+                {workItems.map((item) => (
+                  <label
+                    key={`exclude-${item.id}`}
+                    className="flex min-h-[44px] items-center gap-2 text-[length:var(--text-sm)]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={excludedItemIds.includes(item.id)}
+                      onChange={(event) =>
+                        setExcludedItemIds((current) =>
+                          event.target.checked
+                            ? [...current, item.id]
+                            : current.filter((id) => id !== item.id),
+                        )
+                      }
+                      className="accent-[var(--color-accent)]"
+                    />
+                    {item.title}
+                  </label>
+                ))}
+              </fieldset>
+
+              <div className="mt-4">
+                <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                  Work order
+                </p>
+                <ol className="mt-2 grid gap-2">
+                  {orderedItemIds.map((id, index) => {
+                    const item = workItems.find((candidate) => candidate.id === id)
+                    if (!item) return null
+                    return (
+                      <li
+                        key={id}
+                        className="flex min-h-[44px] items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-3 text-[length:var(--text-sm)]"
+                      >
+                        <span>{item.title}</span>
+                        <span className="flex gap-1">
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() =>
+                              setOrderedItemIds((current) =>
+                                moveId(current, id, 'up'),
+                              )
+                            }
+                            className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
+                          >
+                            Earlier
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === orderedItemIds.length - 1}
+                            onClick={() =>
+                              setOrderedItemIds((current) =>
+                                moveId(current, id, 'down'),
+                              )
+                            }
+                            className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
+                          >
+                            Later
+                          </button>
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ol>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
 
@@ -512,12 +720,22 @@ function ReplanReview({
   const [error, setError] = useState<string | null>(null)
   const proposedOption = capacityOption(plan.capacity)
   const acceptedOption = capacityOption(acceptedPlan.capacity)
+  const isStale =
+    plan.stale ||
+    plan.proposal?.basedOn !== null &&
+    plan.proposal?.basedOn !== undefined &&
+    (plan.proposal.basedOn.acceptedPlanId !== acceptedPlan.id ||
+      plan.proposal.basedOn.acceptedPlanRevision !== acceptedPlan.revision)
 
   async function accept() {
+    if (isStale) return
     setAccepting(true)
     setError(null)
     try {
-      await trpcClient.plans.acceptTodayPlan.mutate({ planId: plan.id })
+      await trpcClient.plans.acceptTodayPlan.mutate({
+        planId: plan.id,
+        expectedRevision: plan.revision,
+      })
       await router.invalidate()
     } catch (caught) {
       setError(
@@ -645,6 +863,8 @@ function ReplanReview({
         </ul>
       </div>
 
+      <ExplainablePlanCard proposal={plan.proposal} />
+
       <PlanSequence
         planId={plan.id}
         schedule={plan.schedule}
@@ -661,6 +881,15 @@ function ReplanReview({
         </p>
       ) : null}
 
+      {isStale ? (
+        <p
+          role="alert"
+          className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-canvas)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--color-critical)]"
+        >
+          Inputs changed. Recalculate this proposal before accepting.
+        </p>
+      ) : null}
+
       <div className="mt-5 flex items-center justify-end gap-2">
         <button
           type="button"
@@ -673,7 +902,7 @@ function ReplanReview({
         <button
           type="button"
           onClick={() => void accept()}
-          disabled={accepting || discarding}
+          disabled={isStale || accepting || discarding}
           className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
         >
           {accepting ? 'Accepting…' : 'Accept changes'}
@@ -700,7 +929,10 @@ function ProposalReview({
     setAccepting(true)
     setError(null)
     try {
-      await trpcClient.plans.acceptTodayPlan.mutate({ planId: plan.id })
+      await trpcClient.plans.acceptTodayPlan.mutate({
+        planId: plan.id,
+        expectedRevision: plan.revision,
+      })
       await router.invalidate()
     } catch (caught) {
       setError(
@@ -766,6 +998,8 @@ function ProposalReview({
           ))}
         </ul>
       </div>
+
+      <ExplainablePlanCard proposal={plan.proposal} />
 
       <PlanSequence
         planId={plan.id}

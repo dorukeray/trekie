@@ -23,8 +23,21 @@ import {
 import type {
   ManualPlanScheduleInput,
   ManualPlanSnapshot,
+  PlanScheduleItem,
   PlanConflict,
 } from '../../domain/calendar-plan.ts'
+import {
+  buildExplainablePlanRecommendation,
+  fingerprintPlanProposalInputs,
+  manualPlanFallbackRecommendation,
+  proposalIsStale,
+} from '../../domain/plan-explainability.ts'
+import type {
+  ExplainableOverrideSummary,
+  ExplainablePlanRecommendation,
+  PlanProposalFingerprintInput,
+  ProposalBasedOn,
+} from '../../domain/plan-explainability.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 
 /**
@@ -42,8 +55,11 @@ export type TodayPlanView = {
   mainProjectPurpose: string
   currentTaskText: string
   reasoning: string
+  revision: number
   createdAt: string
   schedule: ManualPlanSnapshot | null
+  proposal: ExplainablePlanRecommendation | null
+  stale: boolean
 }
 
 /** A Project the user could plan as today's Main outcome (M12 §11.3). */
@@ -99,6 +115,8 @@ const manualScheduleInput = z.object({
   overcommitApproved: z.boolean(),
 })
 
+const proposalMode = z.enum(['explainable', 'manual_fallback'])
+
 const conflictResolutionChoice = z.enum([
   'Keep fixed event',
   'Move flexible work',
@@ -138,6 +156,274 @@ async function listEligibleRows(ownerId: string) {
   return outcomes
 }
 
+function scheduleDuration(schedule: ManualPlanSnapshot | null | undefined): number {
+  return schedule?.items
+    .filter((item) => item.kind !== 'fixed_event' && item.kind !== 'buffer')
+    .reduce((total, item) => total + item.durationMinutes, 0) ?? 0
+}
+
+function scheduleRiskCount(schedule: ManualPlanSnapshot | null | undefined): number {
+  return (schedule?.risks.length ?? 0) + (schedule?.conflicts.length ?? 0)
+}
+
+const EMPTY_OVERRIDE_SUMMARY: ExplainableOverrideSummary = {
+  protectedWorkTitles: [],
+  reducedScope: null,
+  excludedWorkTitles: [],
+  replacementOutcomeName: null,
+  orderedWorkTitles: [],
+}
+
+function scheduleFingerprintSummary(schedule: ManualPlanSnapshot | null): {
+  readonly fixedMinutes: number
+  readonly bufferMinutes: number
+  readonly scheduledWorkMinutes: number
+  readonly riskCount: number
+} {
+  return {
+    fixedMinutes: schedule?.summary.fixedMinutes ?? 0,
+    bufferMinutes: schedule?.summary.bufferMinutes ?? 0,
+    scheduledWorkMinutes: scheduleDuration(schedule),
+    riskCount: scheduleRiskCount(schedule),
+  }
+}
+
+function scheduleFingerprintValue(schedule: ManualPlanSnapshot | null) {
+  if (!schedule) return null
+  return {
+    summary: schedule.summary,
+    items: schedule.items.map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      startMinute: item.startMinute,
+      durationMinutes: item.durationMinutes,
+      status: item.status,
+      movable: item.movable,
+      source: {
+        source: item.source.source,
+        syncState: item.source.syncState,
+        lastSyncedAt: item.source.lastSyncedAt,
+      },
+      recurrence: item.recurrence ?? null,
+      minimumVersion: item.minimumVersion ?? null,
+      movedByUser: item.movedByUser ?? false,
+    })),
+    conflicts: schedule.conflicts.map((conflict) => ({
+      itemId: conflict.itemId,
+      source: conflict.source,
+      lastSyncedAt: conflict.lastSyncedAt,
+      syncState: conflict.syncState,
+      resolution: conflict.resolution ?? null,
+    })),
+    risks: schedule.risks,
+  }
+}
+
+function applyScheduleOverrides(
+  schedule: ManualPlanSnapshot | null,
+  input: {
+    readonly excludeScheduleItemIds?: readonly string[]
+    readonly protectedScheduleItemIds?: readonly string[]
+    readonly orderedScheduleItemIds?: readonly string[]
+  },
+): ManualPlanSnapshot | null {
+  if (!schedule) return null
+  const excludedIds = new Set(input.excludeScheduleItemIds ?? [])
+  const protectedIds = new Set(input.protectedScheduleItemIds ?? [])
+  const orderedIds = input.orderedScheduleItemIds ?? []
+  const order = new Map(orderedIds.map((id, index) => [id, index]))
+
+  const items = schedule.items
+    .map((item): PlanScheduleItem => {
+      if (excludedIds.has(item.id) && item.kind !== 'fixed_event') {
+        return {
+          ...item,
+          startMinute: 0,
+          durationMinutes: 0,
+          status: 'dropped',
+          movable: false,
+        }
+      }
+      if (protectedIds.has(item.id) && item.movable) {
+        return {
+          ...item,
+          kind: 'protected_work',
+          movable: false,
+        }
+      }
+      return item
+    })
+    .sort((left, right) => {
+      const leftOrder = order.get(left.id)
+      const rightOrder = order.get(right.id)
+      if (leftOrder !== undefined && rightOrder !== undefined) {
+        return leftOrder - rightOrder
+      }
+      if (leftOrder !== undefined) return -1
+      if (rightOrder !== undefined) return 1
+      return left.startMinute - right.startMinute
+    })
+
+  return {
+    ...schedule,
+    items,
+    summary: {
+      ...schedule.summary,
+      scheduledWorkMinutes: items
+        .filter(
+          (item) =>
+            item.kind !== 'fixed_event' &&
+            item.kind !== 'buffer' &&
+            item.status !== 'dropped',
+        )
+        .reduce((total, item) => total + item.durationMinutes, 0),
+    },
+  }
+}
+
+function overrideSummary(input: {
+  readonly acceptedSchedule: ManualPlanSnapshot | null
+  readonly proposalSchedule: ManualPlanSnapshot | null
+  readonly reducedTaskText?: string
+  readonly replacementOutcomeName: string | null
+  readonly protectedScheduleItemIds?: readonly string[]
+  readonly excludeScheduleItemIds?: readonly string[]
+  readonly orderedScheduleItemIds?: readonly string[]
+}): ExplainableOverrideSummary {
+  const acceptedItems = input.acceptedSchedule?.items ?? []
+  const proposalItems = input.proposalSchedule?.items ?? []
+  const titleFor = (id: string) =>
+    acceptedItems.find((item) => item.id === id)?.title ??
+    proposalItems.find((item) => item.id === id)?.title ??
+    id
+
+  return {
+    protectedWorkTitles: (input.protectedScheduleItemIds ?? []).map(titleFor),
+    reducedScope: input.reducedTaskText?.trim() || null,
+    excludedWorkTitles: (input.excludeScheduleItemIds ?? []).map(titleFor),
+    replacementOutcomeName: input.replacementOutcomeName,
+    orderedWorkTitles: (input.orderedScheduleItemIds ?? []).map(titleFor),
+  }
+}
+
+async function projectHealth(projectId: string, ownerId: string): Promise<string> {
+  const [project, projectTasks, projectWorkstreams] = await Promise.all([
+    db.query.projects.findFirst({
+      where: (row, { eq, and: all, isNull }) =>
+        all(eq(row.id, projectId), eq(row.ownerId, ownerId), isNull(row.deletedAt)),
+      columns: { status: true },
+    }),
+    db.query.tasks.findMany({
+      where: (row, { eq, and: all, isNull }) =>
+        all(eq(row.projectId, projectId), eq(row.ownerId, ownerId), isNull(row.deletedAt)),
+      columns: { id: true, status: true },
+    }),
+    db.query.workstreams.findMany({
+      where: (row, { eq, and: all, isNull }) =>
+        all(eq(row.projectId, projectId), eq(row.ownerId, ownerId), isNull(row.deletedAt)),
+      columns: { id: true, status: true },
+    }),
+  ])
+  const plannedTasks = projectTasks.filter((task) => task.status === 'planned').length
+  const activeWorkstreams = projectWorkstreams.filter(
+    (workstream) => workstream.status === 'active',
+  ).length
+
+  return `${project?.status ?? 'unknown'} with ${plannedTasks} planned tasks across ${activeWorkstreams} active workstreams`
+}
+
+async function proposalMetadata(input: {
+  readonly ownerId: string
+  readonly capacity: Capacity
+  readonly projectId: string
+  readonly projectName: string
+  readonly currentTaskText: string
+  readonly eligibleOutcomes: readonly EligibleOutcome[]
+  readonly schedule: ManualPlanSnapshot | null
+  readonly manualSchedule?: z.infer<typeof manualScheduleInput>
+  readonly overrideSummary: ExplainableOverrideSummary
+  readonly basedOn: ProposalBasedOn | null
+  readonly projectHealth: string
+  readonly mode: z.infer<typeof proposalMode>
+  readonly inputFingerprint: string
+}): Promise<ExplainablePlanRecommendation> {
+  const scheduledDuration = scheduleDuration(input.schedule)
+  const fallbackDuration =
+    input.manualSchedule?.currentTaskDurationMinutes ??
+    (scheduledDuration > 0 ? scheduledDuration : 60)
+  const recommendationInput = {
+    capacity: input.capacity,
+    mainOutcomeName: input.projectName,
+    currentTaskText: input.currentTaskText,
+    fixedConstraintMinutes: input.schedule?.summary.fixedMinutes ?? 0,
+    fixedConstraintCount:
+      input.schedule?.items.filter((item) => item.kind === 'fixed_event').length ?? 0,
+    nextActionCount: input.eligibleOutcomes.length,
+    durationMinutes: fallbackDuration,
+    energyDemand: input.capacity === 'reduced' ? 'medium' : 'high',
+    bufferMinutes: input.schedule?.summary.bufferMinutes ?? 0,
+    projectHealth: input.projectHealth,
+    scheduleRiskCount: scheduleRiskCount(input.schedule),
+    overrideSummary: input.overrideSummary,
+    basedOn: input.basedOn,
+    inputFingerprint: input.inputFingerprint,
+  } as const
+
+  if (input.mode === 'manual_fallback') {
+    return manualPlanFallbackRecommendation(recommendationInput)
+  }
+
+  try {
+    return buildExplainablePlanRecommendation(recommendationInput)
+  } catch (caught) {
+    if (caught instanceof Error) {
+      return manualPlanFallbackRecommendation(recommendationInput)
+    }
+    throw caught
+  }
+}
+
+async function planProposalFingerprint(input: {
+  readonly ownerId: string
+  readonly acceptedPlan: { readonly id: string; readonly revision: number } | null
+  readonly capacity: Capacity | string
+  readonly mainProjectId: string
+  readonly currentTaskText: string
+  readonly schedule: ManualPlanSnapshot | null
+  readonly overrideSummary: ExplainableOverrideSummary
+}): Promise<{
+  readonly fingerprint: string
+  readonly projectHealth: string
+  readonly eligibleOutcomes: readonly EligibleOutcome[]
+}> {
+  const [eligibleOutcomes, health] = await Promise.all([
+    listEligibleRows(input.ownerId),
+    projectHealth(input.mainProjectId, input.ownerId),
+  ])
+  const fingerprintInput: PlanProposalFingerprintInput = {
+    acceptedPlanId: input.acceptedPlan?.id ?? null,
+    acceptedPlanRevision: input.acceptedPlan?.revision ?? null,
+    capacity: input.capacity,
+    mainProjectId: input.mainProjectId,
+    currentTaskText: input.currentTaskText,
+    projectHealth: health,
+    eligibleOutcomeIds: eligibleOutcomes.map((outcome) => outcome.id),
+    readyActionKeys: eligibleOutcomes.map(
+      (outcome) => `${outcome.id}:${outcome.nextAction.trim()}`,
+    ),
+    manualSchedule: scheduleFingerprintValue(input.schedule),
+    scheduleSummary: scheduleFingerprintSummary(input.schedule),
+    overrideSummary: input.overrideSummary,
+  }
+
+  return {
+    fingerprint: fingerprintPlanProposalInputs(fingerprintInput),
+    projectHealth: health,
+    eligibleOutcomes,
+  }
+}
+
 /** The Main outcome's name and purpose, for plan views. */
 async function outcomeContext(
   projectId: string,
@@ -158,10 +444,13 @@ function planView(
     mainProjectId: string
     currentTaskText: string
     reasoning: string
+    revision: number
     createdAt: Date
     schedule?: ManualPlanSnapshot | null
+    proposal?: ExplainablePlanRecommendation | null
   },
   context: { name: string; purpose: string },
+  stale = false,
 ): TodayPlanView {
   return {
     id: plan.id,
@@ -173,9 +462,62 @@ function planView(
     mainProjectPurpose: context.purpose,
     currentTaskText: plan.currentTaskText,
     reasoning: plan.reasoning,
+    revision: plan.revision,
     createdAt: plan.createdAt.toISOString(),
     schedule: plan.schedule ?? null,
+    proposal: plan.proposal ?? null,
+    stale,
   }
+}
+
+async function proposalStaleForView(input: {
+  readonly ownerId: string
+  readonly plan: {
+    readonly date: string
+    readonly capacity: string
+    readonly mainProjectId: string
+    readonly currentTaskText: string
+    readonly schedule?: ManualPlanSnapshot | null
+    readonly proposal?: ExplainablePlanRecommendation | null
+  }
+}): Promise<boolean> {
+  const acceptedBasis = input.plan.proposal?.basedOn ?? null
+  if (!acceptedBasis) return false
+  const currentAccepted = await db.query.plans.findFirst({
+    where: (row, { eq, and: all, isNull }) =>
+      all(
+        eq(row.ownerId, input.ownerId),
+        eq(row.date, input.plan.date),
+        eq(row.status, 'accepted'),
+        isNull(row.deletedAt),
+      ),
+    columns: { id: true, revision: true },
+  })
+  const currentFingerprint = currentAccepted
+    ? (
+        await planProposalFingerprint({
+          ownerId: input.ownerId,
+          acceptedPlan: currentAccepted,
+          capacity: input.plan.capacity,
+          mainProjectId: input.plan.mainProjectId,
+          currentTaskText: input.plan.currentTaskText,
+          schedule: input.plan.schedule ?? null,
+          overrideSummary:
+            input.plan.proposal?.overrideSummary ?? EMPTY_OVERRIDE_SUMMARY,
+        })
+      ).fingerprint
+    : ''
+
+  return proposalIsStale({
+    proposalBasedOn: acceptedBasis,
+    acceptedPlan: currentAccepted
+      ? {
+          id: currentAccepted.id,
+          revision: currentAccepted.revision,
+          inputFingerprint: currentFingerprint,
+        }
+      : null,
+  })
 }
 
 function scheduleInput(
@@ -221,7 +563,16 @@ export const plansRouter = t.router({
           orderBy: (plan, { desc }) => [desc(plan.createdAt), desc(plan.id)],
         })
         if (row) {
-          return planView(row, await outcomeContext(row.mainProjectId))
+          return planView(
+            row,
+            await outcomeContext(row.mainProjectId),
+            status === 'proposed'
+              ? await proposalStaleForView({
+                  ownerId: ctx.auth.user.id,
+                  plan: row,
+                })
+              : false,
+          )
         }
       }
       return null
@@ -262,6 +613,7 @@ export const plansRouter = t.router({
         capacity: z.string(),
         mainProjectId: z.string(),
         manualSchedule: manualScheduleInput.optional(),
+        proposalMode: proposalMode.optional().default('explainable'),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<TodayPlanView> => {
@@ -310,6 +662,47 @@ export const plansRouter = t.router({
       if (schedule && !schedule.ok) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: schedule.message })
       }
+      const scheduleSnapshot = schedule
+        ? {
+            summary: schedule.summary,
+            items: schedule.items,
+            conflicts: schedule.conflicts,
+            risks: schedule.risks,
+          }
+        : null
+      const override = {
+        protectedWorkTitles: input.manualSchedule?.protectCurrentTask
+          ? [action.action]
+          : [],
+        reducedScope: null,
+        excludedWorkTitles: [],
+        replacementOutcomeName: null,
+        orderedWorkTitles: [],
+      }
+      const fingerprint = await planProposalFingerprint({
+        ownerId: ctx.auth.user.id,
+        acceptedPlan: null,
+        capacity: proposal.capacity,
+        mainProjectId: project.id,
+        currentTaskText: action.action,
+        schedule: scheduleSnapshot,
+        overrideSummary: override,
+      })
+      const metadata = await proposalMetadata({
+        ownerId: ctx.auth.user.id,
+        capacity: proposal.capacity,
+        projectId: project.id,
+        projectName: project.name,
+        currentTaskText: action.action,
+        eligibleOutcomes: fingerprint.eligibleOutcomes,
+        schedule: scheduleSnapshot,
+        manualSchedule: input.manualSchedule,
+        overrideSummary: override,
+        basedOn: null,
+        projectHealth: fingerprint.projectHealth,
+        mode: input.proposalMode,
+        inputFingerprint: fingerprint.fingerprint,
+      })
 
       const created = await db.transaction(async (tx) => {
         // Proposals are transient: the newest one wins, never the accepted plan.
@@ -337,14 +730,8 @@ export const plansRouter = t.router({
               project.name,
               displaced,
             ).join('\n'),
-            schedule: schedule
-              ? {
-                  summary: schedule.summary,
-                  items: schedule.items,
-                  conflicts: schedule.conflicts,
-                  risks: schedule.risks,
-                }
-              : null,
+            schedule: scheduleSnapshot,
+            proposal: metadata,
             visibility: 'private',
             origin: 'user',
           })
@@ -364,7 +751,7 @@ export const plansRouter = t.router({
    * owner+date becomes superseded — never destroyed (M06 §5.2).
    */
   acceptTodayPlan: protectedProcedure
-    .input(z.object({ planId: z.string() }))
+    .input(z.object({ planId: z.string(), expectedRevision: z.number().int().positive() }))
     .mutation(async ({ ctx, input }): Promise<TodayPlanView> => {
       const plan = await db.query.plans.findFirst({
         where: (row, { eq, and: all, isNull }) =>
@@ -380,6 +767,12 @@ export const plansRouter = t.router({
           message: 'That plan could not be found.',
         })
       }
+      if (plan.revision !== input.expectedRevision) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'The proposal changed. Recalculate before accepting.',
+        })
+      }
 
       const prior = await db.query.plans.findFirst({
         where: (row, { eq, and: all, isNull }) =>
@@ -391,6 +784,51 @@ export const plansRouter = t.router({
           ),
         columns: { id: true },
       })
+      const acceptedBasis = plan.proposal?.basedOn ?? null
+      if (acceptedBasis) {
+        const currentAccepted = await db.query.plans.findFirst({
+          where: (row, { eq, and: all, isNull }) =>
+            all(
+              eq(row.ownerId, ctx.auth.user.id),
+              eq(row.date, plan.date),
+              eq(row.status, 'accepted'),
+              isNull(row.deletedAt),
+            ),
+          columns: { id: true, revision: true },
+        })
+        const currentFingerprint = currentAccepted
+          ? (
+              await planProposalFingerprint({
+                ownerId: ctx.auth.user.id,
+                acceptedPlan: currentAccepted,
+                capacity: plan.capacity,
+                mainProjectId: plan.mainProjectId,
+                currentTaskText: plan.currentTaskText,
+                schedule: plan.schedule ?? null,
+                overrideSummary:
+                  plan.proposal?.overrideSummary ?? EMPTY_OVERRIDE_SUMMARY,
+              })
+            ).fingerprint
+          : null
+        if (
+          proposalIsStale({
+            proposalBasedOn: acceptedBasis,
+            acceptedPlan:
+              currentAccepted && currentFingerprint
+                ? {
+                    id: currentAccepted.id,
+                    revision: currentAccepted.revision,
+                    inputFingerprint: currentFingerprint,
+                  }
+                : null,
+          })
+        ) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Inputs changed. Recalculate this proposal before accepting.',
+          })
+        }
+      }
 
       const transition = resolveAcceptTransition({
         planStatus: plan.status,
@@ -415,7 +853,11 @@ export const plansRouter = t.router({
         }
         const [row] = await tx
           .update(plans)
-          .set({ status: 'accepted', updatedAt: new Date() })
+          .set({
+            status: 'accepted',
+            revision: plan.revision + 1,
+            updatedAt: new Date(),
+          })
           .where(eq(plans.id, plan.id))
           .returning()
         return row
@@ -459,6 +901,75 @@ export const plansRouter = t.router({
       return { ok: true }
     }),
 
+  undoLastAcceptedPlan: protectedProcedure
+    .input(
+      z.object({
+        date: LOCAL_DATE,
+        acceptedPlanId: z.string(),
+        expectedRevision: z.number().int().positive(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<TodayPlanView> => {
+      const current = await db.query.plans.findFirst({
+        where: (row, { eq, and: all, isNull }) =>
+          all(
+            eq(row.id, input.acceptedPlanId),
+            eq(row.ownerId, ctx.auth.user.id),
+            eq(row.date, input.date),
+            eq(row.status, 'accepted'),
+            isNull(row.deletedAt),
+          ),
+      })
+      if (!current) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That accepted plan could not be found.',
+        })
+      }
+      if (current.revision !== input.expectedRevision) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'The accepted plan changed. Reload before undoing.',
+        })
+      }
+
+      const previous = await db.query.plans.findFirst({
+        where: (row, { eq, and: all, isNull }) =>
+          all(
+            eq(row.ownerId, ctx.auth.user.id),
+            eq(row.date, input.date),
+            eq(row.status, 'superseded'),
+            isNull(row.deletedAt),
+          ),
+        orderBy: (row, { desc }) => [desc(row.updatedAt), desc(row.createdAt), desc(row.id)],
+      })
+      if (!previous) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'There is no accepted change to undo.',
+        })
+      }
+
+      const restored = await db.transaction(async (tx) => {
+        await tx
+          .update(plans)
+          .set({ status: 'superseded', updatedAt: new Date() })
+          .where(eq(plans.id, current.id))
+        const [row] = await tx
+          .update(plans)
+          .set({
+            status: 'accepted',
+            revision: previous.revision + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(plans.id, previous.id))
+          .returning()
+        return row
+      })
+
+      return planView(restored, await outcomeContext(restored.mainProjectId))
+    }),
+
   movePlanItem: protectedProcedure
     .input(
       z.object({
@@ -498,7 +1009,7 @@ export const plansRouter = t.router({
       }
       const [updated] = await db
         .update(plans)
-        .set({ schedule, updatedAt: new Date() })
+        .set({ schedule, revision: plan.revision + 1, updatedAt: new Date() })
         .where(eq(plans.id, plan.id))
         .returning()
 
@@ -552,7 +1063,7 @@ export const plansRouter = t.router({
       }
       const [updated] = await db
         .update(plans)
-        .set({ schedule, updatedAt: new Date() })
+        .set({ schedule, revision: plan.revision + 1, updatedAt: new Date() })
         .where(eq(plans.id, plan.id))
         .returning()
 
@@ -577,6 +1088,9 @@ export const plansRouter = t.router({
           newMainProjectId: z.string().optional(),
           reducedTaskText: z.string().optional(),
           newCapacity: z.string().optional(),
+          excludeScheduleItemIds: z.array(z.string()).optional(),
+          protectedScheduleItemIds: z.array(z.string()).optional(),
+          orderedScheduleItemIds: z.array(z.string()).optional(),
         }),
       }),
     )
@@ -655,6 +1169,11 @@ export const plansRouter = t.router({
       const newContext = await outcomeContext(project.id)
 
       // Compute the before/after diff and explanation.
+      const proposalSchedule = applyScheduleOverrides(acceptedPlan.schedule ?? null, {
+        excludeScheduleItemIds: input.overrides.excludeScheduleItemIds,
+        protectedScheduleItemIds: input.overrides.protectedScheduleItemIds,
+        orderedScheduleItemIds: input.overrides.orderedScheduleItemIds,
+      })
       const diff = planDiff(
         {
           capacity: priorCapacityLabel,
@@ -670,6 +1189,46 @@ export const plansRouter = t.router({
         input.triggerReason,
       )
       const explanation = explainReplan(diff)
+      const summary = overrideSummary({
+        acceptedSchedule: acceptedPlan.schedule ?? null,
+        proposalSchedule,
+        reducedTaskText: input.overrides.reducedTaskText,
+        replacementOutcomeName:
+          project.id === acceptedPlan.mainProjectId ? null : project.name,
+        protectedScheduleItemIds: input.overrides.protectedScheduleItemIds,
+        excludeScheduleItemIds: input.overrides.excludeScheduleItemIds,
+        orderedScheduleItemIds: input.overrides.orderedScheduleItemIds,
+      })
+      const fingerprint = await planProposalFingerprint({
+        ownerId: ctx.auth.user.id,
+        acceptedPlan: {
+          id: acceptedPlan.id,
+          revision: acceptedPlan.revision,
+        },
+        capacity: newCapacity,
+        mainProjectId: project.id,
+        currentTaskText,
+        schedule: proposalSchedule,
+        overrideSummary: summary,
+      })
+      const metadata = await proposalMetadata({
+        ownerId: ctx.auth.user.id,
+        capacity: newCapacity as Capacity,
+        projectId: project.id,
+        projectName: project.name,
+        currentTaskText,
+        eligibleOutcomes: fingerprint.eligibleOutcomes,
+        schedule: proposalSchedule,
+        overrideSummary: summary,
+        basedOn: {
+          acceptedPlanId: acceptedPlan.id,
+          acceptedPlanRevision: acceptedPlan.revision,
+          inputFingerprint: fingerprint.fingerprint,
+        },
+        projectHealth: fingerprint.projectHealth,
+        mode: 'explainable',
+        inputFingerprint: fingerprint.fingerprint,
+      })
 
       // Create (or replace) the proposal. Proposals are transient: the newest
       // one wins, never the accepted plan.
@@ -694,9 +1253,10 @@ export const plansRouter = t.router({
             mainProjectId: project.id,
             currentTaskText,
             reasoning: explanation.join('\n'),
-            schedule: acceptedPlan.schedule ?? null,
+            schedule: proposalSchedule,
+            proposal: metadata,
             visibility: 'private',
-            origin: 'user',
+            origin: 'ai_draft',
           })
           .returning()
 
@@ -792,7 +1352,14 @@ export const plansRouter = t.router({
             ? planView(accepted, await outcomeContext(accepted.mainProjectId))
             : null,
           proposed: proposed
-            ? planView(proposed, await outcomeContext(proposed.mainProjectId))
+            ? planView(
+                proposed,
+                await outcomeContext(proposed.mainProjectId),
+                await proposalStaleForView({
+                  ownerId: ctx.auth.user.id,
+                  plan: proposed,
+                }),
+              )
             : null,
         }
       },

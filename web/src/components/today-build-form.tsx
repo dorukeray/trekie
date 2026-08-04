@@ -3,6 +3,10 @@ import { useRouter } from '@tanstack/react-router'
 import { TRPCClientError } from '@trpc/client'
 import { trpcClient } from '../main.tsx'
 import { PlanSequence, type PlanSchedule } from './plan-sequence.tsx'
+import {
+  ExplainablePlanCard,
+  type PlanProposalMetadata,
+} from './plan-explainability.tsx'
 
 /**
  * Capacity choices for the build-today flow (M12 §11.2). The client keeps its
@@ -29,7 +33,9 @@ type Proposal = {
   mainProjectName: string
   currentTaskText: string
   reasoning: string
+  revision: number
   schedule: PlanSchedule | null
+  proposal: PlanProposalMetadata | null
 }
 
 function timeToMinute(value: string): number {
@@ -80,6 +86,8 @@ export function TodayBuildForm({
   const [proposing, setProposing] = useState(false)
   const [accepting, setAccepting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [proposalMode, setProposalMode] = useState<'explainable' | 'manual_fallback'>('explainable')
+  const [proposalRequest, setProposalRequest] = useState(0)
   const requestSeq = useRef(0)
   const [useConstraints, setUseConstraints] = useState(false)
   const [dayStart, setDayStart] = useState('09:00')
@@ -187,6 +195,7 @@ export function TodayBuildForm({
     if (!capacity || !outcomeId) {
       setProposal(null)
       setError(null)
+      setProposalMode('explainable')
       return
     }
     const seq = ++requestSeq.current
@@ -194,7 +203,13 @@ export function TodayBuildForm({
     setProposing(true)
     setError(null)
     trpcClient.plans.proposeTodayPlan
-      .mutate({ date, capacity, mainProjectId: outcomeId, manualSchedule })
+      .mutate({
+        date,
+        capacity,
+        mainProjectId: outcomeId,
+        manualSchedule,
+        proposalMode,
+      })
       .then((result) => {
         if (seq !== requestSeq.current || stale) return
         setProposal({
@@ -203,7 +218,9 @@ export function TodayBuildForm({
           mainProjectName: result.mainProjectName,
           currentTaskText: result.currentTaskText,
           reasoning: result.reasoning,
+          revision: result.revision,
           schedule: result.schedule,
+          proposal: result.proposal,
         })
       })
       .catch((caught) => {
@@ -226,6 +243,8 @@ export function TodayBuildForm({
     capacity,
     outcomeId,
     manualSchedule,
+    proposalMode,
+    proposalRequest,
   ])
 
   const proposalReady = proposal !== null && !proposing
@@ -235,7 +254,10 @@ export function TodayBuildForm({
     setAccepting(true)
     setError(null)
     try {
-      await trpcClient.plans.acceptTodayPlan.mutate({ planId: proposal.id })
+      await trpcClient.plans.acceptTodayPlan.mutate({
+        planId: proposal.id,
+        expectedRevision: proposal.revision,
+      })
       await router.invalidate()
       onDone()
     } catch (caught) {
@@ -261,6 +283,11 @@ export function TodayBuildForm({
     }
     await router.invalidate()
     onDone()
+  }
+
+  function useManualFallback() {
+    setProposalMode('manual_fallback')
+    setProposalRequest((current) => current + 1)
   }
 
   const radioClass =
@@ -570,6 +597,17 @@ export function TodayBuildForm({
         </p>
       ) : null}
 
+      {capacity && outcomeId ? (
+        <button
+          type="button"
+          onClick={useManualFallback}
+          disabled={proposing || accepting}
+          className="mt-4 min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)] disabled:opacity-60"
+        >
+          Use manual fallback
+        </button>
+      ) : null}
+
       {proposal ? (
         <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
           <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
@@ -592,6 +630,8 @@ export function TodayBuildForm({
               </li>
             ))}
           </ul>
+
+          <ExplainablePlanCard proposal={proposal.proposal} />
 
           <PlanSequence
             planId={proposal.id}
