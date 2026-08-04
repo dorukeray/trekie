@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { ManualPlanSnapshot } from '../domain/calendar-plan.ts'
+import type { ExplainablePlanRecommendation } from '../domain/plan-explainability.ts'
 
 /**
  * Shared vocabulary from M06 §5.1. Every Trekie object carries visibility and
@@ -481,6 +482,8 @@ export const plans = pgTable(
     reasoning: text('reasoning').notNull(),
     /** Manual calendar/routine/capacity schedule snapshot (Ticket 17). */
     schedule: jsonb('schedule').$type<ManualPlanSnapshot>(),
+    /** Explainable recommendation contract and stale-input basis (Ticket 18). */
+    proposal: jsonb('proposal').$type<ExplainablePlanRecommendation>(),
   },
   (table) => [index('plans_owner_date_idx').on(table.ownerId, table.date)],
 )

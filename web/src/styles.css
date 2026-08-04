@@ -44,6 +44,7 @@
   --color-success: #2f6b45;
   --color-caution: #8a6116;
   --color-critical: #9b3025;
+  --color-critical-contrast: #ffffff;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -63,6 +64,7 @@
     --color-success: #85c39b;
     --color-caution: #d8ad5f;
     --color-critical: #e08b80;
+    --color-critical-contrast: #2a100d;
   }
 }
 

@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useRouter } from '@tanstack/react-router'
-import { createProjectFromCapture } from '../server/projects.ts'
-import { CREATION_STATUSES, type CreationStatus } from '../domain/project.ts'
+import { TRPCClientError } from '@trpc/client'
+import { trpcClient } from '../main.tsx'
+
+/**
+ * Creation statuses are part of the API's project domain; the client keeps
+ * its own copy of the constant list so it never imports API internals (the
+ * API package exports only its AppRouter type).
+ */
+const CREATION_STATUSES = ['planned', 'active', 'waiting', 'blocked', 'paused'] as const
+type CreationStatus = (typeof CREATION_STATUSES)[number]
 
 const STATUS_LABELS: Record<CreationStatus, string> = {
   planned: 'Planned — will start later',
@@ -92,29 +100,26 @@ export function PromoteToProjectDialog({
     setError(null)
 
     try {
-      const result = await createProjectFromCapture({
-        data: {
-          captureId: capture.id,
-          name: effectiveName,
-          purpose,
-          desiredResult,
-          definitionOfDone,
-          nextAction,
-          requestedStatus: status,
-          hasUnresolved,
-          statusReason,
-        },
+      const result = await trpcClient.projects.createProjectFromCapture.mutate({
+        captureId: capture.id,
+        name: effectiveName,
+        purpose,
+        desiredResult,
+        definitionOfDone,
+        nextAction,
+        requestedStatus: status,
+        hasUnresolved,
+        statusReason,
       })
-
-      if (!result.ok) {
-        setError(result.message)
-        return
-      }
 
       await router.invalidate()
       onClose()
       await navigate({ to: '/projects/$projectId', params: { projectId: result.projectId } })
-    } catch {
+    } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === 'BAD_REQUEST') {
+        setError(error.message)
+        return
+      }
       setError(
         'Could not create the project. Nothing was changed — try again.',
       )

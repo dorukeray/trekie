@@ -64,7 +64,9 @@ test('a new user reaches a purposeful Today empty state with Capture available',
   ).toBeVisible()
   await expect(page.getByText(/what actually matters now/i)).toBeVisible()
 
-  // ...and offers one real first action.
+  // ...and offers one real first action: building today's plan (M05 §4.2).
+  // Capture remains available in the shell for the inbox path.
+  await expect(page.getByRole('button', { name: 'Build today' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Capture' })).toBeVisible()
 })
 
@@ -143,7 +145,10 @@ test('a failed save keeps the typed text and offers a retry that works', async (
   await createWorkspace(page, uniqueEmail('retry'))
 
   let failNext = true
-  await page.route('**/_serverFn/**', async (route) => {
+  // The capture save is now a tRPC mutation through the Vite proxy (the old
+  // server-function seam no longer exists); aborting it exercises the same
+  // M09 §7.1 recovery behavior on the real request path.
+  await page.route('**/trpc/captures.createCapture*', async (route) => {
     if (failNext && route.request().method() === 'POST') {
       failNext = false
       await route.abort('failed')

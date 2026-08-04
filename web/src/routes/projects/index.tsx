@@ -1,18 +1,23 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { requireUser } from '../../server/auth.ts'
-import { countInboxCaptures } from '../../server/captures.ts'
-import { listProjects } from '../../server/projects.ts'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { AppShell } from '../../components/app-shell.tsx'
 import { STATUS_LABELS } from '../../components/status-labels.ts'
+import { queryClient, trpc } from '../../main.tsx'
 
 export const Route = createFileRoute('/projects/')({
   loader: async () => {
-    const user = await requireUser()
+    const user = await queryClient.fetchQuery(
+      trpc.auth.getCurrentUser.queryOptions(),
+    )
+    if (!user) throw redirect({ to: '/signin' })
 
     return {
       user,
-      projects: await listProjects(),
-      inboxCount: await countInboxCaptures(),
+      projects: await queryClient.fetchQuery(
+        trpc.projects.listProjects.queryOptions(),
+      ),
+      inboxCount: await queryClient.fetchQuery(
+        trpc.captures.countInboxCaptures.queryOptions(),
+      ),
     }
   },
   component: ProjectsPage,

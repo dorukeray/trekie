@@ -120,6 +120,13 @@
       "when": 1785856747134,
       "tag": "0016_mighty_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1785859204842,
+      "tag": "0017_salty_the_order",
+      "breakpoints": true
     }
   ]
 }

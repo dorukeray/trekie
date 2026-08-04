@@ -1,9 +1,45 @@
-import { createServerFn } from '@tanstack/react-start'
+import { TRPCError } from '@trpc/server'
 import { and, asc, count, eq, isNull } from 'drizzle-orm'
-import { db } from '../db/client.ts'
-import { captures } from '../db/schema.ts'
-import { validateCaptureContent } from '../domain/capture.ts'
-import { requireUser } from './auth.ts'
+import { z } from 'zod'
+import { db } from '../../db/client.ts'
+import { captures } from '../../db/schema.ts'
+import type { CaptureAttachmentMetadata } from '../../db/schema.ts'
+import {
+  CAPTURE_EXTRACTION_STATUSES,
+  CAPTURE_TYPES,
+  validateCaptureInput,
+} from '../../domain/capture.ts'
+import type { CaptureExtractionStatus, CaptureType } from '../../domain/capture.ts'
+import { protectedProcedure, t } from '../procedures.ts'
+
+export type CaptureResult = { ok: true; id: string }
+
+const captureInput = z.object({
+  content: z.string(),
+  captureType: z.enum(CAPTURE_TYPES).optional(),
+  source: z.string().optional(),
+  extractionStatus: z.enum(CAPTURE_EXTRACTION_STATUSES).optional(),
+  attachment: z
+    .object({
+      kind: z.enum(['voice', 'link', 'image', 'file', 'shared']),
+      name: z.string(),
+      mediaType: z.string(),
+      size: z.number().int(),
+      reference: z.string(),
+      dataUrl: z.string().optional(),
+    })
+    .optional(),
+})
+
+export type InboxCapture = {
+  id: string
+  content: string
+  receivedAt: string
+  source: string
+  captureType: CaptureType
+  extractionStatus: CaptureExtractionStatus
+  attachment: CaptureAttachmentMetadata | null
+}
 
 /**
  * The unprocessed-Inbox predicate. Ownership is always part of it, so no query
@@ -17,83 +53,74 @@ function unprocessedFor(ownerId: string) {
   )
 }
 
-export type CaptureResult =
-  | { ok: true; id: string }
-  | { ok: false; message: string }
+export const capturesRouter = t.router({
+  /**
+   * Saves one Capture to the Inbox.
+   *
+   * M05 §4.19: no required type, Project, date, or priority. The raw content is
+   * stored verbatim; ownership comes from the session, never from the client.
+  */
+  createCapture: protectedProcedure
+    .input(captureInput)
+    .mutation(async ({ ctx, input }): Promise<CaptureResult> => {
+      const validation = validateCaptureInput(input)
+      if (!validation.ok) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: validation.message })
+      }
 
-export type InboxCapture = {
-  id: string
-  content: string
-  receivedAt: string
-  source: string
-}
+      const [created] = await db
+        .insert(captures)
+        .values({
+          ownerId: ctx.auth.user.id,
+          content: validation.capture.content,
+          captureType: validation.capture.captureType,
+          source: validation.capture.source,
+          attachment: validation.capture.attachment ?? undefined,
+          extractionStatus: validation.capture.extractionStatus,
+          origin: 'user',
+          status: 'inbox',
+          visibility: 'private',
+          receivedAt: new Date(),
+        })
+        .returning({ id: captures.id })
 
-/**
- * Saves one Capture to the Inbox.
- *
- * M05 §4.19: no required type, Project, date, or priority. The raw content is
- * stored verbatim; ownership comes from the session, never from the client.
- */
-export const createCapture = createServerFn({ method: 'POST' })
-  .validator((data: { content: string }) => data)
-  .handler(async ({ data }): Promise<CaptureResult> => {
-    const user = await requireUser()
+      return { ok: true, id: created.id }
+    }),
 
-    const validation = validateCaptureContent(data.content)
-    if (!validation.ok) return { ok: false, message: validation.message }
+  /** Unprocessed Captures for the signed-in user, oldest first (M05 §4.20). */
+  listInboxCaptures: protectedProcedure.query(
+    async ({ ctx }): Promise<Array<InboxCapture>> => {
+      const rows = await db
+        .select({
+          id: captures.id,
+          content: captures.content,
+          receivedAt: captures.receivedAt,
+          source: captures.source,
+          captureType: captures.captureType,
+          extractionStatus: captures.extractionStatus,
+          attachment: captures.attachment,
+        })
+        .from(captures)
+        .where(unprocessedFor(ctx.auth.user.id))
+        // Both keys ascend: the id tiebreak must not reverse same-instant
+        // captures, because §4.20 shows the oldest unprocessed item first.
+        .orderBy(asc(captures.receivedAt), asc(captures.id))
 
-    const [created] = await db
-      .insert(captures)
-      .values({
-        ownerId: user.id,
-        content: validation.content,
-        captureType: 'text',
-        source: 'web_capture_dialog',
-        origin: 'user',
-        status: 'inbox',
-        visibility: 'private',
-        receivedAt: new Date(),
-      })
-      .returning({ id: captures.id })
+      return rows.map((row) => ({
+        ...row,
+        receivedAt: row.receivedAt.toISOString(),
+        attachment: row.attachment ?? null,
+      }))
+    },
+  ),
 
-    return { ok: true, id: created.id }
-  })
-
-/** Unprocessed Captures for the signed-in user, oldest first (M05 §4.20). */
-export const listInboxCaptures = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<Array<InboxCapture>> => {
-    const user = await requireUser()
-
-    const rows = await db
-      .select({
-        id: captures.id,
-        content: captures.content,
-        receivedAt: captures.receivedAt,
-        source: captures.source,
-      })
-      .from(captures)
-      .where(unprocessedFor(user.id))
-      // Both keys ascend: the id tiebreak must not reverse same-instant
-      // captures, because §4.20 shows the oldest unprocessed item first.
-      .orderBy(asc(captures.receivedAt), asc(captures.id))
-
-    return rows.map((row) => ({
-      ...row,
-      receivedAt: row.receivedAt.toISOString(),
-    }))
-  },
-)
-
-/** Count of unprocessed Captures, for the shell's Inbox indicator. */
-export const countInboxCaptures = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<number> => {
-    const user = await requireUser()
-
+  /** Count of unprocessed Captures, for the shell's Inbox indicator. */
+  countInboxCaptures: protectedProcedure.query(async ({ ctx }): Promise<number> => {
     const [row] = await db
       .select({ value: count() })
       .from(captures)
-      .where(unprocessedFor(user.id))
+      .where(unprocessedFor(ctx.auth.user.id))
 
     return row?.value ?? 0
-  },
-)
+  }),
+})

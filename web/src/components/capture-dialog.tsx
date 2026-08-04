@@ -1,6 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { createCapture } from '../server/captures.ts'
+import { TRPCClientError } from '@trpc/client'
+import { trpcClient } from '../main.tsx'
+import {
+  CaptureInputFields,
+  type CaptureType,
+} from './capture-input-fields.tsx'
+
+type AttachmentPayload = {
+  kind: 'voice' | 'link' | 'image' | 'file' | 'shared'
+  name: string
+  mediaType: string
+  size: number
+  reference: string
+  dataUrl?: string
+}
+
+type ExtractionStatus = 'not_attempted' | 'available' | 'failed' | 'unavailable'
+
+const MAX_ATTACHMENT_BYTES = 5_000_000
+
+async function fileToDataUrl(file: File): Promise<string> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return `data:${file.type || 'application/octet-stream'};base64,${btoa(binary)}`
+}
 
 /**
  * Capture (M05 §4.19): one autofocus text field and Save to Inbox.
@@ -11,13 +36,17 @@ import { createCapture } from '../server/captures.ts'
 export function CaptureDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter()
   const [content, setContent] = useState('')
+  const [captureType, setCaptureType] = useState<CaptureType>('text')
+  const [source, setSource] = useState('web_capture_dialog')
+  const [attachment, setAttachment] = useState<AttachmentPayload | null>(null)
+  const [extractionStatus, setExtractionStatus] =
+    useState<ExtractionStatus>('not_attempted')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    textareaRef.current?.focus()
+    dialogRef.current?.querySelector<HTMLElement>('#capture-type')?.focus()
   }, [])
 
   // Escape closes; Tab is trapped so keyboard users cannot fall behind the
@@ -58,25 +87,96 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
     setSaving(true)
     setError(null)
 
-    try {
-      const result = await createCapture({ data: { content } })
+    const captureAttachment =
+      captureType === 'link'
+        ? {
+            kind: 'link' as const,
+            name: content.trim(),
+            mediaType: 'text/uri-list',
+            size: 0,
+            reference: content.trim(),
+          }
+        : captureType === 'shared'
+          ? {
+              kind: 'shared' as const,
+              name: 'Shared content',
+              mediaType: 'text/plain',
+              size: new TextEncoder().encode(content).byteLength,
+              reference: source.trim() || 'shared_content',
+            }
+          : attachment
 
-      if (!result.ok) {
-        setError(result.message)
-        textareaRef.current?.focus()
-        return
-      }
+    try {
+      await trpcClient.captures.createCapture.mutate({
+        content,
+        captureType,
+        source: captureType === 'shared' ? source.trim() || 'shared_content' : source,
+        extractionStatus,
+        attachment: captureAttachment ?? undefined,
+      })
 
       // Refresh so the Inbox count and list reflect the new Capture.
       await router.invalidate()
       onClose()
-    } catch {
+    } catch (error) {
+      if (error instanceof TRPCClientError && error.data?.code === 'BAD_REQUEST') {
+        setError(error.message)
+        return
+      }
       // M09 §7.1: state what failed, what was preserved, and the recovery
       // action. The typed text stays in the field so Retry is real.
       setError('Could not save that capture. Your text is still here — retry.')
     } finally {
       setSaving(false)
     }
+  }
+
+  async function handleFileChange(file: File | undefined) {
+    if (!file) {
+      setAttachment(null)
+      setContent('')
+      return
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      setAttachment(null)
+      setError('That attachment is too large to keep safely.')
+      return
+    }
+    const kind =
+      captureType === 'voice'
+        ? 'voice'
+        : captureType === 'image'
+          ? 'image'
+          : captureType === 'file'
+            ? 'file'
+            : null
+    if (!kind) return
+
+    const extraction =
+      kind === 'file' &&
+      (file.type === 'application/octet-stream' || file.name.toLowerCase().endsWith('.bin'))
+        ? 'failed'
+        : 'unavailable'
+    setAttachment({
+      kind,
+      name: file.name,
+      mediaType: file.type || 'application/octet-stream',
+      size: file.size,
+      reference: file.name,
+      dataUrl: await fileToDataUrl(file),
+    })
+    setContent(file.name)
+    setExtractionStatus(extraction)
+    setError(null)
+  }
+
+  function changeType(nextType: CaptureType) {
+    setCaptureType(nextType)
+    setContent('')
+    setAttachment(null)
+    setExtractionStatus('not_attempted')
+    setSource(nextType === 'shared' ? 'shared_content' : 'web_capture_dialog')
+    setError(null)
   }
 
   return (
@@ -100,29 +200,19 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
           Capture
         </h2>
 
-        <label htmlFor="capture-content" className="sr-only">
-          What is on your mind?
-        </label>
-        <textarea
-          id="capture-content"
-          ref={textareaRef}
-          value={content}
-          onChange={(event) => {
-            setContent(event.target.value)
+        <CaptureInputFields
+          captureType={captureType}
+          content={content}
+          source={source}
+          attachmentName={attachment?.name ?? null}
+          onTypeChange={changeType}
+          onContentChange={(nextContent) => {
+            setContent(nextContent)
             if (error) setError(null)
           }}
-          onKeyDown={(event) => {
-            // Enter saves; Shift+Enter and the meta chord keep newlines usable.
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault()
-              void save()
-            }
-          }}
-          rows={5}
-          placeholder="What is on your mind?"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? 'capture-error' : 'capture-hint'}
-          className="w-full resize-y rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-3 text-[length:var(--text-base)] leading-[var(--leading-reading)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]"
+          onSourceChange={setSource}
+          onFileChange={(file) => void handleFileChange(file)}
+          onSubmitShortcut={() => void save()}
         />
 
         {error ? (

@@ -1,19 +1,22 @@
 import { useState } from 'react'
-import { Link, createFileRoute, redirect } from '@tanstack/react-router'
-import { useServerFn } from '@tanstack/react-start'
-import { getCurrentUser, signIn } from '../server/auth.ts'
+import { Link, createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AuthForm } from '../components/auth-form.tsx'
+import { authClient, authErrorMessage } from '../lib/auth-client.ts'
+import { queryClient, trpc } from '../main.tsx'
 
 export const Route = createFileRoute('/signin')({
   beforeLoad: async () => {
-    if (await getCurrentUser()) throw redirect({ to: '/today' })
+    const user = await queryClient.fetchQuery(
+      trpc.auth.getCurrentUser.queryOptions(),
+    )
+    if (user) throw redirect({ to: '/today' })
   },
   component: SignInPage,
 })
 
 function SignInPage() {
   const [error, setError] = useState<string | null>(null)
-  const submit = useServerFn(signIn)
+  const navigate = useNavigate()
 
   return (
     <AuthForm
@@ -23,8 +26,17 @@ function SignInPage() {
       error={error}
       onSubmit={async (email, password) => {
         setError(null)
-        const result = await submit({ data: { email, password } })
-        if (result && !result.ok) setError(result.message)
+        const { error: authError } = await authClient.signIn.email({
+          email,
+          password,
+        })
+        if (authError) {
+          setError(authErrorMessage(authError))
+          return
+        }
+        // A successful sign-in lands on Today, matching the previous
+        // server-function redirect.
+        await navigate({ to: '/today' })
       }}
       footer={
         <>
