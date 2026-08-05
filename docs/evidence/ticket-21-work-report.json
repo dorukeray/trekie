@@ -1,0 +1,123 @@
+{
+  "summary": "Implemented Ticket 21 as a private, resumable Weekly Review that governs Inbox work and Project commitments, accepts an explicit weekly plan, and records one operational experiment or an intentional no-experiment choice.",
+  "work_kinds": ["implementation", "persistence", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added Weekly Review domain rules, ordered stages, explicit Process and commitment decisions, weekly plan validation, and experiment validation.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/weekly-review.ts", "api/src/domain/weekly-review.test.ts"],
+      "user_visible_effect": "Weekly Review cannot skip stages, leave surfaced work undecided, or commit without a Main direction, capacity, protected commitment, and first Task."
+    },
+    {
+      "summary": "Added owner-scoped weekly review persistence with process-item and commitment snapshots, project revision metadata, stale revision guards, and migration 0020.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0020_fluffy_bill_hollister.sql", "api/src/trpc/weekly-review-data.ts", "api/src/trpc/routers/weekly-review.ts"],
+      "user_visible_effect": "Weekly Review progress survives reload while stale tabs and changed Projects are rejected without overwriting newer decisions; underlying Inbox, Projects, and daily Plans are not silently changed."
+    },
+    {
+      "summary": "Added the accessible Weekly Review route and staged UI for Process, Understand, Decide, Plan, Improve, error recovery, and committed readback.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/weekly-review.tsx", "web/src/routes/weekly-review.tsx", "web/src/routes/review.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "A user can enter Weekly Review from Daily Review, make explicit commitment decisions, plan capacity and constraints, choose one experiment, and return to the saved committed week."
+    },
+    {
+      "summary": "Added API guard tests and a real-browser journey covering all five stages, reload resume, Project governance, plan fields, and experiment selection.",
+      "kind": "verification",
+      "affected_refs": ["api/src/trpc/weekly-review-rules.test.ts", "e2e/weekly-review.spec.ts"],
+      "user_visible_effect": "The complete Weekly Review journey is verified through the real product surface rather than mocked component state."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Weekly Review stores reviewed source and commitment snapshots and does not mutate Inbox Captures, Projects, or daily Plans when the week is committed.",
+      "rationale": "The review is a governance boundary; consequential object changes must remain explicit and separately auditable rather than being hidden inside a review close.",
+      "alternatives": ["Apply Project and Inbox mutations automatically on commit", "Store only transient review form state"],
+      "consequences": "The accepted weekly plan is durable and explicit while source objects remain available for their existing governed flows.",
+      "reversal_conditions": "A later ticket may add explicit per-commitment Project transitions if it preserves approval, ownership, revision checks, and history."
+    },
+    {
+      "statement": "The Improve stage allows one experiment or an explicit no-experiment choice.",
+      "rationale": "The Ticket 21 contract requires one prominent experiment, while the Weekly Review screen specification says Trekie must not fabricate an experiment when the user chooses not to run one.",
+      "alternatives": ["Always fabricate an experiment", "Allow multiple experiments", "Omit the Improve decision"],
+      "consequences": "A committed week contains at most one operational experiment and makes an intentional skip visible.",
+      "reversal_conditions": "Revisit if a later product decision changes the Weekly Review contract from optional experiment choice to mandatory experimentation."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/weekly-review.test.ts src/trpc/weekly-review-rules.test.ts",
+      "summary": "Focused Weekly Review domain and API guard suites passed 8/8.",
+      "evidence_refs": ["api/src/domain/weekly-review.test.ts", "api/src/trpc/weekly-review-rules.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 345/345.",
+      "evidence_refs": ["api/src/domain/weekly-review.test.ts", "api/src/trpc/weekly-review-rules.test.ts"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": ["api/src/trpc/routers/weekly-review.ts", "web/src/components/weekly-review.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/weekly-review.spec.ts --reporter=line",
+      "summary": "Focused browser journey passed 1/1, including five ordered stages, reload-resume, Inbox processing, Project commitment governance, plan creation, one experiment, commit, and reload readback.",
+      "evidence_refs": ["e2e/weekly-review.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- --reporter=line",
+      "summary": "Full Playwright suite passed 59/59.",
+      "evidence_refs": ["e2e/weekly-review.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains.",
+      "evidence_refs": ["web/src/routes/weekly-review.tsx"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\" && bun run db:migrate",
+      "summary": "Fresh full-reset migration applied cleanly through migration 0020.",
+      "evidence_refs": ["api/drizzle/0020_fluffy_bill_hollister.sql"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "two-axis /code-review against fb10af1",
+      "summary": "Standards and Ticket 21 specification review completed with no blocking findings.",
+      "evidence_refs": [".scratch/ticket-21-code-review.md", "docs/planning/trekie-v1/issues/21-weekly-review-commitments.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors.",
+      "evidence_refs": ["api/src/db/schema.ts", "web/src/components/weekly-review.tsx", "e2e/weekly-review.spec.ts"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "review",
+      "title": "Ticket 21 two-axis code review",
+      "description": "Standards and Weekly Review specification review against the Ticket 20 frontier.",
+      "refs": [".scratch/ticket-21-code-review.md"]
+    }
+  ],
+  "future_items": []
+}

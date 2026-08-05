@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { TRPCClientError } from '@trpc/client'
 import { AppShell } from '../components/app-shell.tsx'
 import { queryClient, trpc, trpcClient } from '../main.tsx'
@@ -102,7 +102,7 @@ function ReviewPage() {
       <AppShell email={user.email} inboxCount={inboxCount}>
         <main aria-labelledby="review-title" className="space-y-6">
           <header>
-            <p className="text-[length:var(--text-xs)] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Daily Review</p>
+            <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-[length:var(--text-xs)] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Daily Review</p><Link to="/weekly-review" className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 py-2">Weekly Review</Link></div>
             <h1 id="review-title" className="mt-2 text-[length:var(--text-3xl)] font-semibold">Day closed</h1>
             <p className="mt-2 max-w-2xl text-[var(--color-text-secondary)]">Tomorrow is prepared as an editable proposal. Nothing was moved silently.</p>
           </header>
@@ -116,7 +116,7 @@ function ReviewPage() {
     <AppShell email={user.email} inboxCount={inboxCount}>
       <main aria-labelledby="review-title" className="space-y-6">
         <header>
-          <p className="text-[length:var(--text-xs)] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Daily Review</p>
+          <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-[length:var(--text-xs)] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Daily Review</p><Link to="/weekly-review" className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 py-2">Weekly Review</Link></div>
           <h1 id="review-title" className="mt-2 text-[length:var(--text-3xl)] font-semibold">Close the day</h1>
           <p className="mt-2 max-w-2xl text-[var(--color-text-secondary)]">Keep what matters, decide open loops, and prepare a small editable start for tomorrow.</p>
         </header>

@@ -122,11 +122,51 @@ export const dailyReviewLoopDispositionEnum = pgEnum(
   ['resolve', 'carry_forward'],
 )
 
+/** Weekly Review lifecycle. A review is private and resumable until committed. */
+export const weeklyReviewStatusEnum = pgEnum('weekly_review_status', [
+  'in_progress',
+  'committed',
+])
+
+export const weeklyReviewStepEnum = pgEnum('weekly_review_step', [
+  'process',
+  'understand',
+  'decide',
+  'plan',
+  'improve',
+  'complete',
+])
+
+export const weeklyReviewProcessDecisionEnum = pgEnum(
+  'weekly_review_process_decision',
+  ['resolve', 'defer'],
+)
+
+export const weeklyReviewCommitmentDispositionEnum = pgEnum(
+  'weekly_review_commitment_disposition',
+  ['active', 'paused', 'dropped', 'waiting', 'blocked', 'at_risk'],
+)
+
 export type DailyReviewTomorrowProposal = {
   outcome: string
   firstTask: string
   capacity: 'high' | 'normal' | 'reduced'
   fixedCommitments: string
+}
+
+export type WeeklyReviewPlan = {
+  mainDirection: string
+  capacity: 'high' | 'normal' | 'reduced'
+  fixedConstraints: string
+  protectedCommitments: string
+  administration: string
+  nextWorkdayFirstTask: string
+}
+
+export type WeeklyReviewExperiment = {
+  title: string
+  hypothesis: string
+  measure: string
 }
 
 /**
@@ -720,6 +760,113 @@ export const dailyReviewOpenLoops = pgTable(
   (table) => [
     index('daily_review_open_loops_review_idx').on(table.reviewId),
     index('daily_review_open_loops_owner_idx').on(table.ownerId),
+  ],
+)
+
+/**
+ * One private Weekly Review per owner and local week (Ticket 21). The record
+ * stores reviewed snapshots and an accepted weekly proposal; it does not
+ * silently mutate Projects, Inbox Captures, or daily Plans.
+ */
+export const weeklyReviews = pgTable(
+  'weekly_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    weekStart: text('week_start').notNull(),
+    status: weeklyReviewStatusEnum('status').notNull().default('in_progress'),
+    step: weeklyReviewStepEnum('step').notNull().default('process'),
+    plan: jsonb('plan').$type<WeeklyReviewPlan>(),
+    experiment: jsonb('experiment').$type<WeeklyReviewExperiment>(),
+    committedAt: timestamp('committed_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('weekly_reviews_owner_week_unique').on(
+      table.ownerId,
+      table.weekStart,
+    ),
+    index('weekly_reviews_owner_idx').on(table.ownerId),
+  ],
+)
+
+/** Process decisions retain the source item and the user's explicit outcome. */
+export const weeklyReviewProcessItems = pgTable(
+  'weekly_review_process_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reviewId: uuid('review_id')
+      .notNull()
+      .references(() => weeklyReviews.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    sourceId: text('source_id').notNull(),
+    sourceType: text('source_type').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    title: text('title').notNull(),
+    detail: text('detail').notNull(),
+    decision: weeklyReviewProcessDecisionEnum('decision'),
+    note: text('note'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('weekly_review_process_items_review_idx').on(table.reviewId),
+    index('weekly_review_process_items_owner_idx').on(table.ownerId),
+  ],
+)
+
+/** Commitment decisions are review snapshots; Project history remains intact. */
+export const weeklyReviewCommitments = pgTable(
+  'weekly_review_commitments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reviewId: uuid('review_id')
+      .notNull()
+      .references(() => weeklyReviews.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    projectRevision: integer('project_revision').notNull(),
+    projectName: text('project_name').notNull(),
+    currentStatus: text('current_status').notNull(),
+    nextAction: text('next_action'),
+    disposition: weeklyReviewCommitmentDispositionEnum('disposition'),
+    reason: text('reason'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('weekly_review_commitments_review_idx').on(table.reviewId),
+    index('weekly_review_commitments_owner_idx').on(table.ownerId),
+    index('weekly_review_commitments_project_idx').on(table.projectId),
   ],
 )
 
@@ -1470,6 +1617,9 @@ export type FocusSession = typeof focusSessions.$inferSelect
 export type SessionClose = typeof sessionCloses.$inferSelect
 export type DailyReview = typeof dailyReviews.$inferSelect
 export type DailyReviewOpenLoop = typeof dailyReviewOpenLoops.$inferSelect
+export type WeeklyReview = typeof weeklyReviews.$inferSelect
+export type WeeklyReviewProcessItem = typeof weeklyReviewProcessItems.$inferSelect
+export type WeeklyReviewCommitment = typeof weeklyReviewCommitments.$inferSelect
 export type Blocker = typeof blockers.$inferSelect
 export type Workstream = typeof workstreams.$inferSelect
 export type Task = typeof tasks.$inferSelect

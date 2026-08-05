@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -24,7 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Ticket 20 is done; Tickets 21, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 20 and 21 are done; Tickets 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -305,7 +305,7 @@ If blocked:
 Start only (all unblocked — blockers done):
 
 1. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08) ✅ done
-2. [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md) (needs 13, 18, 20)
+2. [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md) (needs 13, 18, 20) ✅ done
 3. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
 4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
 5. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08)
@@ -316,8 +316,7 @@ independent (Recovery Today, Daily Review, Project Review,
 Artifact progress, sharing, and MCP ingestion
 surface), so they may proceed in parallel.
 
-Tickets 21 and 34 remain blocked (21 needs 13+18+20; 34 needs 33)
-and must NOT be started yet.
+Ticket 34 remains blocked by its declared dependency (33) and must not be started yet.
 
 When any is done, recalculate the frontier from ticket blockers. Do not assume ticket number alone grants permission to start.
 
@@ -351,6 +350,19 @@ Review E2E 1/1 ✓; full E2E 58/58 ✓; web production build ✓; clean temporar
 migrations 0000→0019 ✓; `git diff --check` ✓.
 
 Evidence: [`docs/evidence/ticket-20-work-report.json`](../evidence/ticket-20-work-report.json).
+
+## Ticket 21 completion record
+
+Weekly Review now runs Process, Understand, Decide, Plan, and Improve in order.
+It snapshots Inbox items and Projects without valid next actions, requires an
+explicit decision for every surfaced commitment, stores a capacity-aware
+weekly Main direction with fixed constraints and protected commitments, and
+records either one operational experiment or an intentional no-experiment
+choice. Progress survives reload with owner and revision/stale guards; committing
+the week does not silently mutate Inbox, Projects, or daily Plans.
+
+Evidence: [`docs/evidence/ticket-21-work-report.json`](../evidence/ticket-21-work-report.json);
+focused E2E: `e2e/weekly-review.spec.ts`; full E2E 59/59.
 
 The early continuity chain is:
 

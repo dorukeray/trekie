@@ -16,6 +16,7 @@ import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TodayRouteImport } from './routes/today'
+import { Route as WeeklyReviewRouteImport } from './routes/weekly-review'
 import { Route as NotesIndexRouteImport } from './routes/notes/index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
 import { Route as NotesNewRouteImport } from './routes/notes/new'
@@ -58,6 +59,11 @@ const TodayRoute = TodayRouteImport.update({
   path: '/today',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WeeklyReviewRoute = WeeklyReviewRouteImport.update({
+  id: '/weekly-review',
+  path: '/weekly-review',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
   id: '/notes/',
   path: '/notes/',
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
+  '/weekly-review': typeof WeeklyReviewRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
+  '/weekly-review': typeof WeeklyReviewRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -128,6 +136,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
+  '/weekly-review': typeof WeeklyReviewRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
@@ -145,6 +154,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/today'
+    | '/weekly-review'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
@@ -160,6 +170,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/today'
+    | '/weekly-review'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
@@ -175,6 +186,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/signup'
     | '/today'
+    | '/weekly-review'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
@@ -191,6 +203,7 @@ export interface RootRouteChildren {
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   TodayRoute: typeof TodayRoute
+  WeeklyReviewRoute: typeof WeeklyReviewRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
   NotesNewRoute: typeof NotesNewRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
@@ -250,6 +263,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TodayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/weekly-review': {
+      id: '/weekly-review'
+      path: '/weekly-review'
+      fullPath: '/weekly-review'
+      preLoaderRoute: typeof WeeklyReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notes/': {
       id: '/notes/'
       path: '/notes'
@@ -303,6 +323,7 @@ const rootRouteChildren: RootRouteChildren = {
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   TodayRoute: TodayRoute,
+  WeeklyReviewRoute: WeeklyReviewRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,
   NotesNewRoute: NotesNewRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,

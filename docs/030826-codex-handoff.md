@@ -496,3 +496,38 @@ mutating accepted Plans, Projects, or Tasks.
 
 Evidence: `docs/evidence/ticket-20-work-report.json`; focused E2E:
 `e2e/daily-review.spec.ts`; full E2E 58/58.
+
+## 2026-08-05 — Ticket 21 closed
+
+### Ticket 21 — Govern commitments with Weekly Review ✅ done
+- Added a private, owner-scoped Weekly Review with five ordered, resumable stages:
+  Process, Understand, Decide, Plan, and Improve.
+- Process snapshots Inbox items and Projects without valid next actions; Decide
+  snapshots explicit Active, Paused, Dropped, Waiting, Blocked, and At-risk
+  commitment choices.
+- Plan stores weekly capacity, fixed constraints, protected commitments, one Main
+  direction, administration/support, and the next workday’s first Task.
+- Improve stores at most one operational experiment, while preserving the
+  deliberate no-experiment path described by the screen specification.
+- Revision checks reject stale review saves and Project-revision mismatches;
+  review data remains private and no underlying Inbox, Project, or daily Plan is
+  mutated silently.
+
+### Gates
+- `bun run --filter @trekie/api test -- src/domain/weekly-review.test.ts src/trpc/weekly-review-rules.test.ts` ✓ 8/8.
+- `bun run test` ✓ 345/345.
+- `bun run typecheck` ✓.
+- Full-reset migration 0000→0020 ✓.
+- Focused E2E `bun run test:e2e -- e2e/weekly-review.spec.ts --reporter=line` ✓ 1/1.
+- Full E2E `bun run test:e2e -- --reporter=line` ✓ 59/59.
+- `bun run --filter @trekie/web build` ✓; existing large-chunk warning remains.
+- Root parallel API build retains the documented pre-existing browser-target
+  `tls`/`perf_hooks` failure; no unrelated build workaround was added.
+- `git diff --check` ✓.
+
+### Evidence
+- `docs/evidence/ticket-21-work-report.json`
+- `.scratch/ticket-21-code-review.md`
+
+### Next
+- Frontier after 21: 22, 23, 31, and 33. Ticket 34 remains blocked by 33.
