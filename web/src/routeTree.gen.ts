@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as FocusRouteImport } from './routes/focus'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TodayRouteImport } from './routes/today'
@@ -35,6 +36,11 @@ const FocusRoute = FocusRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReviewRoute = ReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SigninRoute = SigninRouteImport.update({
@@ -87,6 +93,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -116,6 +124,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -132,6 +141,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/review'
     | '/signin'
     | '/signup'
     | '/today'
@@ -146,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/review'
     | '/signin'
     | '/signup'
     | '/today'
@@ -160,6 +171,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/review'
     | '/signin'
     | '/signup'
     | '/today'
@@ -175,6 +187,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   FocusRoute: typeof FocusRoute
   InboxRoute: typeof InboxRoute
+  ReviewRoute: typeof ReviewRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   TodayRoute: typeof TodayRoute
@@ -207,6 +220,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/review': {
+      id: '/review'
+      path: '/review'
+      fullPath: '/review'
+      preLoaderRoute: typeof ReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signin': {
@@ -279,6 +299,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FocusRoute: FocusRoute,
   InboxRoute: InboxRoute,
+  ReviewRoute: ReviewRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   TodayRoute: TodayRoute,

@@ -9,6 +9,7 @@ import { notesRouter } from './routers/notes.ts'
 import { plansRouter } from './routers/plans.ts'
 import { projectsRouter } from './routers/projects.ts'
 import { questionsRouter } from './routers/questions.ts'
+import { reviewRouter } from './routers/review.ts'
 
 export const appRouter = t.router({
   auth: authRouter,
@@ -18,6 +19,7 @@ export const appRouter = t.router({
   plans: plansRouter,
   focus: focusRouter,
   questions: questionsRouter,
+  review: reviewRouter,
   dependencies: dependenciesRouter,
   notes: notesRouter,
   knowledge: knowledgeRouter,

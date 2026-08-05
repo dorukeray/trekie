@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md), [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md), [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -24,7 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 20, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Ticket 20 is done; Tickets 21, 22, 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -304,11 +304,11 @@ If blocked:
 
 Start only (all unblocked — blockers done):
 
-1. [Ticket 19 — Recovery Today after absence](./issues/19-recovery-today-after-absence.md) (needs 07, 08)
-2. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08)
+1. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08) ✅ done
+2. [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md) (needs 13, 18, 20)
 3. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10)
 4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
-5. [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) (needs 08)
+5. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08)
 6. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
 
 These tickets do not block one another and their implementation areas are
@@ -336,6 +336,21 @@ focused Recovery E2E 1/1 ✓; full Vitest and E2E suites are recorded in the
 ticket evidence; `bun run --filter @trekie/web build` ✓; `git diff --check` ✓.
 
 Evidence: [`docs/evidence/ticket-19-work-report.json`](../evidence/ticket-19-work-report.json).
+
+## Ticket 20 completion record
+
+Ticket 20 is complete. Daily Review now summarizes the day’s Main outcome,
+Focus sessions, Project movement, Decisions, Captures, and decision-relevant
+open loops. The user explicitly resolves or carries forward every loop, then
+saves an editable tomorrow proposal for outcome, first Task, capacity, and fixed
+commitments. Review steps persist and resume after reload; closing never mutates
+accepted Plans, Projects, or Tasks.
+
+Verification: `bun run typecheck` ✓; `bun run test` 337/337 ✓; focused Daily
+Review E2E 1/1 ✓; full E2E 58/58 ✓; web production build ✓; clean temporary DB
+migrations 0000→0019 ✓; `git diff --check` ✓.
+
+Evidence: [`docs/evidence/ticket-20-work-report.json`](../evidence/ticket-20-work-report.json).
 
 The early continuity chain is:
 

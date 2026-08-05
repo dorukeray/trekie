@@ -1,0 +1,136 @@
+{
+  "summary": "Implemented a private, resumable Daily Review that summarizes the day, requires explicit open-loop decisions, and stores an editable tomorrow proposal without mutating accepted work.",
+  "work_kinds": ["implementation", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added framework-free Daily Review validation for loop dispositions, required tomorrow fields, and step progression.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/review.ts", "api/src/domain/review.test.ts"],
+      "user_visible_effect": "A Review cannot close until every open loop has an explicit resolution or carry-forward decision and tomorrow has a real proposal."
+    },
+    {
+      "summary": "Added owner-scoped Daily Review persistence, source summaries, resumable step state, and explicit loop decision snapshots.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/trpc/routers/review.ts", "api/src/trpc/review-data.ts", "api/src/trpc/review-loops.ts", "api/src/db/schema.ts", "api/drizzle/0018_tan_dormammu.sql", "api/drizzle/0019_loose_greymalkin.sql"],
+      "user_visible_effect": "Review progress and decisions survive reload; tomorrow remains a proposal and accepted Plans, Projects, and Tasks remain unchanged."
+    },
+    {
+      "summary": "Added the Review route and shell navigation with summary, open-loop decision, tomorrow proposal, close, edit, empty, loading, and error states.",
+      "kind": "ui",
+      "affected_refs": ["web/src/routes/review.tsx", "web/src/components/app-shell.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "The user can open Review from the primary navigation, make one decision at a time, return to unresolved loops, and edit the saved tomorrow proposal."
+    },
+    {
+      "summary": "Added a real-browser Daily Review journey from Focus close through explicit carry-forward, reload-resume, proposal, and close.",
+      "kind": "verification",
+      "affected_refs": ["e2e/daily-review.spec.ts"],
+      "user_visible_effect": "The complete Review flow is proven through the real product surface rather than mocked UI state."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Closing Daily Review stores tomorrow as a separate editable proposal and does not create or accept a Today Plan.",
+      "rationale": "The ticket asks for preparation without silent commitment changes; Plan acceptance remains governed by the existing explicit acceptance flow.",
+      "alternatives": ["Automatically accept tomorrow’s plan", "Store only transient form state"],
+      "consequences": "The proposal is durable and editable while consequential planning remains an explicit later action.",
+      "reversal_conditions": "A later ticket may connect Review close to a governed plan-proposal acceptance flow if it preserves approval and revision history."
+    },
+    {
+      "statement": "Open loops are snapshotted into the Review from unresolved Focus closes and currently open Project Questions.",
+      "rationale": "These are the existing durable records capable of changing tomorrow’s decisions; generic reflection prompts would add no decision boundary.",
+      "alternatives": ["Ask free-form reflection questions", "Treat every unfinished Task as an open loop"],
+      "consequences": "The Review stays short and decision-oriented while preserving source descriptions and explicit dispositions.",
+      "reversal_conditions": "Future review tickets can add another source only when it has a defined decision-changing disposition."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/review.test.ts",
+      "summary": "Focused Daily Review domain suite passed 4/4.",
+      "evidence_refs": ["api/src/domain/review.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 337/337.",
+      "evidence_refs": ["api/src/domain/review.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": ["api/src/trpc/routers/review.ts", "web/src/routes/review.tsx"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/daily-review.spec.ts --reporter=line",
+      "summary": "Focused Daily Review browser journey passed 1/1, including Focus input, open-loop carry-forward, reload-resume, tomorrow proposal, and durable close.",
+      "evidence_refs": ["e2e/daily-review.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e --reporter=line",
+      "summary": "Full Playwright suite passed 58/58.",
+      "evidence_refs": ["e2e/daily-review.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains.",
+      "evidence_refs": ["web/package.json"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "DATABASE_URL=postgresql://trekie:trekie@localhost:5434/trekie_ticket20 bun run db:migrate",
+      "summary": "All migrations 0000–0019 applied cleanly to a fresh temporary Postgres database.",
+      "evidence_refs": ["api/drizzle/0018_tan_dormammu.sql", "api/drizzle/0019_loose_greymalkin.sql"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis standards/spec review against HEAD",
+      "summary": "No blocking standards or Ticket 20 specification findings remained; review-data is 180 pure LOC and review-loops is 104 pure LOC, both below the project ceiling.",
+      "evidence_refs": ["api/src/trpc/review-data.ts", "api/src/trpc/review-loops.ts", "docs/planning/trekie-v1/issues/20-daily-review-close-day.md", ".scratch/ticket-20-code-review.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors.",
+      "evidence_refs": ["api/src/trpc/routers/review.ts", "web/src/routes/review.tsx", "e2e/daily-review.spec.ts"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "review",
+      "title": "Ticket 20 two-axis code review",
+      "description": "Standards and Daily Review specification review with no blocking findings.",
+      "refs": [".scratch/ticket-20-code-review.md"]
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "opportunity",
+      "title": "Connect the saved tomorrow proposal to governed next-day planning",
+      "description": "Daily Review currently stores an editable proposal and leaves Today Plan acceptance to the existing explicit planning flow; a later ticket can add a direct handoff if it preserves approval, stale guards, and revision history.",
+      "agent_priority": 3,
+      "priority_rationale": "The current ticket explicitly requires a proposal, while direct plan creation would broaden the slice.",
+      "expected_value": "Less repeated entry when the user begins the next day.",
+      "consequence_if_ignored": "Users may re-enter the saved proposal in Today.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

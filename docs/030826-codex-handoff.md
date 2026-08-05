@@ -236,13 +236,13 @@ Summary of what binds every agent:
   external state/failing invariant, submit a Work Report. Do NOT start a downstream
   ticket or invent Trekie state to work around a blocker.
 
-### Frontier after 19
+### Frontier after 20
 
-Tickets **20, 22, 23, 31, 33** are unblocked (each depends only on done
+Tickets **21, 22, 23, 31, 33** are unblocked (each depends only on done
 tickets) and may run in any order / in parallel — their implementation areas are
 independent:
 
-- 20 Daily Review + close day
+- 21 Weekly Review + commitments
 - 22 Project Review on drift
 - 23 Artifact-first progress
 - 31 Invite a co-founder to a shared Project
@@ -471,8 +471,8 @@ existing Session 1/2 entries). Do not rewrite or trim existing entries.
 - `.scratch/ticket-18-code-review.md`
 
 ### Next
-- Frontier after 19: 20, 22, 23, 31, 33. Tickets 21 and 34 remain
-  blocked by their declared dependencies.
+- Frontier after 20: 21, 22, 23, 31, 33. Ticket 34 remains
+  blocked by its declared dependency.
 
 ## Ticket 19 completion record
 
@@ -485,3 +485,14 @@ with fresh resume data. Copy stays neutral about absence.
 
 Evidence: `docs/evidence/ticket-19-work-report.json`; focused E2E:
 `e2e/recovery-today.spec.ts`.
+
+## Ticket 20 completion record
+
+Daily Review now summarizes the day’s Main outcome, Focus sessions, Project
+movement, Decisions, Captures, and decision-relevant open loops. Each loop gets
+an explicit resolve or carry-forward decision, Review progress resumes at its
+last completed step, and closing stores an editable tomorrow proposal without
+mutating accepted Plans, Projects, or Tasks.
+
+Evidence: `docs/evidence/ticket-20-work-report.json`; focused E2E:
+`e2e/daily-review.spec.ts`; full E2E 58/58.

@@ -8,8 +8,8 @@ import { authClient } from '../lib/auth-client.ts'
  * persistent control visually separate from navigation, and a content column
  * capped at 1,120 px.
  *
- * Only the sections that exist today are listed. Later tickets add Projects,
- * Focus, Notes, and Review rather than this shell shipping dead links.
+ * Review is a primary section; Inbox remains a reachable secondary work
+ * surface until the shell's More disclosure is introduced.
  */
 export function AppShell({
   email,
@@ -57,7 +57,7 @@ export function AppShell({
     'flex min-h-[44px] items-center rounded-[var(--radius-control)] px-3 text-[length:var(--text-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]'
 
   const primaryNav = (
-    <ul className="grid grid-cols-5 gap-1 md:block">
+    <ul className="grid grid-cols-6 gap-1 md:block">
       <li>
         <Link to="/today" className={navLink} activeProps={{ 'aria-current': 'page' }}>
           Today
@@ -76,6 +76,11 @@ export function AppShell({
       <li>
         <Link to="/notes" className={navLink} activeProps={{ 'aria-current': 'page' }}>
           Notes
+        </Link>
+      </li>
+      <li>
+        <Link to="/review" className={navLink} activeProps={{ 'aria-current': 'page' }}>
+          Review
         </Link>
       </li>
       <li>

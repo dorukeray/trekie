@@ -843,3 +843,42 @@ files green, one merged work report.
 ### Next
 - Frontier after 18: 19, 20, 22, 23, 31, 33. Tickets 21 and 34 remain blocked
   by their declared dependencies.
+
+---
+
+## 2026-08-05 — Ticket 20 closed
+
+### Ticket 20 — Close the day with Daily Review ✅ done
+- Added framework-free Review rules for explicit open-loop dispositions,
+  required tomorrow proposal fields, and step-by-step resumability.
+- Added private `daily_reviews` and `daily_review_open_loops` persistence with
+  migration 0018/0019. The API summarizes owner-scoped Main outcome, Focus
+  sessions, Project movement, Decisions, Captures, and unresolved Focus/Question
+  loops. Saving Review decisions never mutates accepted Plans, Projects, or
+  Tasks.
+- Added `/review` with summary, explicit resolve/carry-forward loop controls,
+  tomorrow outcome/first-task/capacity/fixed-commitment proposal editing,
+  reload-resume, close, proposal editing after close, loading, empty, and error
+  states. Added Review to the primary shell navigation.
+- Added `e2e/daily-review.spec.ts` covering Focus close → Review summary → loop
+  decision → reload-resume → tomorrow proposal → close and reload.
+
+### Gates
+- `bun run --filter @trekie/api test -- src/domain/review.test.ts` ✓ 4/4.
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 337/337.
+- `bun run test:e2e -- e2e/daily-review.spec.ts --reporter=line` ✓ 1/1.
+- `bun run test:e2e --reporter=line` ✓ 58/58.
+- `bun run --filter @trekie/web build` ✓; existing large-chunk warning remains.
+- Fresh temporary database migration 0000→0019 ✓ using `trekie_ticket20`.
+- `git diff --check` ✓.
+- Direct two-axis standards/spec review ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-20-work-report.json`
+- `.scratch/ticket-20-code-review.md`
+- `e2e/daily-review.spec.ts`
+
+### Frontier after 20
+- Unblocked: Tickets 21, 22, 23, 31, and 33.
+- Ticket 34 remains blocked by Ticket 33.
