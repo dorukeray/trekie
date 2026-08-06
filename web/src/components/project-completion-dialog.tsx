@@ -15,11 +15,17 @@ import type {
 export function ProjectCompletionDialog({
   projectId,
   tasks,
+  projectReview,
   onClose,
   onCompleted,
 }: {
   projectId: string
   tasks: readonly CompletionTask[]
+  projectReview?: {
+    reviewId: string
+    reviewRevision: number
+    projectRevision: number
+  }
   onClose: () => void
   onCompleted: () => Promise<void>
 }) {
@@ -125,6 +131,13 @@ export function ProjectCompletionDialog({
         lessons,
         artifact: artifactPayload,
         taskDispositions,
+        ...(projectReview
+          ? {
+              projectReviewId: projectReview.reviewId,
+              projectReviewRevision: projectReview.reviewRevision,
+              expectedProjectRevision: projectReview.projectRevision,
+            }
+          : {}),
       })
       await queryClient.invalidateQueries({ queryKey: [['projects']] })
       await onCompleted()

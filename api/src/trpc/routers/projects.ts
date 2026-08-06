@@ -6,6 +6,7 @@ import {
   artifacts,
   captures,
   nextActions,
+  projectReviews,
   projectTaskDispositions,
   projects,
   tasks,
@@ -107,6 +108,7 @@ export type TaskDispositionView = {
 
 export type ProjectDetail = {
   id: string
+  revision: number
   name: string
   status: string
   statusReason: string | null
@@ -170,6 +172,9 @@ const completeProjectInput = z.object({
       followOnWork: z.string().optional(),
     }),
   ),
+  projectReviewId: z.string().optional(),
+  projectReviewRevision: z.number().int().positive().optional(),
+  expectedProjectRevision: z.number().int().positive().optional(),
 })
 
 async function currentNextAction(projectId: string) {
@@ -410,6 +415,7 @@ export const projectsRouter = t.router({
 
       return {
         id: project.id,
+        revision: project.revision,
         name: project.name,
         status: project.status,
         statusReason: project.statusReason,
@@ -505,6 +511,38 @@ export const projectsRouter = t.router({
         })
       }
 
+      const projectReviewId = input.projectReviewId
+      const projectReview = projectReviewId
+        ? await db.query.projectReviews.findFirst({
+            where: (row, { and, eq }) =>
+              and(
+                eq(row.id, projectReviewId),
+                eq(row.projectId, project.id),
+                eq(row.ownerId, ctx.auth.user.id),
+                eq(row.status, 'in_progress'),
+              ),
+          })
+        : null
+      if (projectReviewId && !projectReview) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That Project Review is no longer available.',
+        })
+      }
+      if (
+        projectReview &&
+        (input.projectReviewRevision !== projectReview.revision ||
+          input.expectedProjectRevision !== project.revision ||
+          projectReview.projectRevision !== project.revision ||
+          projectReview.decision !== 'end' ||
+          projectReview.endOutcome !== input.outcome)
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This Project Review changed. Reload before ending the Project.',
+        })
+      }
+
       const projectTasks = await db.query.tasks.findMany({
         where: (row, { eq, and, isNull }) =>
           and(
@@ -551,7 +589,10 @@ export const projectsRouter = t.router({
         : null
 
       await db.transaction(async (tx) => {
-        await tx
+        const projectWhere = projectReview && input.expectedProjectRevision !== undefined
+          ? and(eq(projects.id, project.id), eq(projects.revision, input.expectedProjectRevision))
+          : eq(projects.id, project.id)
+        const [updatedProject] = await tx
           .update(projects)
           .set({
             status: input.outcome,
@@ -564,7 +605,14 @@ export const projectsRouter = t.router({
             revision: project.revision + 1,
             updatedAt: completedAt,
           })
-          .where(eq(projects.id, project.id))
+          .where(projectWhere)
+          .returning({ id: projects.id })
+        if (!updatedProject) {
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'This Project changed. Reload before ending the Project.',
+          })
+        }
 
         await tx
           .update(nextActions)
@@ -626,6 +674,30 @@ export const projectsRouter = t.router({
               : 'Project abandoned with a final record.',
           createdAt: completedAt,
         })
+
+        if (projectReview) {
+          const [updatedReview] = await tx
+            .update(projectReviews)
+            .set({
+              status: 'completed',
+              revision: projectReview.revision + 1,
+              completedAt,
+              updatedAt: completedAt,
+            })
+            .where(
+              and(
+                eq(projectReviews.id, projectReview.id),
+                eq(projectReviews.revision, projectReview.revision),
+              ),
+            )
+            .returning({ id: projectReviews.id })
+          if (!updatedReview) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: 'This Project Review changed. Reload before ending the Project.',
+            })
+          }
+        }
       })
 
       const createdArtifact = trimmedArtifact

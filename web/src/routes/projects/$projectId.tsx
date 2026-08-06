@@ -11,6 +11,7 @@ import {
 import { DecisionFormDialog } from '../../components/decision-form-dialog.tsx'
 import { ContextualNotes } from '../../components/contextual-notes.tsx'
 import { ProjectCompletionDialog } from '../../components/project-completion-dialog.tsx'
+import { ProjectReviewDialog } from '../../components/project-review-dialog.tsx'
 import { trpcClient, queryClient, trpc } from '../../main.tsx'
 
 const CAPTURE_TYPE_LABELS: Record<string, string> = {
@@ -115,12 +116,25 @@ function ProjectPage() {
   const { user, project } = Route.useLoaderData()
   const [activeTab, setActiveTab] = useState<TabId>('work')
   const [showCompletion, setShowCompletion] = useState(false)
+  const [showReview, setShowReview] = useState(false)
+  const [reviewEndPending, setReviewEndPending] = useState<{
+    reviewId: string
+    reviewRevision: number
+    projectRevision: number
+  } | null>(null)
   const router = useRouter()
   const completionTriggerRef = useRef<HTMLButtonElement>(null)
+  const reviewTriggerRef = useRef<HTMLButtonElement>(null)
 
   function closeCompletion() {
     setShowCompletion(false)
+    setReviewEndPending(null)
     window.requestAnimationFrame(() => completionTriggerRef.current?.focus())
+  }
+
+  function closeReview() {
+    setShowReview(false)
+    window.requestAnimationFrame(() => reviewTriggerRef.current?.focus())
   }
 
   if (!project) {
@@ -302,6 +316,14 @@ function ProjectPage() {
         {project.status !== 'completed' && project.status !== 'abandoned' ? (
           <div className="mt-4">
             <button
+              ref={reviewTriggerRef}
+              type="button"
+              onClick={() => setShowReview(true)}
+              className="mr-2 inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-canvas)]"
+            >
+              Review Project
+            </button>
+            <button
               ref={completionTriggerRef}
               type="button"
               onClick={() => setShowCompletion(true)}
@@ -456,10 +478,28 @@ function ProjectPage() {
         <ProjectCompletionDialog
           projectId={project.id}
           tasks={project.tasks}
+          projectReview={reviewEndPending ?? undefined}
           onClose={closeCompletion}
           onCompleted={async () => {
             setShowCompletion(false)
+            setReviewEndPending(null)
             await router.invalidate()
+          }}
+        />
+      ) : null}
+      {showReview ? (
+        <ProjectReviewDialog
+          projectId={project.id}
+          projectRevision={project.revision}
+          onClose={closeReview}
+          onCompleted={async () => {
+            setShowReview(false)
+            await router.invalidate()
+          }}
+          onEndPending={(pending) => {
+            setShowReview(false)
+            setReviewEndPending(pending)
+            setShowCompletion(true)
           }}
         />
       ) : null}

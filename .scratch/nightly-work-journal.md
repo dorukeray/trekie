@@ -882,3 +882,38 @@ files green, one merged work report.
 ### Frontier after 20
 - Unblocked: Tickets 21, 22, 23, 31, and 33.
 - Ticket 34 remains blocked by Ticket 33.
+
+---
+
+## 2026-08-06 — Ticket 22 closed
+
+### Ticket 22 — Run Project Review when work drifts ✅ done
+- Added `project-review` domain rules and tests for the six drift entry reasons,
+  valid Continue next action, Pause restart condition/Review date, scope-change
+  result, and explicit Completed/Abandoned End outcomes.
+- Added owner-scoped durable `project_reviews` persistence with Project and
+  Review revision snapshots; generated migration `0021_complex_blade.sql`.
+- Added Project Review context and mutations. Context includes definition of
+  done, Task progress, Questions, Decisions, Dependencies, and recent progress.
+  Continue/Pause apply only after explicit confirmation; End first stores an
+  end proposal and then uses the existing completion record. Stale Project or
+  Review revisions reject without mutation.
+- Added accessible Project Review dialog from Project current state, with
+  focus entry/restoration, keyboard trap, loading/error recovery, explicit
+  decision controls, and End handoff.
+- Added `e2e/project-review.spec.ts` covering Continue, Pause with reload, and
+  End with terminal readback and the no-status-change-before-confirmation
+  boundary.
+
+### Gates
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 352/352.
+- `bun run --filter @trekie/web build` ✓; existing large-chunk warning remains.
+- Focused Project Review E2E ✓ 1/1; full E2E ✓ 60/60.
+- Fresh temporary database full reset and migrations 0000→0021 ✓.
+- `git diff --check` ✓.
+- Two-axis `/code-review` against `cda692a` ✓; no blocking standards/spec findings.
+
+### Next
+- Frontier recalculated: Tickets 23, 31, and 33 are unblocked; Ticket 34
+  remains blocked by Ticket 33.

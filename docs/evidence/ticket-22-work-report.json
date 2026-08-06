@@ -1,0 +1,116 @@
+{
+  "summary": "Implemented a durable Project Review that surfaces drift context and requires an explicit Continue, Pause, or End decision without silently changing Project status.",
+  "work_kinds": ["implementation", "persistence", "ui", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added Project Review domain rules for drift triggers, valid next actions, pause continuity, scope changes, and terminal outcomes.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/project-review.ts", "api/src/domain/project-review.test.ts"],
+      "user_visible_effect": "Continue, Pause, and End cannot be confirmed without the continuity data their choice requires."
+    },
+    {
+      "summary": "Added owner-scoped project_reviews persistence and Project + Review revision guards, with migration 0021.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0021_complex_blade.sql", "api/src/trpc/project-review-data.ts", "api/src/trpc/routers/project-review.ts"],
+      "user_visible_effect": "Review context and decisions survive reload, while stale or foreign mutations are rejected without overwriting current Project state."
+    },
+    {
+      "summary": "Added the accessible Project Review dialog and explicit End handoff to the existing completion record.",
+      "kind": "ui",
+      "affected_refs": ["web/src/components/project-review-dialog.tsx", "web/src/routes/projects/$projectId.tsx", "web/src/components/project-completion-dialog.tsx"],
+      "user_visible_effect": "The Project page can show current definition of done, progress, Questions, Decisions, and Dependencies before a user-confirmed lifecycle decision."
+    },
+    {
+      "summary": "Added a real-browser Project Review journey for Continue, Pause, and End.",
+      "kind": "verification",
+      "affected_refs": ["e2e/project-review.spec.ts"],
+      "user_visible_effect": "The three review outcomes and reload-durable continuity are proven through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "End stores a durable end proposal first and uses the existing Project completion record as the final status boundary.",
+      "rationale": "Ticket 22 requires Completed or Abandoned, while Ticket 12 already governs result, lessons, Artifact, and unfinished-Task disposition; reusing that boundary prevents a thin terminal mutation.",
+      "alternatives": ["Duplicate completion fields in Project Review", "Change status immediately when End is selected"],
+      "consequences": "The Project remains unchanged while the user enters the final record, and the review is resumable if the completion dialog is dismissed.",
+      "reversal_conditions": "A later product decision can add a dedicated Project Review completion surface only if it preserves the existing final-record requirements and stale guards."
+    },
+    {
+      "statement": "Project Review snapshots the Project revision at entry and requires both Project and Review revisions at finalization.",
+      "rationale": "The review may stay open while Questions, Decisions, Dependencies, or next actions change; newer state must never be overwritten by an older review tab.",
+      "alternatives": ["Trust the latest Project row without a stale check", "Lock the Project while Review is open"],
+      "consequences": "Stale reviews recover through reload instead of silently applying an obsolete decision, while ordinary Project editing remains available.",
+      "reversal_conditions": "If a future collaboration model introduces server-side conflict merging, it must retain explicit ownership and revision conflict visibility."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/project-review.test.ts",
+      "summary": "Focused Project Review domain suite passed 7/7."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 352/352."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "e2e",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/project-review.spec.ts --reporter=line",
+      "summary": "Focused Project Review browser journey passed 1/1, covering Continue, Pause with reload, End handoff, explicit confirmation, and terminal readback.",
+      "evidence_refs": ["e2e/project-review.spec.ts"]
+    },
+    {
+      "method": "e2e",
+      "result": "passed",
+      "command": "bun run test:e2e --reporter=line",
+      "summary": "Full Playwright suite passed 60/60."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains."
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "reset public and drizzle schemas in isolated temporary database; run bun run db:migrate against that database",
+      "summary": "Fresh full-reset migrations 0000 through 0021 applied cleanly, including project_reviews."
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "two-axis /code-review against cda692a",
+      "summary": "No blocking standards or Ticket 22 specification findings remained.",
+      "evidence_refs": [".scratch/ticket-22-code-review.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "review",
+      "title": "Ticket 22 two-axis code review",
+      "description": "Standards and Project Review specification review against the Ticket 21 frontier.",
+      "refs": [".scratch/ticket-22-code-review.md"]
+    }
+  ],
+  "future_items": []
+}

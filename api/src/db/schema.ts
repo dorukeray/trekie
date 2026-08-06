@@ -147,6 +147,32 @@ export const weeklyReviewCommitmentDispositionEnum = pgEnum(
   ['active', 'paused', 'dropped', 'waiting', 'blocked', 'at_risk'],
 )
 
+/** Project Review lifecycle: a saved review stays resumable until finalized. */
+export const projectReviewStatusEnum = pgEnum('project_review_status', [
+  'in_progress',
+  'completed',
+])
+
+export const projectReviewDecisionEnum = pgEnum('project_review_decision', [
+  'continue',
+  'pause',
+  'end',
+])
+
+export const projectReviewTriggerEnum = pgEnum('project_review_trigger', [
+  'scope',
+  'assumptions',
+  'deadline',
+  'health',
+  'decision',
+  'next_action',
+])
+
+export const projectReviewEndOutcomeEnum = pgEnum('project_review_end_outcome', [
+  'completed',
+  'abandoned',
+])
+
 export type DailyReviewTomorrowProposal = {
   outcome: string
   firstTask: string
@@ -867,6 +893,54 @@ export const weeklyReviewCommitments = pgTable(
     index('weekly_review_commitments_review_idx').on(table.reviewId),
     index('weekly_review_commitments_owner_idx').on(table.ownerId),
     index('weekly_review_commitments_project_idx').on(table.projectId),
+  ],
+)
+
+/**
+ * A durable, owner-scoped Project Review. It stores the user's reassessment
+ * before applying a lifecycle transition; Project status changes happen only
+ * when the review is explicitly finalized.
+ */
+export const projectReviews = pgTable(
+  'project_reviews',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** Project revision observed when this review was entered. */
+    projectRevision: integer('project_revision').notNull(),
+    trigger: projectReviewTriggerEnum('trigger').notNull(),
+    status: projectReviewStatusEnum('status').notNull().default('in_progress'),
+    decision: projectReviewDecisionEnum('decision'),
+    revisedResult: text('revised_result'),
+    centralBlocker: text('central_blocker'),
+    removedScope: text('removed_scope'),
+    nextAction: text('next_action'),
+    restartCondition: text('restart_condition'),
+    reviewDate: text('review_date'),
+    endOutcome: projectReviewEndOutcomeEnum('end_outcome'),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('project_reviews_project_idx').on(table.projectId),
+    index('project_reviews_owner_idx').on(table.ownerId),
+    index('project_reviews_status_idx').on(table.status),
   ],
 )
 
@@ -1620,6 +1694,7 @@ export type DailyReviewOpenLoop = typeof dailyReviewOpenLoops.$inferSelect
 export type WeeklyReview = typeof weeklyReviews.$inferSelect
 export type WeeklyReviewProcessItem = typeof weeklyReviewProcessItems.$inferSelect
 export type WeeklyReviewCommitment = typeof weeklyReviewCommitments.$inferSelect
+export type ProjectReview = typeof projectReviews.$inferSelect
 export type Blocker = typeof blockers.$inferSelect
 export type Workstream = typeof workstreams.$inferSelect
 export type Task = typeof tasks.$inferSelect
