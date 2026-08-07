@@ -22,6 +22,7 @@ import {
   validateInterventionApplication,
 } from '../../domain/blocked.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 /** The user's current session view (FOCUS-01, FOCUS-06). */
 export type ActiveFocusView = {
@@ -710,6 +711,7 @@ export const focusRouter = t.router({
       }
 
       const priorAction = await currentNextAction(project.id)
+      const closedAt = new Date()
 
       await db.transaction(async (tx) => {
         await tx.insert(sessionCloses).values({
@@ -724,7 +726,7 @@ export const focusRouter = t.router({
 
         await tx
           .update(focusSessions)
-          .set({ state: 'closed', endedAt: new Date(), updatedAt: new Date() })
+          .set({ state: 'closed', endedAt: closedAt, updatedAt: closedAt })
           .where(eq(focusSessions.id, session.id))
 
         if (
@@ -738,6 +740,23 @@ export const focusRouter = t.router({
           await tx.insert(nextActions).values({
             projectId: project.id,
             action: close.close.nextAction,
+          })
+        }
+
+        if (close.close.result === 'meaningful_progress' || close.close.result === 'completed') {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'meaningful_focus',
+            sourceType: 'focus_session',
+            sourceId: session.id,
+            occurredAt: closedAt,
+          })
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'project_advancement',
+            sourceType: 'focus_session',
+            sourceId: session.id,
+            occurredAt: closedAt,
           })
         }
       })

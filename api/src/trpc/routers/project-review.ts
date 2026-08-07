@@ -16,6 +16,7 @@ import {
   loadProjectReviewContext,
   loadValidNextAction,
 } from '../project-review-data.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 const startInput = z.object({
   projectId: z.string(),
@@ -221,6 +222,22 @@ export const projectReviewRouter = t.router({
           .returning({ id: projectReviews.id })
         if (!updatedReview) {
           throw new TRPCError({ code: 'CONFLICT', message: 'This Project Review changed. Reload before finalizing.' })
+        }
+        await recordProgressEvent(tx, {
+          ownerId: ctx.auth.user.id,
+          eventType: 'review',
+          sourceType: 'project_review',
+          sourceId: review.id,
+          occurredAt: now,
+        })
+        if (draft.removedScope) {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'scope_reduction',
+            sourceType: 'project_review',
+            sourceId: review.id,
+            occurredAt: now,
+          })
         }
       })
 

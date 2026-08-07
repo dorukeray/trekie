@@ -531,3 +531,20 @@ Evidence: `docs/evidence/ticket-20-work-report.json`; focused E2E:
 
 ### Next
 - Frontier after 21: 22, 23, 31, and 33. Ticket 34 remains blocked by 33.
+
+## Ticket 23 completion record
+
+Ticket 23 is complete. Progress leads with completed Projects and Artifacts,
+followed by non-punitive Momentum, concrete Skill evidence, and explained XP.
+Meaningful Focus, Project advancement/completion, Decisions, Artifacts,
+Reviews, scope reduction, return, and Recovery events are persisted with
+owner/idempotency guards. Task creation and app opening do not award XP;
+Momentum declines gradually and Recovery does not reset it. Active Focus has no
+progression UI.
+
+Evidence: `docs/evidence/ticket-23-work-report.json`; focused E2E:
+`e2e/progress.spec.ts`; full E2E 61/61; review:
+`.scratch/ticket-23-code-review.md`.
+
+### Next
+- Frontier after 23: Tickets 24, 31, and 33. Ticket 34 remains blocked by 33.

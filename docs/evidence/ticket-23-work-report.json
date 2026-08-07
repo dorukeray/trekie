@@ -1,0 +1,124 @@
+{
+  "summary": "Implemented a durable, Artifact-first Progress surface with explained XP, gradual non-punitive Momentum, and concrete Skill evidence.",
+  "work_kinds": ["implementation", "persistence", "ui", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added owner-scoped progress profiles, idempotent progress events, Skills, and Skill evidence with migration 0022.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0022_married_falcon.sql", "api/src/trpc/progress-store.ts"],
+      "user_visible_effect": "Progress survives reload and records only explainable, evidence-bearing work with owner and duplicate-event guards."
+    },
+    {
+      "summary": "Integrated allowed progress events into Focus close, Project completion and Artifact creation, Decisions, Reviews, Project Review scope/return paths, and Recovery progress.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/progress.ts", "api/src/trpc/routers/focus.ts", "api/src/trpc/routers/projects.ts", "api/src/trpc/routers/questions.ts", "api/src/trpc/routers/review.ts", "api/src/trpc/routers/weekly-review.ts", "api/src/trpc/routers/project-review.ts", "api/src/trpc/routers/plans.ts"],
+      "user_visible_effect": "Meaningful work can earn explained XP and Momentum change; Task creation and opening the app do not. Momentum declines gradually and Recovery Mode is not a destructive reset."
+    },
+    {
+      "summary": "Added the Progress route as a secondary More destination with Artifact and completed Project prominence, Momentum copy, evidence-linked Skills, and XP explanations.",
+      "kind": "ui",
+      "affected_refs": ["web/src/routes/progress.tsx", "web/src/components/app-shell.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "The durable record of completed work leads the page, and Active Focus contains no progression or gamification UI."
+    },
+    {
+      "summary": "Added a real-browser vertical journey covering prohibited XP, explained Focus and completion XP, Momentum change, Artifact prominence, Skill evidence, and reload durability.",
+      "kind": "verification",
+      "affected_refs": ["api/src/domain/progress.test.ts", "e2e/progress.spec.ts", ".scratch/ticket-23-progress.png"],
+      "user_visible_effect": "The Ticket 23 contract is proven through the actual signup, Project, Focus, completion, Progress, and reload surfaces."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Progress events are immutable, explained, owner-scoped, and idempotent by event type, source type, and source id.",
+      "rationale": "The same real-world mutation can be retried without awarding duplicate XP, while the Progress page remains an inspectable history rather than an opaque counter.",
+      "alternatives": ["Recompute XP from current rows", "Allow a client to submit arbitrary XP"],
+      "consequences": "Existing mutation boundaries remain the source of Progress evidence, and future event types must be added explicitly to the domain vocabulary.",
+      "reversal_conditions": "A future event-sourcing decision could replace the table, but it must preserve owner scoping, explanations, idempotency, and historical readback."
+    },
+    {
+      "statement": "Artifacts and completed Projects are rendered before Momentum, Skills, and XP detail.",
+      "rationale": "M05 and Ticket 23 make tangible work the primary evidence of progress; gamified descriptors remain contextual and non-essential.",
+      "alternatives": ["Lead with XP and level", "Use a dashboard grid with equal visual weight"],
+      "consequences": "The Progress page reinforces inspectable outcomes and keeps Active Focus free of progression UI.",
+      "reversal_conditions": "Only a later product decision changing the Progress information hierarchy should move these sections."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/progress.test.ts",
+      "summary": "Focused Progress domain suite passed 4/4, covering allowed/prohibited XP, event vocabulary, gradual decay, and Recovery behavior."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 356/356."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "e2e",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/progress.spec.ts --reporter=line",
+      "summary": "Focused Progress browser journey passed 1/1, proving Artifact ordering, prohibited and explained XP, Momentum change, Focus isolation, Skill evidence, and reload durability.",
+      "evidence_refs": ["e2e/progress.spec.ts", ".scratch/ticket-23-progress.png"]
+    },
+    {
+      "method": "e2e",
+      "result": "passed",
+      "command": "bun run test:e2e -- --reporter=line",
+      "summary": "Full Playwright suite passed 61/61."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains."
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "reset an isolated temporary database and run bun run db:migrate against it",
+      "summary": "Fresh full-reset migrations 0000 through 0022 applied cleanly."
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "two-axis /code-review against 6f4ed9f",
+      "summary": "No blocking standards or Ticket 23 specification findings remained after review.",
+      "evidence_refs": [".scratch/ticket-23-code-review.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "kind": "review",
+      "title": "Ticket 23 two-axis code review",
+      "description": "Standards and Artifact-first Progress specification review against the Ticket 22 frontier.",
+      "refs": [".scratch/ticket-23-code-review.md"]
+    },
+    {
+      "kind": "visual-evidence",
+      "title": "Artifact-first Progress browser capture",
+      "description": "Full-page capture after completing a Project with an Artifact and linking concrete Skill evidence.",
+      "refs": [".scratch/ticket-23-progress.png"]
+    }
+  ],
+  "future_items": [
+    "A later ticket can add richer derived Skill summaries without changing the evidence-first contract."
+  ]
+}

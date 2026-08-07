@@ -13,6 +13,7 @@ import {
 } from '../../domain/review.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 import { loadDailyReviewSnapshot } from '../review-data.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 const dateInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const proposalInput = z.object({
@@ -159,6 +160,16 @@ export const reviewRouter = t.router({
               }
             }),
           )
+        }
+
+        if (input.close) {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'review',
+            sourceType: 'daily_review',
+            sourceId: review.id,
+            occurredAt: now,
+          })
         }
       })
 

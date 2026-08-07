@@ -26,6 +26,7 @@ import {
   validateCommitmentInputs,
   validateProcessInputs,
 } from '../weekly-review-rules.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 const weekInput = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 const planInput = z.object({
@@ -208,6 +209,16 @@ export const weeklyReviewRouter = t.router({
               updatedAt: now,
             }
           }))
+        }
+
+        if (input.commit) {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'review',
+            sourceType: 'weekly_review',
+            sourceId: reviewId,
+            occurredAt: now,
+          })
         }
       })
 

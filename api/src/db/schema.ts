@@ -173,6 +173,21 @@ export const projectReviewEndOutcomeEnum = pgEnum('project_review_end_outcome', 
   'abandoned',
 ])
 
+/** Evidence-bearing Progress event vocabulary (M14 §13.4; Ticket 23). */
+export const progressEventTypeEnum = pgEnum('progress_event_type', [
+  'meaningful_focus',
+  'project_advancement',
+  'project_completion',
+  'return_after_disruption',
+  'scope_reduction',
+  'decision',
+  'artifact',
+  'review',
+  'recovery_progress',
+])
+
+export const skillStatusEnum = pgEnum('skill_status', ['active', 'archived'])
+
 export type DailyReviewTomorrowProposal = {
   outcome: string
   firstTask: string
@@ -1678,6 +1693,150 @@ export const contextSuggestionDismissals = pgTable(
   ],
 )
 
+/**
+ * Owner-scoped Progress totals. Momentum is deliberately a bounded, gradual
+ * signal, not a streak or a prerequisite for any product capability.
+ */
+export const progressProfiles = pgTable(
+  'progress_profiles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .unique()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    xp: integer('xp').notNull().default(0),
+    momentum: integer('momentum').notNull().default(50),
+    lastMeaningfulAt: timestamp('last_meaningful_at', { withTimezone: true }),
+  },
+  (table) => [index('progress_profiles_owner_idx').on(table.ownerId)],
+)
+
+/**
+ * Explainable, idempotent Progress evidence. The source is always visible so
+ * XP cannot become an unexplained counter or be earned by opening the app.
+ */
+export const progressEvents = pgTable(
+  'progress_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    eventType: progressEventTypeEnum('event_type').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: text('source_id').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    explanation: text('explanation').notNull(),
+    xp: integer('xp').notNull(),
+    momentumBefore: integer('momentum_before').notNull(),
+    momentumAfter: integer('momentum_after').notNull(),
+    momentumChange: integer('momentum_change').notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('progress_events_owner_idempotency_unique').on(
+      table.ownerId,
+      table.idempotencyKey,
+    ),
+    index('progress_events_owner_occurred_idx').on(
+      table.ownerId,
+      table.occurredAt,
+    ),
+  ],
+)
+
+/** A user-defined Skill whose detail is backed by linked evidence records. */
+export const skills = pgTable(
+  'skills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    name: text('name').notNull(),
+    description: text('description'),
+    evidenceSummary: text('evidence_summary'),
+    status: skillStatusEnum('status').notNull().default('active'),
+  },
+  (table) => [
+    uniqueIndex('skills_owner_name_unique').on(table.ownerId, table.name),
+    index('skills_owner_idx').on(table.ownerId),
+  ],
+)
+
+/** A concrete Project, Artifact, Decision, Focus, or Review supporting a Skill. */
+export const skillEvidence = pgTable(
+  'skill_evidence',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    skillId: uuid('skill_id')
+      .notNull()
+      .references(() => skills.id, { onDelete: 'cascade' }),
+    evidenceType: text('evidence_type').notNull(),
+    evidenceId: text('evidence_id').notNull(),
+    summary: text('summary').notNull(),
+    strength: text('strength').notNull().default('observed'),
+    occurredAt: timestamp('occurred_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('skill_evidence_unique').on(
+      table.ownerId,
+      table.skillId,
+      table.evidenceType,
+      table.evidenceId,
+    ),
+    index('skill_evidence_skill_idx').on(table.skillId),
+    index('skill_evidence_owner_idx').on(table.ownerId),
+  ],
+)
+
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
@@ -1710,3 +1869,7 @@ export type ProjectFile = typeof projectFiles.$inferSelect
 export type Topic = typeof topics.$inferSelect
 export type ContextSuggestionDismissal =
   typeof contextSuggestionDismissals.$inferSelect
+export type ProgressProfile = typeof progressProfiles.$inferSelect
+export type ProgressEvent = typeof progressEvents.$inferSelect
+export type Skill = typeof skills.$inferSelect
+export type SkillEvidence = typeof skillEvidence.$inferSelect

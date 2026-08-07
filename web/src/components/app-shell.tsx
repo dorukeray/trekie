@@ -102,6 +102,21 @@ export function AppShell({
     </ul>
   )
 
+  const moreNav = (
+    <details className="mt-2 px-1">
+      <summary className="min-h-[44px] cursor-pointer py-3 text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+        More
+      </summary>
+      <Link
+        to="/progress"
+        className={navLink}
+        activeProps={{ 'aria-current': 'page' }}
+      >
+        Progress
+      </Link>
+    </details>
+  )
+
   return (
     <div className={hideNav ? 'flex min-h-screen flex-col' : 'flex min-h-screen flex-col pb-20 md:pb-0 xl:flex-row'}>
       <header className="hidden min-h-screen shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] xl:flex xl:w-[232px]">
@@ -119,7 +134,7 @@ export function AppShell({
           </button>
         </div>
 
-        {!hideNav ? <nav aria-label="Primary" className="px-4 pb-4">{primaryNav}</nav> : null}
+        {!hideNav ? <nav aria-label="Primary" className="px-4 pb-4">{primaryNav}{moreNav}</nav> : null}
 
         {/*
           RESP-01: nothing essential is desktop-only, so the account block stays
@@ -161,7 +176,7 @@ export function AppShell({
         </div>
         {navOpen ? (
           <div id="compact-primary-navigation" className="border-t border-[var(--color-border)] px-4 py-3">
-            {!hideNav ? <nav aria-label="Primary">{primaryNav}</nav> : null}
+            {!hideNav ? <nav aria-label="Primary">{primaryNav}{moreNav}</nav> : null}
             <div className="mt-3 border-t border-[var(--color-border)] pt-3">
               <p className="truncate text-[length:var(--text-xs)] text-[var(--color-text-muted)]">{email}</p>
               <button

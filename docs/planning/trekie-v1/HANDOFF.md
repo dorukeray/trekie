@@ -3,7 +3,7 @@
 **Audience:** implementation agents working in the Trekie repository  
 **Status:** ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 24 — Connect Projects to Goals and Areas](./issues/24-projects-goals-areas.md), [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md), and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -24,7 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 20, 21, and 22 are done; Tickets 23, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 20, 21, 22, and 23 are done; Tickets 24, 31, and 33 are the current frontier — the only tickets whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -307,9 +307,10 @@ Start only (all unblocked — blockers done):
 1. [Ticket 20 — Daily Review and close day](./issues/20-daily-review-close-day.md) (needs 04, 07, 08) ✅ done
 2. [Ticket 21 — Weekly Review and commitments](./issues/21-weekly-review-commitments.md) (needs 13, 18, 20) ✅ done
 3. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10) ✅ done
-4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12)
-5. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08)
-6. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
+4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12) ✅ done
+5. [Ticket 24 — Connect Projects to Goals and Areas](./issues/24-projects-goals-areas.md) (needs 08, 23)
+6. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08)
+7. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
 
 These tickets do not block one another and their implementation areas are
 independent (Recovery Today, Daily Review, Project Review,
@@ -377,6 +378,24 @@ every consequential transition, and activity history records the outcome.
 
 Evidence: [`docs/evidence/ticket-22-work-report.json`](../evidence/ticket-22-work-report.json);
 focused E2E: `e2e/project-review.spec.ts`; full E2E 60/60.
+
+## Ticket 23 completion record
+
+Progress now leads with durable Artifacts and completed Projects, then shows
+non-punitive Momentum, evidence-linked Skills, and explained XP detail. Allowed
+progress events are recorded idempotently through real Focus, Project
+completion, Decision, Artifact, Review, scope-reduction, return, and Recovery
+flows. Task creation and app opening do not create XP. Momentum decays by a
+small daily amount, never resets destructively, and Recovery progress can
+preserve it. Active Focus contains no progression or gamification UI.
+
+Evidence: [`docs/evidence/ticket-23-work-report.json`](../evidence/ticket-23-work-report.json);
+focused E2E: `e2e/progress.spec.ts`; full E2E 61/61.
+
+### Next frontier
+
+Ticket 24 is now unblocked alongside Tickets 31 and 33. Ticket 34 remains
+blocked by Ticket 33.
 
 The early continuity chain is:
 

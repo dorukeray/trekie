@@ -51,6 +51,7 @@ import {
   validateRecoveryDecision,
 } from '../../domain/recovery.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 /**
  * Today plan views (M05 §4.2). A plan is never a plan until accepted: the
@@ -975,6 +976,23 @@ export const plansRouter = t.router({
             projectId: project.id,
             type: 'status_change',
             description: `Status changed to ${nextStatus} from Recovery Today`,
+          })
+        }
+
+        if (validation.action === 'continue' || validation.action === 'reduce') {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'recovery_progress',
+            sourceType: 'recovery_project',
+            sourceId: project.id,
+            occurredAt: changedAt,
+          })
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'return_after_disruption',
+            sourceType: 'recovery_project',
+            sourceId: project.id,
+            occurredAt: changedAt,
           })
         }
       })

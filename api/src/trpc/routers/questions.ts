@@ -11,6 +11,7 @@ import {
   validateQuestionDraft,
 } from '../../domain/questions.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 export type QuestionResult = { ok: true; questionId: string }
 
@@ -247,6 +248,13 @@ export const questionsRouter = t.router({
             .where(eq(questions.id, question.id))
         }
 
+        await recordProgressEvent(tx, {
+          ownerId: ctx.auth.user.id,
+          eventType: 'decision',
+          sourceType: 'decision',
+          sourceId: inserted.id,
+        })
+
         return inserted
       })
 
@@ -329,6 +337,13 @@ export const questionsRouter = t.router({
             updatedAt: new Date(),
           })
           .where(eq(decisions.id, prior.id))
+
+        await recordProgressEvent(tx, {
+          ownerId: ctx.auth.user.id,
+          eventType: 'decision',
+          sourceType: 'decision',
+          sourceId: inserted.id,
+        })
 
         return inserted
       })

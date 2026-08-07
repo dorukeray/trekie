@@ -28,6 +28,7 @@ import {
 } from '../../domain/tasks.ts'
 import { validateProjectCompletion } from '../../domain/completion.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import { recordProgressEvent } from '../progress-store.ts'
 
 export type ProjectResult = { ok: true; projectId: string }
 
@@ -587,6 +588,7 @@ export const projectsRouter = t.router({
             lessons: input.artifact.lessons?.trim() || null,
           }
         : null
+      let createdArtifactId: string | null = null
 
       await db.transaction(async (tx) => {
         const projectWhere = projectReview && input.expectedProjectRevision !== undefined
@@ -625,7 +627,7 @@ export const projectsRouter = t.router({
           )
 
         if (trimmedArtifact) {
-          await tx.insert(artifacts).values({
+          const [createdArtifact] = await tx.insert(artifacts).values({
             ownerId: ctx.auth.user.id,
             projectId: project.id,
             title: trimmedArtifact.title,
@@ -637,7 +639,8 @@ export const projectsRouter = t.router({
             file: trimmedArtifact.file,
             lessons: trimmedArtifact.lessons,
             status: 'complete',
-          })
+          }).returning({ id: artifacts.id })
+          createdArtifactId = createdArtifact?.id ?? null
         }
 
         for (const disposition of input.taskDispositions) {
@@ -675,6 +678,25 @@ export const projectsRouter = t.router({
           createdAt: completedAt,
         })
 
+        if (input.outcome === 'completed') {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'project_completion',
+            sourceType: 'project',
+            sourceId: project.id,
+            occurredAt: completedAt,
+          })
+        }
+        if (createdArtifactId) {
+          await recordProgressEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'artifact',
+            sourceType: 'artifact',
+            sourceId: createdArtifactId,
+            occurredAt: completedAt,
+          })
+        }
+
         if (projectReview) {
           const [updatedReview] = await tx
             .update(projectReviews)
@@ -700,18 +722,10 @@ export const projectsRouter = t.router({
         }
       })
 
-      const createdArtifact = trimmedArtifact
-        ? await db.query.artifacts.findFirst({
-            where: (row, { eq, and }) =>
-              and(eq(row.projectId, project.id), eq(row.completionDate, completedAt)),
-            columns: { id: true },
-          })
-        : null
-
       return {
         ok: true,
         projectId: project.id,
-        artifactId: createdArtifact?.id ?? null,
+        artifactId: createdArtifactId,
       }
     }),
 

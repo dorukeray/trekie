@@ -917,3 +917,38 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Tickets 23, 31, and 33 are unblocked; Ticket 34
   remains blocked by Ticket 33.
+
+---
+
+## 2026-08-07 — Ticket 23 closed
+
+### Ticket 23 — Put Artifact-first Progress on the real surface ✅ done
+- Added private, owner-scoped Progress persistence for explainable XP,
+  gradual Momentum, Skills, and concrete Skill evidence.
+- Progress presents Artifacts and completed Projects before Momentum, Skills,
+  and XP detail. Active Focus remains free of progression/gamification UI.
+- Only meaningful work events can create XP; Task creation and app opening are
+  explicitly excluded. Focus, Project completion/Artifact creation, Decisions,
+  Reviews, scope reduction, return, and Recovery integrations are idempotent.
+- Added a browser journey proving prohibited XP stays absent, allowed XP is
+  explained, Momentum changes, Artifacts lead the page, and Skill evidence
+  survives reload.
+
+### Gates
+- `bun run --filter @trekie/api test -- src/domain/progress.test.ts` ✓ 4/4.
+- `bun run test` ✓ 356/356.
+- `bun run typecheck` ✓.
+- Focused Progress E2E ✓ 1/1; full E2E ✓ 61/61.
+- Fresh temporary database migrations 0000→0022 ✓.
+- `bun run --filter @trekie/web build` ✓; existing large-chunk warning remains.
+- `git diff --check` ✓.
+- Two-axis `/code-review` against `6f4ed9f` ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-23-work-report.json`
+- `.scratch/ticket-23-code-review.md`
+- `.scratch/ticket-23-progress.png`
+
+### Next
+- Frontier recalculated: Tickets 24, 31, and 33 are unblocked. Ticket 34
+  remains blocked by Ticket 33.
