@@ -1,0 +1,168 @@
+{
+  "summary": "Implemented Ticket 24 end-to-end: private Goals and Areas now provide inspectable context for executable Projects, with explicit direct/inherited relations, evidence-derived progress, lifecycle isolation, and browser proof.",
+  "work_kinds": ["implementation", "persistence", "ui", "verification", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added Area and Goal persistence with universal object fields, lifecycle enums, owner foreign keys, Project relation columns, indexes, and migration 0023.",
+      "kind": "data",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0023_quiet_lorna_dane.sql", "api/drizzle/meta/0023_snapshot.json"],
+      "user_visible_effect": "Goals and Areas survive reload as private durable objects, while Project links remain explicit and independently revisioned."
+    },
+    {
+      "summary": "Added domain validation, direct/inherited Area relation resolution, and evidence-derived progress summaries.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/goals-areas.ts", "api/src/domain/goals-areas.test.ts", "api/src/trpc/goals-areas-data.ts"],
+      "user_visible_effect": "Progress states what linked Projects completed and what Artifact evidence exists without inventing percentages from activity."
+    },
+    {
+      "summary": "Added owner-scoped Goals/Areas queries and guarded create, lifecycle, and Project-link mutations, including expected-revision conflict handling.",
+      "kind": "security",
+      "affected_refs": ["api/src/trpc/routers/goals-areas.ts", "api/src/trpc/router.ts", "api/src/trpc/routers/projects.ts"],
+      "user_visible_effect": "Private objects are not disclosed across workspaces, stale writes remain recoverable, and hierarchy changes do not mutate Project commitments."
+    },
+    {
+      "summary": "Added Goals and Areas list/detail surfaces, creation forms, lifecycle controls, Project evidence cards, More navigation, and the Project hierarchy panel.",
+      "kind": "interface",
+      "affected_refs": ["web/src/routes/goals/index.tsx", "web/src/routes/goals/$goalId.tsx", "web/src/routes/areas/index.tsx", "web/src/routes/areas/$areaId.tsx", "web/src/components/project-hierarchy-panel.tsx", "web/src/components/hierarchy-forms.tsx"],
+      "user_visible_effect": "Users can create and inspect hierarchy objects, see progress evidence, link Projects directly or through Goals, and understand why an Area is direct or inherited."
+    },
+    {
+      "summary": "Added focused domain and browser coverage for creation, validation recovery, missing states, inherited/direct linking, progress, Today isolation, and hierarchy lifecycle preservation.",
+      "kind": "other",
+      "affected_refs": ["e2e/goals-areas.spec.ts", ".scratch/ticket-24-visual/", ".scratch/ticket-24-code-review.md"],
+      "user_visible_effect": "The complete Ticket 24 journey is exercised through real signup, capture, Project, Goal, Area, Today, and reload surfaces."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Projects store independent nullable Goal and direct Area relations; effective Area is inherited from the Goal only when the direct relation is absent.",
+      "rationale": "This keeps context explicit and inspectable while avoiding a competing abstract hierarchy or ambiguous precedence when a Project belongs to both.",
+      "alternatives": ["Make Area a transitive-only Goal property", "Create a generic hierarchy table"],
+      "consequences": "The UI can explain direct versus inherited context, and clearing a direct relation safely reveals the Goal-derived Area.",
+      "reversal_conditions": "Revisit only if a later shared-workspace model requires many-to-many context relations; preserve owner and revision semantics when doing so."
+    },
+    {
+      "statement": "Goal and Area progress uses linked Project lifecycle evidence, valid Next Actions, and recorded Artifacts rather than app activity or arbitrary percentage fields.",
+      "rationale": "M14 and Ticket 23 require progress to remain explainable and grounded in actual work and durable outputs.",
+      "alternatives": ["Store a user-entered percentage", "Count page visits or activity records"],
+      "consequences": "An active Project can show useful evidence without claiming completion, and completed Projects/Artifacts remain inspectable after hierarchy lifecycle changes.",
+      "reversal_conditions": "Any richer summary must continue to expose its Project and Artifact evidence basis."
+    },
+    {
+      "statement": "Goals and Areas are secondary inspection surfaces and never become Today items merely because they are active.",
+      "rationale": "M05 and M17 preserve Today as an executable-work surface and prevent hierarchy from competing with commitments.",
+      "alternatives": ["Show active Goals in Today as reminders", "Auto-create Tasks from Goal status"],
+      "consequences": "Users navigate to Goals/Areas through More, while linked Project evidence and executable Next Actions remain available from the relevant surfaces.",
+      "reversal_conditions": "Only a later explicit Today contract may introduce a user-approved executable representation."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/goals-areas.test.ts",
+      "summary": "Focused domain tests passed 4/4 for validation, trimming, evidence-derived progress, and direct/inherited relation semantics.",
+      "evidence_refs": ["api/src/domain/goals-areas.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 360/360, including the new hierarchy domain suite."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "E2E_REUSE=true bun run test:e2e -- e2e/goals-areas.spec.ts --reporter=line",
+      "summary": "Focused Goals/Areas browser journey passed 2/2, covering creation, validation recovery, direct and inherited links, evidence, Today isolation, lifecycle changes, and not-found states.",
+      "evidence_refs": ["e2e/goals-areas.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "E2E_REUSE=true bun run test:e2e -- --reporter=line",
+      "summary": "Full Playwright suite passed 63/63 after the migration reset."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains."
+    },
+    {
+      "method": "build",
+      "result": "partial",
+      "command": "bun run build",
+      "summary": "The web build passed. The API browser-target build retains the documented pre-existing tls/perf_hooks failure from the monorepo build configuration."
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql ... DROP SCHEMA public/drizzle ...; bun run db:migrate",
+      "summary": "Full-reset migrations 0000 through 0023 applied cleanly to Postgres."
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "summary": "Fresh Goals, Areas, and Project captures were reviewed at 375, 768, and 1280 widths; labels, status text, relation explanations, wrapping, and hierarchy secondary placement are legible.",
+      "evidence_refs": [".scratch/ticket-24-visual/"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis /code-review against 72fab69",
+      "summary": "No blocking standards or Ticket 24 specification findings remained after final gates.",
+      "evidence_refs": [".scratch/ticket-24-code-review.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors were found."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 24 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-24-code-review.md",
+      "summary": "Direct standards/specification review against the Ticket 23 frontier; no blocking findings."
+    },
+    {
+      "title": "Goals, Areas, and Project visual matrix",
+      "type": "visual-evidence",
+      "reference": ".scratch/ticket-24-visual/",
+      "summary": "Fresh full-page browser captures for Goals, Areas, and Project at 375/768/1280 widths."
+    },
+    {
+      "title": "Ticket 24 browser journey",
+      "type": "e2e",
+      "reference": "e2e/goals-areas.spec.ts",
+      "summary": "Real-surface proof for hierarchy creation, evidence, direct/inherited relations, Today isolation, lifecycle preservation, and recovery states."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Use a Bun/server target for the API production bundle",
+      "description": "The root parallel build still invokes the API bundle with a browser target, which rejects postgres imports of tls and perf_hooks. The web production build is clean and this issue predates Ticket 24.",
+      "agent_priority": 2,
+      "priority_rationale": "It does not block the current web or E2E gate, but a production API bundle should have an explicit server target.",
+      "expected_value": "The root build becomes fully green and the API artifact matches its runtime.",
+      "consequence_if_ignored": "The documented API build warning remains and can obscure future build regressions.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "affected_refs": ["api/package.json"]
+    }
+  ]
+}

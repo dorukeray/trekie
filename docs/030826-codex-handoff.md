@@ -548,3 +548,36 @@ Evidence: `docs/evidence/ticket-23-work-report.json`; focused E2E:
 
 ### Next
 - Frontier after 23: Tickets 24, 31, and 33. Ticket 34 remains blocked by 33.
+
+## Ticket 24 completion record
+
+Ticket 24 is complete. Goals and Areas are now private, inspectable context
+surfaces with explicit lifecycle state. Goals store a desired result, reason,
+time horizon, success criteria, and status; Projects link to Goals and can also
+carry a direct Area. When no direct Area exists, the Project inherits the
+Goal's Area and the UI labels that relation explicitly.
+
+Goal and Area progress is derived from owner-scoped Project evidence, valid Next
+Actions, and recorded Artifacts. The hierarchy surfaces do not create Today
+work. Pausing a Goal or archiving an Area changes only that hierarchy object;
+the linked Project remains executable and its Next Action remains intact.
+
+### Gates
+
+- Focused Goal/Area domain tests: 4/4.
+- `bun run typecheck` ✓.
+- `bun run test` ✓ 360/360.
+- Full-reset migration 0000→0023 ✓.
+- Focused Goals/Areas E2E ✓ 2/2; full E2E ✓ 63/63.
+- Web production build ✓. Root build retains the pre-existing API
+  browser-target `tls`/`perf_hooks` failure.
+- Fresh Goals, Areas, and Project screenshots cover 375/768/1280.
+- Direct two-axis `/code-review` against `72fab69` ✓; no blocking findings.
+
+Evidence: `docs/evidence/ticket-24-work-report.json`; focused E2E:
+`e2e/goals-areas.spec.ts`; visual captures: `.scratch/ticket-24-visual/`;
+review: `.scratch/ticket-24-code-review.md`.
+
+### Current frontier after 24
+
+Tickets 31 and 33 are unblocked. Ticket 34 remains blocked by Ticket 33.

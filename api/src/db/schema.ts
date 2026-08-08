@@ -63,6 +63,17 @@ export const projectStatusEnum = pgEnum('project_status', [
   'abandoned',
 ])
 
+/** Persistent responsibility/domain lifecycle from Constitution §8.1. */
+export const areaStatusEnum = pgEnum('area_status', ['active', 'archived'])
+
+/** Goal lifecycle from M06 §5.2. Areas do not have a completion state. */
+export const goalStatusEnum = pgEnum('goal_status', [
+  'active',
+  'achieved',
+  'paused',
+  'abandoned',
+])
+
 /** The user's explicit definition-of-done check recorded at completion. */
 export const projectCompletionCheckEnum = pgEnum('project_completion_check', [
   'yes',
@@ -438,52 +449,136 @@ export const sourceRecords = pgTable(
 )
 
 /**
- * A finite effort intended to produce a concrete result (Constitution §8.3).
- * Ticket 02 creates Projects from Captures; direct creation is a later ticket.
+ * A persistent responsibility or domain. Areas group Goals and Projects but
+ * never become executable work or acquire a completion state.
  */
-export const projects = pgTable('projects', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  /** The owning user (Better Auth `user` table). See captures.ownerId. */
-  ownerId: text('owner_id')
-    .notNull()
-    .references(() => user.id, { onDelete: 'cascade' }),
+export const areas = pgTable(
+  'areas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
 
-  // --- M06 §5.1 universal object fields ---
-  visibility: visibilityEnum('visibility').notNull().default('private'),
-  sharedProjectId: uuid('shared_project_id'),
-  origin: originEnum('origin').notNull().default('user'),
-  revision: integer('revision').notNull().default(1),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  deletedAt: timestamp('deleted_at', { withTimezone: true }),
-  archivedAt: timestamp('archived_at', { withTimezone: true }),
+    // --- M06 §5.1 universal object fields ---
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
 
-  // --- Project fields (M06 §5.1; M05 §4.13) ---
-  name: text('name').notNull(),
-  /** Why the result matters. */
-  purpose: text('purpose').notNull(),
-  desiredResult: text('desired_result').notNull(),
-  definitionOfDone: text('definition_of_done').notNull(),
-  status: projectStatusEnum('status').notNull().default('planned'),
-  /** Human reason when Blocked, Waiting, or Paused (PROJECT-03). */
-  statusReason: text('status_reason'),
-  /** Completion record (Ticket 12). These fields remain inspectable forever. */
-  completionCheck: projectCompletionCheckEnum('completion_check'),
-  completionResult: text('completion_result'),
-  finalSummary: text('final_summary'),
-  lessons: text('lessons'),
-  completedAt: timestamp('completed_at', { withTimezone: true }),
-  /** Provenance: the unchanged Capture this Project was created from. */
-  captureId: uuid('capture_id').references(() => captures.id, {
-    onDelete: 'set null',
-  }),
-  /** Provenance: a Note conversion retains its source Note backlink. */
-  sourceNoteId: uuid('source_note_id'),
-})
+    name: text('name').notNull(),
+    description: text('description'),
+    status: areaStatusEnum('status').notNull().default('active'),
+  },
+  (table) => [
+    index('areas_owner_idx').on(table.ownerId),
+    index('areas_status_idx').on(table.status),
+  ],
+)
+
+/** A desired outcome that can be advanced by explicit Project evidence. */
+export const goals = pgTable(
+  'goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // --- M06 §5.1 universal object fields ---
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    desiredResult: text('desired_result').notNull(),
+    reason: text('reason').notNull(),
+    timeHorizon: text('time_horizon').notNull(),
+    successCriteria: text('success_criteria').notNull(),
+    status: goalStatusEnum('status').notNull().default('active'),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    index('goals_owner_idx').on(table.ownerId),
+    index('goals_area_idx').on(table.areaId),
+    index('goals_status_idx').on(table.status),
+  ],
+)
+
+/**
+ * A finite effort intended to produce a concrete result (Constitution §8.3).
+ * Ticket 02 creates Projects from Captures; hierarchy links are explicit and
+ * remain separate from executable Project work.
+ */
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The owning user (Better Auth `user` table). See captures.ownerId. */
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // --- M06 §5.1 universal object fields ---
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    // --- Project fields (M06 §5.1; M05 §4.13) ---
+    name: text('name').notNull(),
+    /** Why the result matters. */
+    purpose: text('purpose').notNull(),
+    desiredResult: text('desired_result').notNull(),
+    definitionOfDone: text('definition_of_done').notNull(),
+    status: projectStatusEnum('status').notNull().default('planned'),
+    /** Human reason when Blocked, Waiting, or Paused (PROJECT-03). */
+    statusReason: text('status_reason'),
+    /** Completion record (Ticket 12). These fields remain inspectable forever. */
+    completionCheck: projectCompletionCheckEnum('completion_check'),
+    completionResult: text('completion_result'),
+    finalSummary: text('final_summary'),
+    lessons: text('lessons'),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    /** Explicit hierarchy relation; Goal and direct Area are independent. */
+    goalId: uuid('goal_id').references(() => goals.id, { onDelete: 'set null' }),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+    /** Provenance: the unchanged Capture this Project was created from. */
+    captureId: uuid('capture_id').references(() => captures.id, {
+      onDelete: 'set null',
+    }),
+    /** Provenance: a Note conversion retains its source Note backlink. */
+    sourceNoteId: uuid('source_note_id'),
+  },
+  (table) => [
+    index('projects_goal_idx').on(table.goalId),
+    index('projects_area_idx').on(table.areaId),
+  ],
+)
 
 /**
  * The concrete result produced by a Project (M06 §5.2; Ticket 12). An
@@ -1842,6 +1937,8 @@ export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
 export type CaptureSuggestion = typeof captureSuggestions.$inferSelect
 export type SourceRecord = typeof sourceRecords.$inferSelect
+export type Area = typeof areas.$inferSelect
+export type Goal = typeof goals.$inferSelect
 export type Project = typeof projects.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect

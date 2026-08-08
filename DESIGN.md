@@ -78,6 +78,31 @@ minimum action targets.
 - **States:** awaiting approval, activating, cancelled.
 - **Accessibility:** approval is explicit and no commitment is created before it.
 
+### Hierarchy evidence card
+
+- **Structure:** desired Goal result or Area name, lifecycle label, derived
+  Project evidence summary, and links to the inspectable detail surface.
+- **Variants:** Goal, Area, linked Project.
+- **States:** populated, empty evidence, paused/archived, loading, not found.
+- **Accessibility:** lifecycle meaning is written as text; evidence counts are
+  readable without color or position; links have unique object names.
+
+### Hierarchy form
+
+- **Structure:** one labeled field group for an Area or Goal, optional Area
+  selector, inline validation, and one explicit create action.
+- **States:** editing, invalid, saving, saved, recoverable error.
+- **Accessibility:** every field has a label, errors use `role="alert"`, and
+  failed saves keep the entered values available for retry.
+
+### Project hierarchy panel
+
+- **Structure:** explicit Goal and direct Area selectors, current relation
+  explanation, and one save action.
+- **States:** unlinked, linked directly, linked through Goal, saving, stale/error.
+- **Accessibility:** relation semantics are text, selectors are labeled, and a
+  stale save leaves the Project context visible until the user reloads.
+
 ## 6. Motion & Interaction
 
 The current product uses feedback through focus, hover, disabled, loading, and

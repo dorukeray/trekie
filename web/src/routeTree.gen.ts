@@ -18,6 +18,10 @@ import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TodayRouteImport } from './routes/today'
 import { Route as WeeklyReviewRouteImport } from './routes/weekly-review'
+import { Route as AreasIndexRouteImport } from './routes/areas/index'
+import { Route as AreasAreaIdRouteImport } from './routes/areas/$areaId'
+import { Route as GoalsIndexRouteImport } from './routes/goals/index'
+import { Route as GoalsGoalIdRouteImport } from './routes/goals/$goalId'
 import { Route as NotesIndexRouteImport } from './routes/notes/index'
 import { Route as NotesNoteIdRouteImport } from './routes/notes/$noteId'
 import { Route as NotesNewRouteImport } from './routes/notes/new'
@@ -70,6 +74,26 @@ const WeeklyReviewRoute = WeeklyReviewRouteImport.update({
   path: '/weekly-review',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AreasIndexRoute = AreasIndexRouteImport.update({
+  id: '/areas/',
+  path: '/areas/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AreasAreaIdRoute = AreasAreaIdRouteImport.update({
+  id: '/areas/$areaId',
+  path: '/areas/$areaId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsIndexRoute = GoalsIndexRouteImport.update({
+  id: '/goals/',
+  path: '/goals/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GoalsGoalIdRoute = GoalsGoalIdRouteImport.update({
+  id: '/goals/$goalId',
+  path: '/goals/$goalId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
   id: '/notes/',
   path: '/notes/',
@@ -111,10 +135,14 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
   '/weekly-review': typeof WeeklyReviewRoute
+  '/areas/$areaId': typeof AreasAreaIdRoute
+  '/goals/$goalId': typeof GoalsGoalIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/topics/$topicId': typeof TopicsTopicIdRoute
+  '/areas/': typeof AreasIndexRoute
+  '/goals/': typeof GoalsIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -128,10 +156,14 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
   '/weekly-review': typeof WeeklyReviewRoute
+  '/areas/$areaId': typeof AreasAreaIdRoute
+  '/goals/$goalId': typeof GoalsGoalIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/topics/$topicId': typeof TopicsTopicIdRoute
+  '/areas': typeof AreasIndexRoute
+  '/goals': typeof GoalsIndexRoute
   '/notes': typeof NotesIndexRoute
   '/projects': typeof ProjectsIndexRoute
 }
@@ -146,10 +178,14 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
   '/weekly-review': typeof WeeklyReviewRoute
+  '/areas/$areaId': typeof AreasAreaIdRoute
+  '/goals/$goalId': typeof GoalsGoalIdRoute
   '/notes/$noteId': typeof NotesNoteIdRoute
   '/notes/new': typeof NotesNewRoute
   '/projects/$projectId': typeof ProjectsProjectIdRoute
   '/topics/$topicId': typeof TopicsTopicIdRoute
+  '/areas/': typeof AreasIndexRoute
+  '/goals/': typeof GoalsIndexRoute
   '/notes/': typeof NotesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
 }
@@ -165,10 +201,14 @@ export interface FileRouteTypes {
     | '/signup'
     | '/today'
     | '/weekly-review'
+    | '/areas/$areaId'
+    | '/goals/$goalId'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
     | '/topics/$topicId'
+    | '/areas/'
+    | '/goals/'
     | '/notes/'
     | '/projects/'
   fileRoutesByTo: FileRoutesByTo
@@ -182,10 +222,14 @@ export interface FileRouteTypes {
     | '/signup'
     | '/today'
     | '/weekly-review'
+    | '/areas/$areaId'
+    | '/goals/$goalId'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
     | '/topics/$topicId'
+    | '/areas'
+    | '/goals'
     | '/notes'
     | '/projects'
   id:
@@ -199,10 +243,14 @@ export interface FileRouteTypes {
     | '/signup'
     | '/today'
     | '/weekly-review'
+    | '/areas/$areaId'
+    | '/goals/$goalId'
     | '/notes/$noteId'
     | '/notes/new'
     | '/projects/$projectId'
     | '/topics/$topicId'
+    | '/areas/'
+    | '/goals/'
     | '/notes/'
     | '/projects/'
   fileRoutesById: FileRoutesById
@@ -217,10 +265,14 @@ export interface RootRouteChildren {
   SignupRoute: typeof SignupRoute
   TodayRoute: typeof TodayRoute
   WeeklyReviewRoute: typeof WeeklyReviewRoute
+  AreasAreaIdRoute: typeof AreasAreaIdRoute
+  GoalsGoalIdRoute: typeof GoalsGoalIdRoute
   NotesNoteIdRoute: typeof NotesNoteIdRoute
   NotesNewRoute: typeof NotesNewRoute
   ProjectsProjectIdRoute: typeof ProjectsProjectIdRoute
   TopicsTopicIdRoute: typeof TopicsTopicIdRoute
+  AreasIndexRoute: typeof AreasIndexRoute
+  GoalsIndexRoute: typeof GoalsIndexRoute
   NotesIndexRoute: typeof NotesIndexRoute
   ProjectsIndexRoute: typeof ProjectsIndexRoute
 }
@@ -290,6 +342,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WeeklyReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/areas/': {
+      id: '/areas/'
+      path: '/areas'
+      fullPath: '/areas/'
+      preLoaderRoute: typeof AreasIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/areas/$areaId': {
+      id: '/areas/$areaId'
+      path: '/areas/$areaId'
+      fullPath: '/areas/$areaId'
+      preLoaderRoute: typeof AreasAreaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals/': {
+      id: '/goals/'
+      path: '/goals'
+      fullPath: '/goals/'
+      preLoaderRoute: typeof GoalsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/goals/$goalId': {
+      id: '/goals/$goalId'
+      path: '/goals/$goalId'
+      fullPath: '/goals/$goalId'
+      preLoaderRoute: typeof GoalsGoalIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notes/': {
       id: '/notes/'
       path: '/notes'
@@ -345,10 +425,14 @@ const rootRouteChildren: RootRouteChildren = {
   SignupRoute: SignupRoute,
   TodayRoute: TodayRoute,
   WeeklyReviewRoute: WeeklyReviewRoute,
+  AreasAreaIdRoute: AreasAreaIdRoute,
+  GoalsGoalIdRoute: GoalsGoalIdRoute,
   NotesNoteIdRoute: NotesNoteIdRoute,
   NotesNewRoute: NotesNewRoute,
   ProjectsProjectIdRoute: ProjectsProjectIdRoute,
   TopicsTopicIdRoute: TopicsTopicIdRoute,
+  AreasIndexRoute: AreasIndexRoute,
+  GoalsIndexRoute: GoalsIndexRoute,
   NotesIndexRoute: NotesIndexRoute,
   ProjectsIndexRoute: ProjectsIndexRoute,
 }

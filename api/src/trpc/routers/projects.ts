@@ -110,6 +110,8 @@ export type TaskDispositionView = {
 export type ProjectDetail = {
   id: string
   revision: number
+  goalId: string | null
+  areaId: string | null
   name: string
   status: string
   statusReason: string | null
@@ -417,6 +419,8 @@ export const projectsRouter = t.router({
       return {
         id: project.id,
         revision: project.revision,
+        goalId: project.goalId,
+        areaId: project.areaId,
         name: project.name,
         status: project.status,
         statusReason: project.statusReason,

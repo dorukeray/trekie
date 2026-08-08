@@ -3,6 +3,7 @@ import { authRouter } from './routers/auth.ts'
 import { capturesRouter } from './routers/captures.ts'
 import { dependenciesRouter } from './routers/dependencies.ts'
 import { focusRouter } from './routers/focus.ts'
+import { goalsAreasRouter } from './routers/goals-areas.ts'
 import { inboxRouter } from './routers/inbox.ts'
 import { knowledgeRouter } from './routers/knowledge.ts'
 import { notesRouter } from './routers/notes.ts'
@@ -19,6 +20,7 @@ export const appRouter = t.router({
   captures: capturesRouter,
   inbox: inboxRouter,
   projects: projectsRouter,
+  goalsAreas: goalsAreasRouter,
   progress: progressRouter,
   projectReview: projectReviewRouter,
   plans: plansRouter,

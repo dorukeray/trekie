@@ -114,6 +114,20 @@ export function AppShell({
       >
         Progress
       </Link>
+      <Link
+        to="/goals"
+        className={navLink}
+        activeProps={{ 'aria-current': 'page' }}
+      >
+        Goals
+      </Link>
+      <Link
+        to="/areas"
+        className={navLink}
+        activeProps={{ 'aria-current': 'page' }}
+      >
+        Areas
+      </Link>
     </details>
   )
 

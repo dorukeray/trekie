@@ -12,6 +12,7 @@ import { DecisionFormDialog } from '../../components/decision-form-dialog.tsx'
 import { ContextualNotes } from '../../components/contextual-notes.tsx'
 import { ProjectCompletionDialog } from '../../components/project-completion-dialog.tsx'
 import { ProjectReviewDialog } from '../../components/project-review-dialog.tsx'
+import { ProjectHierarchyPanel } from '../../components/project-hierarchy-panel.tsx'
 import { trpcClient, queryClient, trpc } from '../../main.tsx'
 
 const CAPTURE_TYPE_LABELS: Record<string, string> = {
@@ -73,11 +74,15 @@ export const Route = createFileRoute('/projects/$projectId')({
     )
     if (!user) throw redirect({ to: '/signin' })
 
-    const project = await queryClient.fetchQuery(
-      trpc.projects.getProject.queryOptions(params.projectId),
-    )
+    const [project, goals, areas] = await Promise.all([
+      queryClient.fetchQuery(
+        trpc.projects.getProject.queryOptions(params.projectId),
+      ),
+      queryClient.fetchQuery(trpc.goalsAreas.listGoals.queryOptions()),
+      queryClient.fetchQuery(trpc.goalsAreas.listAreas.queryOptions()),
+    ])
 
-    return { user, project }
+    return { user, project, goals, areas }
   },
   component: ProjectPage,
   pendingComponent: ProjectPending,
@@ -113,7 +118,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
 ]
 
 function ProjectPage() {
-  const { user, project } = Route.useLoaderData()
+  const { user, project, goals, areas } = Route.useLoaderData()
   const [activeTab, setActiveTab] = useState<TabId>('work')
   const [showCompletion, setShowCompletion] = useState(false)
   const [showReview, setShowReview] = useState(false)
@@ -346,6 +351,18 @@ function ProjectPage() {
           </div>
         ) : null}
       </section>
+
+      <ProjectHierarchyPanel
+        projectId={project.id}
+        expectedProjectRevision={project.revision}
+        currentGoalId={project.goalId}
+        currentAreaId={project.areaId}
+        goals={goals}
+        areas={areas}
+        onSaved={async () => {
+          await router.invalidate()
+        }}
+      />
 
       {project.completion ? (
         <section

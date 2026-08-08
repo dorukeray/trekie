@@ -952,3 +952,40 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Tickets 24, 31, and 33 are unblocked. Ticket 34
   remains blocked by Ticket 33.
+
+---
+
+## 2026-08-08 — Ticket 24 closed
+
+### Ticket 24 — Connect Projects to Goals and Areas ✅ done
+- Added private durable Areas and Goals with universal object fields, explicit
+  Project Goal/direct-Area links, owner checks, revision guards, and migration
+  `0023_quiet_lorna_dane.sql`.
+- Added evidence-derived Goal/Area progress from linked Project status, valid
+  Next Actions, and recorded Artifacts. Goals and Areas remain inspectable
+  secondary surfaces and never enter Today as abstract work.
+- Added Goals/Areas list and detail routes, creation/recovery forms, lifecycle
+  controls, Project evidence cards, and a Project hierarchy panel that clearly
+  names direct versus Goal-inherited Area context.
+- Added browser proof for creation, validation recovery, missing objects,
+  direct/inherited linkage, progress, Today isolation, and pausing/archiving
+  without changing Project commitments.
+
+### Gates
+- Focused hierarchy domain tests ✓ 4/4; full API Vitest ✓ 360/360.
+- `bun run typecheck` ✓.
+- Full-reset migration 0000→0023 ✓.
+- Focused hierarchy E2E ✓ 2/2; full E2E ✓ 63/63.
+- Web production build ✓; root build retains the documented pre-existing API
+  browser-target `tls`/`perf_hooks` failure.
+- Fresh visual matrix ✓ at 375/768/1280 for Goals, Areas, and Project.
+- Direct two-axis `/code-review` against `72fab69` ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-24-work-report.json`
+- `.scratch/ticket-24-code-review.md`
+- `.scratch/ticket-24-visual/`
+
+### Next
+- Frontier recalculated: Tickets 31 and 33 are unblocked. Ticket 34 remains
+  blocked by Ticket 33.
