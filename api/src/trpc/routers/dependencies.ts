@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import {
@@ -18,6 +18,11 @@ import {
   validateDependencyDraft,
 } from '../../domain/dependencies.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import {
+  projectSharingFields,
+  requireProjectAccess,
+  sharedProjectIdFor,
+} from '../shared-project-access.ts'
 
 export type DependencyResult = { ok: true; dependencyId: string }
 
@@ -127,16 +132,15 @@ function toDependencyView(
   }
 }
 
-/** Loads one Dependency owned by the caller, or throws. */
-async function loadOwnedDependency(
+/** Loads one Dependency in a Project the caller may use, or throws. */
+async function loadAccessibleDependency(
   dependencyId: string,
-  ownerId: string,
+  actorId: string,
 ): Promise<typeof dependencies.$inferSelect> {
   const dependency = await db.query.dependencies.findFirst({
     where: (row, { eq, and: all, isNull: none }) =>
       all(
         eq(row.id, dependencyId),
-        eq(row.ownerId, ownerId),
         none(row.deletedAt),
       ),
   })
@@ -144,6 +148,17 @@ async function loadOwnedDependency(
     throw new TRPCError({
       code: 'BAD_REQUEST',
       message: 'That Dependency could not be found.',
+    })
+  }
+  const access = await requireProjectAccess(dependency.projectId, actorId)
+  if (
+    access.role === 'member' &&
+    (dependency.visibility !== 'shared' ||
+      dependency.sharedProjectId !== sharedProjectIdFor(access.project))
+  ) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'That Dependency is not part of the shared Project.',
     })
   }
   return dependency
@@ -185,20 +200,8 @@ export const dependenciesRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull: none }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            none(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       // Affected Tasks must exist, be owned by the caller, and belong to the
       // same Project — the Dependency must never reach outside the slice.
@@ -209,8 +212,19 @@ export const dependenciesRouter = t.router({
           and(
             inArray(tasks.id, validation.draft.affectedTaskIds),
             eq(tasks.projectId, project.id),
-            eq(tasks.ownerId, ctx.auth.user.id),
             isNull(tasks.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(tasks.visibility, 'shared'),
+                  eq(tasks.sharedProjectId, sharedProjectIdFor(project)),
+                )
+              : or(
+                  eq(tasks.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(tasks.visibility, 'shared'),
+                    eq(tasks.sharedProjectId, sharedProjectIdFor(project)),
+                  ),
+                ),
           ),
         )
       if (affectedRows.length !== validation.draft.affectedTaskIds.length) {
@@ -225,6 +239,7 @@ export const dependenciesRouter = t.router({
           .insert(dependencies)
           .values({
             ownerId: ctx.auth.user.id,
+            ...projectSharingFields(project),
             projectId: project.id,
             whatIsRequired: validation.draft.whatIsRequired,
             ownerOrSource: validation.draft.ownerOrSource,
@@ -268,14 +283,26 @@ export const dependenciesRouter = t.router({
   listProjectDependencies: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<DependencyView[]> => {
+      const access = await requireProjectAccess(input, ctx.auth.user.id)
       const rows = await db
         .select()
         .from(dependencies)
         .where(
           and(
             eq(dependencies.projectId, input),
-            eq(dependencies.ownerId, ctx.auth.user.id),
             isNull(dependencies.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(dependencies.visibility, 'shared'),
+                  eq(dependencies.sharedProjectId, sharedProjectIdFor(access.project)),
+                )
+              : or(
+                  eq(dependencies.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(dependencies.visibility, 'shared'),
+                    eq(dependencies.sharedProjectId, sharedProjectIdFor(access.project)),
+                  ),
+                ),
           ),
         )
         .orderBy(desc(dependencies.createdAt), desc(dependencies.id))
@@ -297,7 +324,7 @@ export const dependenciesRouter = t.router({
   resolveDependency: protectedProcedure
     .input(z.object({ dependencyId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<DependencyResult> => {
-      const dependency = await loadOwnedDependency(input.dependencyId, ctx.auth.user.id)
+      const dependency = await loadAccessibleDependency(input.dependencyId, ctx.auth.user.id)
 
       const check = resolveDependencyRules({ dependencyStatus: dependency.status })
       if (!check.ok) {
@@ -356,6 +383,7 @@ export const dependenciesRouter = t.router({
             id: dependencyUnblockProposals.id,
             dependencyId: dependencyUnblockProposals.dependencyId,
             taskId: dependencyUnblockProposals.taskId,
+            projectId: dependencies.projectId,
             fromStatus: dependencyUnblockProposals.fromStatus,
             toStatus: dependencyUnblockProposals.toStatus,
             status: dependencyUnblockProposals.status,
@@ -368,7 +396,6 @@ export const dependenciesRouter = t.router({
           .where(
             and(
               eq(dependencyUnblockProposals.id, input.proposalId),
-              eq(dependencies.ownerId, ctx.auth.user.id),
               isNull(dependencies.deletedAt),
             ),
           )
@@ -380,6 +407,8 @@ export const dependenciesRouter = t.router({
           })
         }
 
+        const access = await requireProjectAccess(proposal.projectId, ctx.auth.user.id)
+
         const check = decideUnblockProposalRules({ proposalStatus: proposal.status })
         if (!check.ok) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: check.message })
@@ -390,8 +419,19 @@ export const dependenciesRouter = t.router({
             where: (row, { eq, and: all, isNull: none }) =>
               all(
                 eq(row.id, proposal.taskId),
-                eq(row.ownerId, ctx.auth.user.id),
                 none(row.deletedAt),
+                access.role === 'member'
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectIdFor(access.project)),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectIdFor(access.project)),
+                      ),
+                    ),
               ),
           })
           if (!task) {
@@ -450,7 +490,7 @@ export const dependenciesRouter = t.router({
   cancelDependency: protectedProcedure
     .input(z.object({ dependencyId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<DependencyResult> => {
-      const dependency = await loadOwnedDependency(input.dependencyId, ctx.auth.user.id)
+      const dependency = await loadAccessibleDependency(input.dependencyId, ctx.auth.user.id)
 
       const check = cancelDependencyRules({ dependencyStatus: dependency.status })
       if (!check.ok) {
@@ -477,7 +517,7 @@ export const dependenciesRouter = t.router({
   reopenDependency: protectedProcedure
     .input(z.object({ dependencyId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<DependencyResult> => {
-      const dependency = await loadOwnedDependency(input.dependencyId, ctx.auth.user.id)
+      const dependency = await loadAccessibleDependency(input.dependencyId, ctx.auth.user.id)
 
       const check = reopenDependencyRules({ dependencyStatus: dependency.status })
       if (!check.ok) {
@@ -489,6 +529,7 @@ export const dependenciesRouter = t.router({
         affectedTaskStatus: dependency.affectedTaskStatus,
         affectedTasks,
       })
+      const access = await requireProjectAccess(dependency.projectId, ctx.auth.user.id)
 
       await db.transaction(async (tx) => {
         await tx
@@ -508,8 +549,19 @@ export const dependenciesRouter = t.router({
               and(
                 inArray(tasks.id, reapply.taskIds),
                 eq(tasks.projectId, dependency.projectId),
-                eq(tasks.ownerId, ctx.auth.user.id),
                 isNull(tasks.deletedAt),
+                access.role === 'member'
+                  ? and(
+                      eq(tasks.visibility, 'shared'),
+                      eq(tasks.sharedProjectId, sharedProjectIdFor(access.project)),
+                    )
+                  : or(
+                      eq(tasks.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(tasks.visibility, 'shared'),
+                        eq(tasks.sharedProjectId, sharedProjectIdFor(access.project)),
+                      ),
+                    ),
               ),
             )
           for (const task of tasksToMark) {

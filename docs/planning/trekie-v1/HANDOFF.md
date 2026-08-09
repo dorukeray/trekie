@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 24 complete; ready to begin the next dependency-frontier ticket
+**Status:** Ticket 31 complete; ready to begin the next dependency-frontier ticket
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 31 — Invite a co-founder to a shared Project](./issues/31-invite-cofounder-shared-project.md) and [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
 
 ## Agent starter prompt
 
@@ -24,7 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 20, 21, 22, 23, and 24 are done; Tickets 31 and 33 are the current frontier — the only tickets whose blockers are all done.
+- Tickets 20, 21, 22, 23, 24, and 31 are done; Ticket 33 is the current frontier — the only ticket whose blockers are all done.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -309,7 +309,7 @@ Start only (all unblocked — blockers done):
 3. [Ticket 22 — Project Review on drift](./issues/22-project-review-on-drift.md) (needs 08, 09, 10) ✅ done
 4. [Ticket 23 — Artifact-first progress](./issues/23-artifact-first-progress.md) (needs 04, 12) ✅ done
 5. [Ticket 24 — Connect Projects to Goals and Areas](./issues/24-projects-goals-areas.md) (needs 08, 23) ✅ done
-6. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08)
+6. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08) ✅ done
 7. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
 
 These tickets do not block one another and their implementation areas are
@@ -394,8 +394,8 @@ focused E2E: `e2e/progress.spec.ts`; full E2E 61/61.
 
 ### Next frontier
 
-Ticket 24 is complete. Tickets 31 and 33 are now the unblocked frontier. Ticket
-34 remains blocked by Ticket 33.
+Ticket 31 is complete. Ticket 33 is now the only unblocked frontier. Ticket 34
+remains blocked by Ticket 33.
 
 ## Ticket 24 completion record
 
@@ -415,6 +415,32 @@ guards; stale saves surface recoverable errors.
 Evidence: [`docs/evidence/ticket-24-work-report.json`](../evidence/ticket-24-work-report.json);
 focused E2E: `e2e/goals-areas.spec.ts`; visual captures:
 `.scratch/ticket-24-visual/`; review: `.scratch/ticket-24-code-review.md`.
+
+## Ticket 31 completion record
+
+Ticket 31 is complete. Projects now support explicit owner invitations,
+invitee acceptance, active membership, owner removal, revision-guarded
+membership mutations, and durable membership activity. Invitation promotes the
+Project’s existing current state, Tasks, Workstreams, Questions, Decisions,
+Dependencies, Artifacts, linked Notes/files, and source records into one
+shared Project without exposing either member’s personal planning space.
+
+Owner and member Project reads are separately authorized. Members receive only
+shared Project projections; Today, capacity, Focus details, Reviews, personal
+Goals/Areas, private Notes, contextual life notes, and personal capture remain
+owner-scoped. Removal returns a durable revoked state, leaves the Project and
+historical activity intact, and prevents future shared reads. Pending,
+revoked, offline, synchronization-error, and empty states explain the available
+content and recovery action.
+
+Evidence: [`docs/evidence/ticket-31-work-report.json`](../evidence/ticket-31-work-report.json);
+focused E2E: `e2e/shared-project.spec.ts`; visual captures:
+`.scratch/ticket-31-visual/`; review: `.scratch/ticket-31-code-review.md`.
+
+### Next frontier
+
+Ticket 33 is the only unblocked frontier. Ticket 34 remains blocked by Ticket
+33.
 
 The early continuity chain is:
 

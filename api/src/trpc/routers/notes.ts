@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import {
@@ -32,6 +32,11 @@ import {
 import { validateTaskDraft } from '../../domain/tasks.ts'
 import { validateDecisionDraft } from '../../domain/questions.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import {
+  projectSharingFields,
+  requireProjectAccess,
+  sharedProjectIdFor,
+} from '../shared-project-access.ts'
 
 export type NoteResult = { ok: true; noteId: string }
 
@@ -140,21 +145,6 @@ function toFileReferenceView(
   }
 }
 
-/** The caller's live Project, or throws the canonical not-found error. */
-async function loadOwnedProject(projectId: string, ownerId: string) {
-  const project = await db.query.projects.findFirst({
-    where: (row, { eq, and: all, isNull: none }) =>
-      all(eq(row.id, projectId), eq(row.ownerId, ownerId), none(row.deletedAt)),
-  })
-  if (!project) {
-    throw new TRPCError({
-      code: 'BAD_REQUEST',
-      message: 'That Project could not be found.',
-    })
-  }
-  return project
-}
-
 const noteBlockInput = z.object({
   id: z.string().optional(),
   text: z.string(),
@@ -204,10 +194,31 @@ async function loadOwnedNote(noteId: string, ownerId: string) {
   return note
 }
 
-async function loadNoteRecords(noteId: string, ownerId: string) {
+async function loadReadableNote(noteId: string, actorId: string) {
+  const note = await db.query.notes.findFirst({
+    where: (row, { eq, isNull }) => and(eq(row.id, noteId), isNull(row.deletedAt)),
+  })
+  if (!note) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'That Note could not be found.',
+    })
+  }
+  if (note.ownerId === actorId) return note
+  if (note.visibility !== 'shared' || !note.sharedProjectId) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'That Note could not be found.',
+    })
+  }
+  await requireProjectAccess(note.sharedProjectId, actorId)
+  return note
+}
+
+async function loadNoteRecords(noteId: string) {
   return db.query.sourceRecords.findMany({
     where: (row, { eq, and, isNull }) =>
-      and(eq(row.noteId, noteId), eq(row.ownerId, ownerId), isNull(row.deletedAt)),
+      and(eq(row.noteId, noteId), isNull(row.deletedAt)),
     orderBy: (row, { asc }) => [asc(row.createdAt), asc(row.id)],
   })
 }
@@ -375,8 +386,8 @@ export const notesRouter = t.router({
   getNote: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<NoteView> => {
-      const note = await loadOwnedNote(input, ctx.auth.user.id)
-      return toNoteView(note, await loadNoteRecords(note.id, ctx.auth.user.id))
+      const note = await loadReadableNote(input, ctx.auth.user.id)
+      return toNoteView(note, await loadNoteRecords(note.id))
     }),
 
   /** Saves the Note editor projection without requiring classification fields. */
@@ -412,7 +423,7 @@ export const notesRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message })
       }
       const sourceDrafts = validateSourceRecords(input.sourceRecords)
-      const existingSourceRecords = await loadNoteRecords(note.id, ctx.auth.user.id)
+      const existingSourceRecords = await loadNoteRecords(note.id)
       ensureSourceRecordsBelongToNote(
         sourceDrafts,
         new Set(existingSourceRecords.map((record) => record.id)),
@@ -491,7 +502,8 @@ export const notesRouter = t.router({
     )
     .mutation(async ({ ctx, input }): Promise<NoteConversionResult> => {
       const note = await loadOwnedNote(input.noteId, ctx.auth.user.id)
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
       const validation = validateTaskDraft({
         action: input.action,
         definitionOfDone: input.definitionOfDone,
@@ -506,8 +518,19 @@ export const notesRouter = t.router({
         where: (row, { eq, and, isNull }) =>
           and(
             eq(row.projectId, project.id),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(row.visibility, 'shared'),
+                  eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                )
+              : or(
+                  eq(row.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(row.visibility, 'shared'),
+                    eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                  ),
+                ),
           ),
         columns: { position: true },
       })
@@ -516,6 +539,7 @@ export const notesRouter = t.router({
         .insert(tasks)
         .values({
           ownerId: ctx.auth.user.id,
+          ...projectSharingFields(project),
           projectId: project.id,
           action: validation.draft.action,
           definitionOfDone: validation.draft.definitionOfDone,
@@ -628,10 +652,11 @@ export const notesRouter = t.router({
     )
     .mutation(async ({ ctx, input }): Promise<NoteConversionResult> => {
       const note = await loadOwnedNote(input.noteId, ctx.auth.user.id)
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
       ensureIntegrityBlockSourceRequirements(
         noteBlocks(note),
-        await loadNoteRecords(note.id, ctx.auth.user.id),
+        await loadNoteRecords(note.id),
       )
       const validation = validateDecisionDraft(input)
       if (!validation.ok) {
@@ -647,6 +672,7 @@ export const notesRouter = t.router({
         .insert(decisions)
         .values({
           ownerId: ctx.auth.user.id,
+          ...projectSharingFields(project),
           projectId: project.id,
           statement: validation.draft.statement,
           context: validation.draft.context,
@@ -674,7 +700,7 @@ export const notesRouter = t.router({
     .input(z.object({ noteId: z.string(), title: z.string().optional() }))
     .mutation(async ({ ctx, input }): Promise<NoteConversionResult> => {
       const note = await loadOwnedNote(input.noteId, ctx.auth.user.id)
-      const records = await loadNoteRecords(note.id, ctx.auth.user.id)
+      const records = await loadNoteRecords(note.id)
       const copiedRecordIds = new Map(
         records.map((record) => [record.id, crypto.randomUUID()]),
       )
@@ -737,7 +763,8 @@ export const notesRouter = t.router({
   linkNoteToProject: protectedProcedure
     .input(z.object({ projectId: z.string(), noteId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<NoteResult> => {
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       const note = await db.query.notes.findFirst({
         where: (row, { eq, and: all, isNull: none }) =>
@@ -764,9 +791,33 @@ export const notesRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: check.message })
       }
 
-      await db.insert(projectNotes).values({
-        projectId: project.id,
-        noteId: note.id,
+      await db.transaction(async (tx) => {
+        const updatedAt = new Date()
+        await tx.insert(projectNotes).values({
+          projectId: project.id,
+          noteId: note.id,
+        })
+        if (project.visibility === 'shared') {
+          const sharedProjectId = sharedProjectIdFor(project)
+          await tx
+            .update(notes)
+            .set({
+              visibility: 'shared',
+              sharedProjectId,
+              revision: sql`${notes.revision} + 1`,
+              updatedAt,
+            })
+            .where(eq(notes.id, note.id))
+          await tx
+            .update(sourceRecords)
+            .set({
+              visibility: 'shared',
+              sharedProjectId,
+              revision: sql`${sourceRecords.revision} + 1`,
+              updatedAt,
+            })
+            .where(and(eq(sourceRecords.noteId, note.id), isNull(sourceRecords.deletedAt)))
+        }
       })
 
       return { ok: true, noteId: note.id }
@@ -779,7 +830,8 @@ export const notesRouter = t.router({
   unlinkNoteFromProject: protectedProcedure
     .input(z.object({ projectId: z.string(), noteId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<NoteResult> => {
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       const link = await db.query.projectNotes.findFirst({
         where: (row, { eq, and: all }) =>
@@ -801,7 +853,8 @@ export const notesRouter = t.router({
   listProjectNotes: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<Array<NoteView>> => {
-      const project = await loadOwnedProject(input, ctx.auth.user.id)
+      const access = await requireProjectAccess(input, ctx.auth.user.id)
+      const { project } = access
 
       const rows = await db
         .select({ note: notes })
@@ -810,15 +863,26 @@ export const notesRouter = t.router({
         .where(
           and(
             eq(projectNotes.projectId, project.id),
-            eq(notes.ownerId, ctx.auth.user.id),
             isNull(notes.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(notes.visibility, 'shared'),
+                  eq(notes.sharedProjectId, sharedProjectIdFor(project)),
+                )
+              : or(
+                  eq(notes.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(notes.visibility, 'shared'),
+                    eq(notes.sharedProjectId, sharedProjectIdFor(project)),
+                  ),
+                ),
           ),
         )
         .orderBy(desc(notes.createdAt), desc(notes.id))
 
       return Promise.all(
         rows.map(async ({ note }) =>
-          toNoteView(note, await loadNoteRecords(note.id, ctx.auth.user.id)),
+          toNoteView(note, await loadNoteRecords(note.id)),
         ),
       )
     }),
@@ -836,7 +900,7 @@ export const notesRouter = t.router({
 
       return Promise.all(
         rows.map(async (note) =>
-          toNoteView(note, await loadNoteRecords(note.id, ctx.auth.user.id)),
+          toNoteView(note, await loadNoteRecords(note.id)),
         ),
       )
     }),
@@ -874,7 +938,8 @@ export const notesRouter = t.router({
   linkFileToProject: protectedProcedure
     .input(z.object({ projectId: z.string(), fileId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<FileReferenceResult> => {
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       const file = await db.query.fileReferences.findFirst({
         where: (row, { eq, and: all, isNull: none }) =>
@@ -898,9 +963,23 @@ export const notesRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: check.message })
       }
 
-      await db.insert(projectFiles).values({
-        projectId: project.id,
-        fileId: file.id,
+      await db.transaction(async (tx) => {
+        const updatedAt = new Date()
+        await tx.insert(projectFiles).values({
+          projectId: project.id,
+          fileId: file.id,
+        })
+        if (project.visibility === 'shared') {
+          await tx
+            .update(fileReferences)
+            .set({
+              visibility: 'shared',
+              sharedProjectId: sharedProjectIdFor(project),
+              revision: sql`${fileReferences.revision} + 1`,
+              updatedAt,
+            })
+            .where(eq(fileReferences.id, file.id))
+        }
       })
 
       return { ok: true, fileId: file.id }
@@ -910,7 +989,8 @@ export const notesRouter = t.router({
   unlinkFileFromProject: protectedProcedure
     .input(z.object({ projectId: z.string(), fileId: z.string() }))
     .mutation(async ({ ctx, input }): Promise<FileReferenceResult> => {
-      const project = await loadOwnedProject(input.projectId, ctx.auth.user.id)
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       const link = await db.query.projectFiles.findFirst({
         where: (row, { eq, and: all }) =>
@@ -932,7 +1012,8 @@ export const notesRouter = t.router({
   listProjectFiles: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<Array<FileReferenceView>> => {
-      const project = await loadOwnedProject(input, ctx.auth.user.id)
+      const access = await requireProjectAccess(input, ctx.auth.user.id)
+      const { project } = access
 
       const rows = await db
         .select({ file: fileReferences })
@@ -941,8 +1022,19 @@ export const notesRouter = t.router({
         .where(
           and(
             eq(projectFiles.projectId, project.id),
-            eq(fileReferences.ownerId, ctx.auth.user.id),
             isNull(fileReferences.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(fileReferences.visibility, 'shared'),
+                  eq(fileReferences.sharedProjectId, sharedProjectIdFor(project)),
+                )
+              : or(
+                  eq(fileReferences.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(fileReferences.visibility, 'shared'),
+                    eq(fileReferences.sharedProjectId, sharedProjectIdFor(project)),
+                  ),
+                ),
           ),
         )
         .orderBy(desc(fileReferences.createdAt), desc(fileReferences.id))

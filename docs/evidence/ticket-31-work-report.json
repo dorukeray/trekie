@@ -1,0 +1,206 @@
+{
+  "summary": "Implemented Ticket 31 end-to-end: Project owners can invite existing Trekie members, invitees must explicitly accept, and both accounts can work in one synchronized shared Project without exposing personal workspace context.",
+  "work_kinds": [
+    "implementation",
+    "persistence",
+    "authorization",
+    "ui",
+    "verification",
+    "review"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added Project membership persistence with owner/member roles, invited/active/removed lifecycle, membership revisions, timestamps, provenance, indexes, activity enum values, and migration 0024.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0024_burly_scarecrow.sql",
+        "api/drizzle/meta/0024_snapshot.json",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Invitations, acceptance, membership removal, and historical membership provenance survive reload and restart without deleting the Project."
+    },
+    {
+      "summary": "Added shared-Project authorization, owner-only invitation/removal, explicit invitee acceptance, project/member revision guards, auditable membership activity, and shared-record promotion.",
+      "kind": "security",
+      "affected_refs": [
+        "api/src/domain/shared-project.ts",
+        "api/src/trpc/shared-project-access.ts",
+        "api/src/trpc/shared-project-invitation.ts",
+        "api/src/trpc/shared-project-membership.ts",
+        "api/src/trpc/shared-project-records.ts",
+        "api/src/trpc/routers/shared-project.ts"
+      ],
+      "user_visible_effect": "An invited account sees only pending metadata until acceptance; an active member sees only the shared Project scope; a removed member gets a durable revoked state with no future Project content."
+    },
+    {
+      "summary": "Extended Project, Questions/Decisions, Dependencies, and Notes/files APIs to authorize active members and persist shared visibility for current and newly created Project records, while filtering private provenance backlinks.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/projects.ts",
+        "api/src/trpc/routers/questions.ts",
+        "api/src/trpc/routers/dependencies.ts",
+        "api/src/trpc/routers/notes.ts"
+      ],
+      "user_visible_effect": "Members can synchronize current state, Tasks, Workstreams, Activity, Questions, Decisions, Dependencies, linked Notes/files, and allowed Artifacts without receiving personal Today, Focus, Review, Goal/Area, capture, or private-note context."
+    },
+    {
+      "summary": "Added sharing controls, pending invitation acceptance, active/revoked states, privacy explanations, offline copy, synchronization-error recovery, and member-safe Project rendering with responsive accessible controls.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/project-sharing-panel.tsx",
+        "web/src/routes/projects/index.tsx",
+        "web/src/routes/projects/$projectId.tsx",
+        "web/src/components/project-hierarchy-panel.tsx"
+      ],
+      "user_visible_effect": "Owners can invite/remove members, invitees can accept from Projects, and members understand exactly which shared content is available and which personal surfaces remain private."
+    },
+    {
+      "summary": "Added domain and two-account browser coverage for lifecycle transitions, pending isolation, acceptance, synchronized updates, private isolation, removal, revoked access, and preserved personal work.",
+      "kind": "verification",
+      "affected_refs": [
+        "api/src/domain/shared-project.test.ts",
+        "e2e/shared-project.spec.ts",
+        ".scratch/ticket-31-visual/"
+      ],
+      "user_visible_effect": "The Ticket 31 journey is verified through real signup, invitation, acceptance, shared Project, reload, removal, and revoked-state surfaces."
+    },
+    {
+      "summary": "Corrected the API production bundle to use Bun’s server target so the repository root build can include the Node-backed Postgres runtime.",
+      "kind": "build",
+      "affected_refs": [
+        "api/package.json"
+      ],
+      "user_visible_effect": "The full repository production build now passes for both API and web packages."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "A Project becomes shared when its owner sends an invitation, but membership status—not the invitation row alone—grants Project access.",
+      "rationale": "The acceptance contract requires explicit invitee consent before any shared Project content is readable, while the owner needs a durable pending invitation state.",
+      "alternatives": [
+        "Keep the Project private until acceptance",
+        "Grant read access immediately on invitation"
+      ],
+      "consequences": "The invited account can see only the Project name and invitation metadata; accepting activates one shared Project identifier for both accounts.",
+      "reversal_conditions": "Revisit only if a future product decision changes invitation discovery or pre-acceptance disclosure; retain explicit acceptance and owner/member authorization."
+    },
+    {
+      "statement": "Existing Project records are promoted to shared visibility in the invitation transaction, and new records created through an active shared Project inherit that shared Project identifier.",
+      "rationale": "This gives both members one synchronized current Project state without copying records or creating a second Project, while keeping private records outside the shared projection.",
+      "alternatives": [
+        "Copy owner records into a second shared workspace",
+        "Resolve membership dynamically without object visibility markers"
+      ],
+      "consequences": "Historical object identity, revisions, links, and activity remain durable; private source-note backlinks are filtered per actor.",
+      "reversal_conditions": "A later tenancy redesign must preserve stable object provenance and explicit visibility boundaries."
+    },
+    {
+      "statement": "Removal marks membership removed rather than deleting membership, Project records, or activity history.",
+      "rationale": "The ticket requires future access to stop while historical provenance and the Project remain inspectable by authorized owners.",
+      "alternatives": [
+        "Delete the membership row",
+        "Delete or fork the shared Project"
+      ],
+      "consequences": "The removed account receives a revoked explanation and no Project content; the owner retains the Project and historical membership activity.",
+      "reversal_conditions": "Only an explicit retention/privacy policy may alter historical membership retention; future reads must remain denied after removal."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/shared-project.test.ts",
+      "summary": "Focused shared-project domain tests passed 3/3 for explicit acceptance, lifecycle transitions, and shared visibility promotion."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 363/363."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "E2E_PORT=3517 REUSE_E2E_WEB_SERVER=true bun run test:e2e -- e2e/shared-project.spec.ts --reporter=line",
+      "summary": "Focused two-account shared Project browser journey passed 1/1."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "E2E_PORT=3517 REUSE_E2E_WEB_SERVER=true bun run test:e2e",
+      "summary": "Full Playwright suite passed 64/64 after the migration reset, including Ticket 31."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run --filter @trekie/web build",
+      "summary": "Web production build passed; the existing large-chunk warning remains."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed. The API now uses the Bun server target; the existing web large-chunk warning remains non-fatal."
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "Postgres full schema reset followed by bun run db:migrate",
+      "summary": "Fresh migrations 0000 through 0024 applied cleanly."
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "summary": "Fresh real-browser captures were inspected at 375px and 1280px for owner pending, member pending/active, and revoked states; copy, privacy boundaries, wrapping, controls, and sparse revoked recovery state are legible.",
+      "evidence_refs": [
+        ".scratch/ticket-31-visual/"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis /code-review against b2a71a9",
+      "summary": "No blocking Standards or Spec findings remained after the fixed-point review.",
+      "evidence_refs": [
+        ".scratch/ticket-31-code-review.md"
+      ]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors were found."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 31 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-31-code-review.md",
+      "summary": "Fixed-point Standards and Spec review against b2a71a9 with no blocking findings."
+    },
+    {
+      "title": "Shared Project visual matrix",
+      "type": "visual-evidence",
+      "reference": ".scratch/ticket-31-visual/",
+      "summary": "Fresh browser captures for pending owner/member, active member, and revoked member states at desktop and mobile widths."
+    },
+    {
+      "title": "Two-account shared Project browser journey",
+      "type": "e2e",
+      "reference": "e2e/shared-project.spec.ts",
+      "summary": "Real-surface proof for invitation, acceptance, synchronization, private isolation, removal, revoked access, and preserved personal work."
+    }
+  ],
+  "future_items": []
+}

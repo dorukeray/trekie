@@ -1,7 +1,8 @@
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { useState } from 'react'
+import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { AppShell } from '../../components/app-shell.tsx'
 import { STATUS_LABELS } from '../../components/status-labels.ts'
-import { queryClient, trpc } from '../../main.tsx'
+import { queryClient, trpc, trpcClient } from '../../main.tsx'
 
 export const Route = createFileRoute('/projects/')({
   loader: async () => {
@@ -17,6 +18,9 @@ export const Route = createFileRoute('/projects/')({
       ),
       inboxCount: await queryClient.fetchQuery(
         trpc.captures.countInboxCaptures.queryOptions(),
+      ),
+      invitations: await queryClient.fetchQuery(
+        trpc.sharedProject.listPendingInvitations.queryOptions(),
       ),
     }
   },
@@ -35,10 +39,79 @@ function ProjectsPending() {
 }
 
 function ProjectsPage() {
-  const { user, projects, inboxCount } = Route.useLoaderData()
+  const { user, projects, inboxCount, invitations } = Route.useLoaderData()
+  const router = useRouter()
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function acceptInvitation(id: string, revision: number) {
+    setBusyId(id)
+    setError(null)
+    try {
+      await trpcClient.sharedProject.acceptInvitation.mutate({
+        membershipId: id,
+        expectedMembershipRevision: revision,
+      })
+      await queryClient.invalidateQueries({ queryKey: [['sharedProject']] })
+      await queryClient.invalidateQueries({ queryKey: [['projects']] })
+      await router.invalidate()
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'The invitation could not be accepted. Nothing was changed.',
+      )
+    } finally {
+      setBusyId(null)
+    }
+  }
 
   return (
     <AppShell email={user.email} inboxCount={inboxCount}>
+      <section
+        aria-label="Pending Project invitations"
+        className="mb-8 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5"
+      >
+        <h2 className="text-[length:var(--text-sm)] font-semibold text-[var(--color-text-muted)]">
+          Pending Project invitations
+        </h2>
+        {invitations.length === 0 ? (
+          <p className="mt-2 text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+            No pending shared Project invitations.
+          </p>
+        ) : (
+          <ul className="mt-3 flex flex-col gap-2">
+            {invitations.map((invitation) => (
+              <li
+                key={invitation.id}
+                className="flex flex-col gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] p-3 md:flex-row md:items-center md:justify-between"
+              >
+                <div>
+                  <p className="text-[length:var(--text-sm)] font-medium">
+                    {invitation.projectName}
+                  </p>
+                  <p className="mt-1 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+                    Invited by {invitation.invitedByName} · {invitation.invitedByEmail}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyId !== null}
+                  onClick={() => void acceptInvitation(invitation.id, invitation.revision)}
+                  className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busyId === invitation.id ? 'Accepting…' : 'Accept invitation'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error ? (
+          <p role="alert" className="mt-3 text-[length:var(--text-sm)] text-[var(--color-critical)]">
+            {error}
+          </p>
+        ) : null}
+      </section>
       <h1 className="text-[length:var(--text-xl)] font-semibold tracking-tight">
         Projects
       </h1>

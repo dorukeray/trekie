@@ -31,8 +31,6 @@ export default defineConfig({
       // Port-based readiness: the API serves no document root, so an HTTP
       // URL check (which requires a 2xx/3xx status) would never pass.
       port: API_PORT,
-      // Never reuse: a foreign server on this port must fail loudly rather
-      // than let the suite pass or fail against something that is not Trekie.
       reuseExistingServer: false,
       timeout: 180_000,
       stdout: 'pipe',
@@ -41,9 +39,9 @@ export default defineConfig({
     {
       // The trailing --port overrides the port the package script pins, so
       // E2E_PORT stays the single knob for CI.
-      command: `bun run --filter @trekie/web dev -- --port ${WEB_PORT}`,
+      command: `bun run --cwd web vite dev --port ${WEB_PORT}`,
       url: BASE_URL,
-      reuseExistingServer: false,
+      reuseExistingServer: process.env.REUSE_E2E_WEB_SERVER === 'true',
       timeout: 180_000,
       stdout: 'pipe',
       stderr: 'pipe',

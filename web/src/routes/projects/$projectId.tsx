@@ -74,15 +74,24 @@ export const Route = createFileRoute('/projects/$projectId')({
     )
     if (!user) throw redirect({ to: '/signin' })
 
-    const [project, goals, areas] = await Promise.all([
+    const [project, accessState] = await Promise.all([
       queryClient.fetchQuery(
         trpc.projects.getProject.queryOptions(params.projectId),
       ),
-      queryClient.fetchQuery(trpc.goalsAreas.listGoals.queryOptions()),
-      queryClient.fetchQuery(trpc.goalsAreas.listAreas.queryOptions()),
+      queryClient.fetchQuery(
+        trpc.sharedProject.getProjectAccessState.queryOptions(params.projectId),
+      ),
     ])
 
-    return { user, project, goals, areas }
+    const [goals, areas] =
+      project?.sharing.role === 'owner'
+        ? await Promise.all([
+            queryClient.fetchQuery(trpc.goalsAreas.listGoals.queryOptions()),
+            queryClient.fetchQuery(trpc.goalsAreas.listAreas.queryOptions()),
+          ])
+        : [[], []]
+
+    return { user, project, accessState, goals, areas }
   },
   component: ProjectPage,
   pendingComponent: ProjectPending,
@@ -118,7 +127,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
 ]
 
 function ProjectPage() {
-  const { user, project, goals, areas } = Route.useLoaderData()
+  const { user, project, accessState, goals, areas } = Route.useLoaderData()
   const [activeTab, setActiveTab] = useState<TabId>('work')
   const [showCompletion, setShowCompletion] = useState(false)
   const [showReview, setShowReview] = useState(false)
@@ -143,10 +152,16 @@ function ProjectPage() {
   }
 
   if (!project) {
+    const message =
+      accessState.state === 'pending'
+        ? 'This Project is waiting for your acceptance.'
+        : accessState.state === 'revoked'
+          ? 'This shared Project is no longer available to you.'
+          : 'This project could not be found.'
     return (
       <AppShell email={user.email} inboxCount={0}>
         <p className="text-[length:var(--text-base)] text-[var(--color-text-secondary)]">
-          This project could not be found.
+          {message}
         </p>
       </AppShell>
     )
@@ -315,10 +330,12 @@ function ProjectPage() {
           </p>
         ) : null}
 
-        <ContextualNotes projectId={project.id} />
+        {project.sharing.role === 'owner' ? (
+          <ContextualNotes projectId={project.id} />
+        ) : null}
 
         {/* Ticket 12: completion is explicit and unavailable after the Project is terminal. */}
-        {project.status !== 'completed' && project.status !== 'abandoned' ? (
+        {project.sharing.role === 'owner' && project.status !== 'completed' && project.status !== 'abandoned' ? (
           <div className="mt-4">
             <button
               ref={reviewTriggerRef}
@@ -340,7 +357,7 @@ function ProjectPage() {
         ) : null}
 
         {/* M05 §4.12 primary action: Prepare Focus for the current next action */}
-        {project.hasValidNextAction && project.status === 'active' ? (
+        {project.sharing.role === 'owner' && project.hasValidNextAction && project.status === 'active' ? (
           <div className="mt-4">
             <Link
               to="/focus"
@@ -359,6 +376,7 @@ function ProjectPage() {
         currentAreaId={project.areaId}
         goals={goals}
         areas={areas}
+        sharingRole={project.sharing.role}
         onSaved={async () => {
           await router.invalidate()
         }}
@@ -2407,6 +2425,8 @@ function ActivityTab({
 }: {
   activity: Array<{
     id: string
+    actorName: string
+    actorEmail: string
     type: string
     description: string
     sourceSessionId: string | null
@@ -2445,7 +2465,7 @@ function ActivityTab({
             </time>
           </div>
           <span className="text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
-            {entry.type.replace(/_/g, ' ')}
+            By {entry.actorName} · {entry.actorEmail} · {entry.type.replace(/_/g, ' ')}
           </span>
         </li>
       ))}

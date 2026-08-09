@@ -989,3 +989,44 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Tickets 31 and 33 are unblocked. Ticket 34 remains
   blocked by Ticket 33.
+
+---
+
+## 2026-08-09 — Ticket 31 closed
+
+### Ticket 31 — Invite Afşin into one shared Project ✅ done
+- Added durable Project memberships with invited/active/removed lifecycle,
+  owner/member roles, explicit acceptance, owner-only invitation/removal,
+  membership revisions, and auditable membership activity.
+- Added shared-Project authorization and projections for current state, Tasks,
+  Workstreams, Activity, Questions/Decisions, Dependencies, linked Notes/files,
+  Artifacts, and allowed source provenance. Existing personal Today, capacity,
+  Focus, Reviews, behavioral patterns, private Notes, and life context remain
+  owner-scoped.
+- Added pending invitation, active shared Project, revoked access, offline,
+  synchronization-error, and empty-state copy/actions, plus responsive sharing
+  controls and member privacy explanations.
+- Added a two-account browser journey proving invite, pending isolation,
+  acceptance, synchronized Task/Activity updates, private Note isolation,
+  removal, revoked access, and preserved personal work.
+
+### Gates
+- Shared-project domain tests ✓ 3/3; full API Vitest ✓ 363/363.
+- API and web typechecks ✓.
+- Full-reset migration 0000→0024 ✓.
+- Full Playwright E2E ✓ 64/64; Ticket 31 focused E2E ✓ 1/1.
+- Web production build ✓; root API and web build ✓ after setting the API bundle
+  to the Bun server target; the existing large-chunk warning remains.
+- Fresh visual captures ✓ at 375 and 1280 widths for owner pending, member
+  pending/active, and revoked states.
+- Direct two-axis `/code-review` against `b2a71a9` ✓; no blocking findings.
+- `git diff --check` ✓.
+
+### Evidence
+- `docs/evidence/ticket-31-work-report.json`
+- `.scratch/ticket-31-code-review.md`
+- `.scratch/ticket-31-visual/`
+
+### Next
+- Frontier recalculated: Ticket 33 is the only unblocked frontier. Ticket 34
+  remains blocked by Ticket 33.

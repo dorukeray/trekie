@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import {
@@ -12,6 +12,8 @@ import {
   tasks,
   workstreams,
   projectActivity,
+  projectMemberships,
+  user,
 } from '../../db/schema.ts'
 import type { CaptureAttachmentMetadata } from '../../db/schema.ts'
 import {
@@ -29,6 +31,14 @@ import {
 import { validateProjectCompletion } from '../../domain/completion.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 import { recordProgressEvent } from '../progress-store.ts'
+import {
+  loadProjectAccess,
+  loadReadableSourceNoteIds,
+  projectSharingFields,
+  requireProjectAccess,
+  requireProjectOwner,
+  sharedProjectIdFor,
+} from '../shared-project-access.ts'
 
 export type ProjectResult = { ok: true; projectId: string }
 
@@ -71,6 +81,9 @@ export type WorkstreamView = {
 
 export type ActivityView = {
   id: string
+  actorId: string
+  actorName: string
+  actorEmail: string
   type: string
   description: string
   sourceSessionId: string | null
@@ -136,6 +149,10 @@ export type ProjectDetail = {
   tasks: Array<TaskView>
   workstreams: Array<WorkstreamView>
   activity: Array<ActivityView>
+  sharing: {
+    role: 'owner' | 'member'
+    status: 'active'
+  }
 }
 
 const createProjectFromCaptureInput = z.object({
@@ -286,6 +303,33 @@ export const projectsRouter = t.router({
 
   listProjects: protectedProcedure.query(
     async ({ ctx }): Promise<Array<ProjectListItem>> => {
+      const memberships = await db
+        .select({ projectId: projectMemberships.projectId })
+        .from(projectMemberships)
+        .innerJoin(projects, eq(projects.id, projectMemberships.projectId))
+        .where(
+          and(
+            eq(projectMemberships.memberId, ctx.auth.user.id),
+            eq(projectMemberships.status, 'active'),
+            eq(projects.visibility, 'shared'),
+            isNull(projects.deletedAt),
+          ),
+        )
+      const sharedProjectIds = memberships.map((membership) => membership.projectId)
+      const ownerScope = and(
+        eq(projects.ownerId, ctx.auth.user.id),
+        isNull(projects.deletedAt),
+      )
+      const where =
+        sharedProjectIds.length > 0
+          ? and(
+              isNull(projects.deletedAt),
+              or(
+                eq(projects.ownerId, ctx.auth.user.id),
+                inArray(projects.id, sharedProjectIds),
+              ),
+            )
+          : ownerScope
       const rows = await db
         .select({
           id: projects.id,
@@ -296,7 +340,7 @@ export const projectsRouter = t.router({
           createdAt: projects.createdAt,
         })
         .from(projects)
-        .where(and(eq(projects.ownerId, ctx.auth.user.id), isNull(projects.deletedAt)))
+        .where(where)
         .orderBy(desc(projects.createdAt), desc(projects.id))
 
       return Promise.all(
@@ -315,15 +359,11 @@ export const projectsRouter = t.router({
   getProject: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<ProjectDetail | null> => {
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) return null
+      const access = await loadProjectAccess(input, ctx.auth.user.id)
+      if (!access) return null
+      const { project } = access
+      const isMember = access.role === 'member'
+      const sharedProjectId = sharedProjectIdFor(project)
 
       const [
         na,
@@ -336,7 +376,7 @@ export const projectsRouter = t.router({
         taskDispositions,
       ] = await Promise.all([
           currentNextAction(project.id),
-          project.captureId
+          !isMember && project.captureId
             ? db.query.captures.findFirst({
                 where: (row, { eq }) => eq(row.id, project.captureId!),
                 columns: {
@@ -349,7 +389,8 @@ export const projectsRouter = t.router({
                 },
               })
             : Promise.resolve(null),
-          db.query.focusSessions.findFirst({
+          !isMember
+            ? db.query.focusSessions.findFirst({
             where: (row, { eq, and: all, isNull }) =>
               all(
                 eq(row.projectId, project.id),
@@ -357,13 +398,25 @@ export const projectsRouter = t.router({
                 isNull(row.deletedAt),
               ),
             orderBy: (row, { desc }) => [desc(row.endedAt), desc(row.id)],
-          }),
+              })
+            : Promise.resolve(null),
           db.query.tasks.findMany({
             where: (row, { eq, and: all, isNull }) =>
               all(
                 eq(row.projectId, project.id),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                isMember
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectId),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectId),
+                      ),
+                    ),
               ),
             orderBy: (row, { asc }) => [asc(row.position), asc(row.createdAt)],
           }),
@@ -371,26 +424,50 @@ export const projectsRouter = t.router({
             where: (row, { eq, and: all, isNull }) =>
               all(
                 eq(row.projectId, project.id),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                isMember
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectId),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectId),
+                      ),
+                    ),
               ),
             orderBy: (row, { asc }) => [asc(row.position), asc(row.createdAt)],
           }),
-          db.query.projectActivity.findMany({
-            where: (row, { eq, and: all }) =>
-              all(eq(row.projectId, project.id), eq(row.ownerId, ctx.auth.user.id)),
-            orderBy: (row, { desc }) => [
-              desc(row.createdAt),
-              desc(row.id),
-            ],
-            limit: 50,
-          }),
+          db
+            .select({
+              activity: projectActivity,
+              actorName: user.name,
+              actorEmail: user.email,
+            })
+            .from(projectActivity)
+            .innerJoin(user, eq(user.id, projectActivity.ownerId))
+            .where(eq(projectActivity.projectId, project.id))
+            .orderBy(desc(projectActivity.createdAt), desc(projectActivity.id))
+            .limit(50),
           db.query.artifacts.findFirst({
             where: (row, { eq, and, isNull }) =>
               and(
                 eq(row.projectId, project.id),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                isMember
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectId),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectId),
+                      ),
+                    ),
               ),
           }),
           db.query.projectTaskDispositions.findMany({
@@ -398,6 +475,14 @@ export const projectsRouter = t.router({
             orderBy: (row, { desc }) => [desc(row.createdAt), desc(row.id)],
           }),
         ])
+
+      const readableSourceNoteIds = await loadReadableSourceNoteIds(
+        projectTasks
+          .map((task) => task.sourceNoteId)
+          .filter((sourceNoteId): sourceNoteId is string => sourceNoteId !== null),
+        ctx.auth.user.id,
+        project,
+      )
 
       let lastSessionClose: LastSessionClose | null = null
       if (lastSession) {
@@ -419,8 +504,8 @@ export const projectsRouter = t.router({
       return {
         id: project.id,
         revision: project.revision,
-        goalId: project.goalId,
-        areaId: project.areaId,
+        goalId: isMember ? null : project.goalId,
+        areaId: isMember ? null : project.areaId,
         name: project.name,
         status: project.status,
         statusReason: project.statusReason,
@@ -429,7 +514,7 @@ export const projectsRouter = t.router({
         definitionOfDone: project.definitionOfDone,
         nextAction: na.action,
         hasValidNextAction: na.validity === 'valid',
-        sourceNoteId: project.sourceNoteId,
+        sourceNoteId: isMember ? null : project.sourceNoteId,
         originCapture: origin
           ? {
               content: origin.content,
@@ -440,7 +525,7 @@ export const projectsRouter = t.router({
               attachment: origin.attachment,
             }
           : null,
-        lastSessionClose,
+        lastSessionClose: isMember ? null : lastSessionClose,
         completion: project.completedAt
           ? {
               outcome: project.status,
@@ -479,7 +564,10 @@ export const projectsRouter = t.router({
           status: t.status,
           workstreamId: t.workstreamId,
           position: t.position,
-          sourceNoteId: t.sourceNoteId,
+          sourceNoteId:
+            t.sourceNoteId && readableSourceNoteIds.has(t.sourceNoteId)
+              ? t.sourceNoteId
+              : null,
           createdAt: t.createdAt.toISOString(),
         })),
         workstreams: projectWorkstreams.map((w) => ({
@@ -489,32 +577,27 @@ export const projectsRouter = t.router({
           position: w.position,
         })),
         activity: activity.map((a) => ({
-          id: a.id,
-          type: a.type,
-          description: a.description,
-          sourceSessionId: a.sourceSessionId,
-          createdAt: a.createdAt.toISOString(),
+          id: a.activity.id,
+          actorId: a.activity.ownerId,
+          actorName: a.actorName,
+          actorEmail: a.actorEmail,
+          type: a.activity.type,
+          description: a.activity.description,
+          sourceSessionId: a.activity.sourceSessionId,
+          createdAt: a.activity.createdAt.toISOString(),
         })),
+        sharing: {
+          role: access.role,
+          status: 'active',
+        },
       }
     }),
 
   completeProject: protectedProcedure
     .input(completeProjectInput)
     .mutation(async ({ ctx, input }) => {
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and, isNull }) =>
-          and(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const { project } = await requireProjectOwner(input.projectId, ctx.auth.user.id)
+      const sharedProjectId = sharedProjectIdFor(project)
 
       const projectReviewId = input.projectReviewId
       const projectReview = projectReviewId
@@ -552,8 +635,14 @@ export const projectsRouter = t.router({
         where: (row, { eq, and, isNull }) =>
           and(
             eq(row.projectId, project.id),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
+            or(
+              eq(row.ownerId, ctx.auth.user.id),
+              and(
+                eq(row.visibility, 'shared'),
+                eq(row.sharedProjectId, sharedProjectId),
+              ),
+            ),
           ),
         columns: { id: true, status: true },
       })
@@ -633,6 +722,7 @@ export const projectsRouter = t.router({
         if (trimmedArtifact) {
           const [createdArtifact] = await tx.insert(artifacts).values({
             ownerId: ctx.auth.user.id,
+            ...projectSharingFields(project),
             projectId: project.id,
             title: trimmedArtifact.title,
             type: trimmedArtifact.type,
@@ -659,7 +749,13 @@ export const projectsRouter = t.router({
               and(
                 eq(tasks.id, disposition.taskId),
                 eq(tasks.projectId, project.id),
-                eq(tasks.ownerId, ctx.auth.user.id),
+                or(
+                  eq(tasks.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(tasks.visibility, 'shared'),
+                    eq(tasks.sharedProjectId, sharedProjectId),
+                  ),
+                ),
               ),
             )
           await tx.insert(projectTaskDispositions).values({
@@ -746,27 +842,27 @@ export const projectsRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: validation.message })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
+      const sharedFields = projectSharingFields(project)
 
       const existing = await db.query.workstreams.findMany({
         where: (row, { eq, and: all, isNull }) =>
           all(
             eq(row.projectId, project.id),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
+            access.role === 'member'
+              ? and(
+                  eq(row.visibility, 'shared'),
+                  eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                )
+              : or(
+                  eq(row.ownerId, ctx.auth.user.id),
+                  and(
+                    eq(row.visibility, 'shared'),
+                    eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                  ),
+                ),
           ),
         columns: { position: true },
       })
@@ -779,6 +875,7 @@ export const projectsRouter = t.router({
         .insert(workstreams)
         .values({
           ownerId: ctx.auth.user.id,
+          ...sharedFields,
           projectId: project.id,
           name: validation.draft.name,
           position: maxPos + 1,
@@ -815,20 +912,9 @@ export const projectsRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
+      const sharedFields = projectSharingFields(project)
 
       if (input.workstreamId) {
         const wsId = input.workstreamId
@@ -838,6 +924,18 @@ export const projectsRouter = t.router({
               eq(row.id, wsId),
               eq(row.projectId, project.id),
               isNull(row.deletedAt),
+              access.role === 'member'
+                ? and(
+                    eq(row.visibility, 'shared'),
+                    eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                  )
+                : or(
+                    eq(row.ownerId, ctx.auth.user.id),
+                    and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                    ),
+                  ),
             ),
         })
         if (!ws) {
@@ -855,8 +953,19 @@ export const projectsRouter = t.router({
               return all(
                 eq(row.projectId, project.id),
                 eq(row.workstreamId, wsId),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                access.role === 'member'
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                      ),
+                    ),
               )
             },
             columns: { position: true },
@@ -866,8 +975,19 @@ export const projectsRouter = t.router({
               all(
                 eq(row.projectId, project.id),
                 isNull(row.workstreamId),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                access.role === 'member'
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                      ),
+                    ),
               ),
             columns: { position: true },
           })
@@ -880,6 +1000,7 @@ export const projectsRouter = t.router({
         .insert(tasks)
         .values({
           ownerId: ctx.auth.user.id,
+          ...sharedFields,
           projectId: project.id,
           workstreamId: input.workstreamId ?? null,
           action: validation.draft.action,
@@ -887,6 +1008,13 @@ export const projectsRouter = t.router({
           position: maxPos + 1,
         })
         .returning()
+
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: project.id,
+        type: 'task_created',
+        description: `Task created: ${created.action}`,
+      })
 
       return {
         id: created.id,
@@ -913,7 +1041,6 @@ export const projectsRouter = t.router({
         where: (row, { eq, and: all, isNull }) =>
           all(
             eq(row.id, input.taskId),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
           ),
       })
@@ -921,6 +1048,17 @@ export const projectsRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Task could not be found.',
+        })
+      }
+      const access = await requireProjectAccess(task.projectId, ctx.auth.user.id)
+      if (
+        access.role === 'member' &&
+        (task.visibility !== 'shared' ||
+          task.sharedProjectId !== sharedProjectIdFor(access.project))
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That Task is not part of the shared Project.',
         })
       }
 
@@ -988,7 +1126,6 @@ export const projectsRouter = t.router({
         where: (row, { eq, and: all, isNull }) =>
           all(
             eq(row.id, input.taskId),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
           ),
       })
@@ -999,20 +1136,18 @@ export const projectsRouter = t.router({
         })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, task.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
+      const access = await requireProjectAccess(task.projectId, ctx.auth.user.id)
+      if (
+        access.role === 'member' &&
+        (task.visibility !== 'shared' ||
+          task.sharedProjectId !== sharedProjectIdFor(access.project))
+      ) {
         throw new TRPCError({
           code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
+          message: 'That Task is not part of the shared Project.',
         })
       }
+      const { project } = access
       if (project.status === 'completed' || project.status === 'abandoned') {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -1114,20 +1249,8 @@ export const projectsRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       await db.transaction(async (tx) => {
         for (let i = 0; i < input.orderedTaskIds.length; i++) {
@@ -1138,7 +1261,18 @@ export const projectsRouter = t.router({
               and(
                 eq(tasks.id, input.orderedTaskIds[i]),
                 eq(tasks.projectId, project.id),
-                eq(tasks.ownerId, ctx.auth.user.id),
+                access.role === 'member'
+                  ? and(
+                      eq(tasks.visibility, 'shared'),
+                      eq(tasks.sharedProjectId, sharedProjectIdFor(project)),
+                    )
+                  : or(
+                      eq(tasks.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(tasks.visibility, 'shared'),
+                        eq(tasks.sharedProjectId, sharedProjectIdFor(project)),
+                      ),
+                    ),
               ),
             )
         }

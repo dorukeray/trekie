@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, desc, eq, isNull } from 'drizzle-orm'
+import { and, desc, eq, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import { decisions, questions } from '../../db/schema.ts'
@@ -12,6 +12,12 @@ import {
 } from '../../domain/questions.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 import { recordProgressEvent } from '../progress-store.ts'
+import {
+  loadReadableSourceNoteIds,
+  projectSharingFields,
+  requireProjectAccess,
+  sharedProjectIdFor,
+} from '../shared-project-access.ts'
 
 export type QuestionResult = { ok: true; questionId: string }
 
@@ -71,7 +77,10 @@ function toQuestionView(row: typeof questions.$inferSelect): QuestionView {
   }
 }
 
-function toDecisionView(row: typeof decisions.$inferSelect): DecisionView {
+function toDecisionView(
+  row: typeof decisions.$inferSelect,
+  sourceNoteId = row.sourceNoteId,
+): DecisionView {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -85,7 +94,7 @@ function toDecisionView(row: typeof decisions.$inferSelect): DecisionView {
     reversalConditions: row.reversalConditions,
     status: row.status,
     supersedesId: row.supersedesId,
-    sourceNoteId: row.sourceNoteId,
+    sourceNoteId,
     createdAt: row.createdAt.toISOString(),
   }
 }
@@ -114,25 +123,14 @@ export const questionsRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       const [created] = await db
         .insert(questions)
         .values({
           ownerId: ctx.auth.user.id,
+          ...projectSharingFields(project),
           projectId: project.id,
           text: validation.draft.text,
           whyItMatters: validation.draft.whyItMatters,
@@ -147,14 +145,26 @@ export const questionsRouter = t.router({
   listProjectQuestions: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<Array<QuestionView>> => {
+      const access = await requireProjectAccess(input, ctx.auth.user.id)
       const rows = await db
         .select()
         .from(questions)
         .where(
-          and(
-            eq(questions.projectId, input),
-            eq(questions.ownerId, ctx.auth.user.id),
-            isNull(questions.deletedAt),
+            and(
+              eq(questions.projectId, input),
+              isNull(questions.deletedAt),
+              access.role === 'member'
+                ? and(
+                    eq(questions.visibility, 'shared'),
+                    eq(questions.sharedProjectId, sharedProjectIdFor(access.project)),
+                  )
+                : or(
+                    eq(questions.ownerId, ctx.auth.user.id),
+                    and(
+                      eq(questions.visibility, 'shared'),
+                      eq(questions.sharedProjectId, sharedProjectIdFor(access.project)),
+                    ),
+                  ),
           ),
         )
         .orderBy(desc(questions.createdAt), desc(questions.id))
@@ -179,20 +189,8 @@ export const questionsRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message })
       }
 
-      const project = await db.query.projects.findFirst({
-        where: (row, { eq, and: all, isNull }) =>
-          all(
-            eq(row.id, input.projectId),
-            eq(row.ownerId, ctx.auth.user.id),
-            isNull(row.deletedAt),
-          ),
-      })
-      if (!project) {
-        throw new TRPCError({
-          code: 'BAD_REQUEST',
-          message: 'That Project could not be found.',
-        })
-      }
+      const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
+      const { project } = access
 
       let question: (typeof questions.$inferSelect) | null = null
       if (input.questionId) {
@@ -202,8 +200,19 @@ export const questionsRouter = t.router({
               all(
                 eq(row.id, input.questionId!),
                 eq(row.projectId, project.id),
-                eq(row.ownerId, ctx.auth.user.id),
                 isNull(row.deletedAt),
+                access.role === 'member'
+                  ? and(
+                      eq(row.visibility, 'shared'),
+                      eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                    )
+                  : or(
+                      eq(row.ownerId, ctx.auth.user.id),
+                      and(
+                        eq(row.visibility, 'shared'),
+                        eq(row.sharedProjectId, sharedProjectIdFor(project)),
+                      ),
+                    ),
               ),
           })) ?? null
         if (!question) {
@@ -223,6 +232,7 @@ export const questionsRouter = t.router({
           .insert(decisions)
           .values({
             ownerId: ctx.auth.user.id,
+            ...projectSharingFields(project),
             projectId: project.id,
             statement: validation.draft.statement,
             context: validation.draft.context,
@@ -291,7 +301,6 @@ export const questionsRouter = t.router({
         where: (row, { eq, and: all, isNull }) =>
           all(
             eq(row.id, input.decisionId),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
           ),
       })
@@ -299,6 +308,18 @@ export const questionsRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Decision could not be found.',
+        })
+      }
+
+      const access = await requireProjectAccess(prior.projectId, ctx.auth.user.id)
+      if (
+        access.role === 'member' &&
+        (prior.visibility !== 'shared' ||
+          prior.sharedProjectId !== sharedProjectIdFor(access.project))
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That Decision is not part of the shared Project.',
         })
       }
 
@@ -315,6 +336,7 @@ export const questionsRouter = t.router({
           .insert(decisions)
           .values({
             ownerId: ctx.auth.user.id,
+            ...projectSharingFields(access.project),
             projectId: prior.projectId,
             statement: validation.draft.statement,
             context: validation.draft.context,
@@ -355,19 +377,45 @@ export const questionsRouter = t.router({
   listProjectDecisions: protectedProcedure
     .input(z.string())
     .query(async ({ ctx, input }): Promise<Array<DecisionView>> => {
+      const access = await requireProjectAccess(input, ctx.auth.user.id)
       const rows = await db
         .select()
         .from(decisions)
         .where(
-          and(
-            eq(decisions.projectId, input),
-            eq(decisions.ownerId, ctx.auth.user.id),
-            isNull(decisions.deletedAt),
+            and(
+              eq(decisions.projectId, input),
+              isNull(decisions.deletedAt),
+              access.role === 'member'
+                ? and(
+                    eq(decisions.visibility, 'shared'),
+                    eq(decisions.sharedProjectId, sharedProjectIdFor(access.project)),
+                  )
+                : or(
+                    eq(decisions.ownerId, ctx.auth.user.id),
+                    and(
+                      eq(decisions.visibility, 'shared'),
+                      eq(decisions.sharedProjectId, sharedProjectIdFor(access.project)),
+                    ),
+                  ),
           ),
         )
         .orderBy(desc(decisions.createdAt), desc(decisions.id))
 
-      return rows.map(toDecisionView)
+      const readableSourceNoteIds = await loadReadableSourceNoteIds(
+        rows
+          .map((row) => row.sourceNoteId)
+          .filter((sourceNoteId): sourceNoteId is string => sourceNoteId !== null),
+        ctx.auth.user.id,
+        access.project,
+      )
+      return rows.map((row) =>
+        toDecisionView(
+          row,
+          row.sourceNoteId && readableSourceNoteIds.has(row.sourceNoteId)
+            ? row.sourceNoteId
+            : null,
+        ),
+      )
     }),
 
   /**
@@ -382,7 +430,6 @@ export const questionsRouter = t.router({
         where: (row, { eq, and: all, isNull }) =>
           all(
             eq(row.id, input),
-            eq(row.ownerId, ctx.auth.user.id),
             isNull(row.deletedAt),
           ),
       })
@@ -390,6 +437,18 @@ export const questionsRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Decision could not be found.',
+        })
+      }
+
+      const access = await requireProjectAccess(start.projectId, ctx.auth.user.id)
+      if (
+        access.role === 'member' &&
+        (start.visibility !== 'shared' ||
+          start.sharedProjectId !== sharedProjectIdFor(access.project))
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'That Decision is not part of the shared Project.',
         })
       }
 
@@ -417,6 +476,20 @@ export const questionsRouter = t.router({
         current = next
       }
 
-      return ordered.map(toDecisionView)
+      const readableSourceNoteIds = await loadReadableSourceNoteIds(
+        ordered
+          .map((row) => row.sourceNoteId)
+          .filter((sourceNoteId): sourceNoteId is string => sourceNoteId !== null),
+        ctx.auth.user.id,
+        access.project,
+      )
+      return ordered.map((row) =>
+        toDecisionView(
+          row,
+          row.sourceNoteId && readableSourceNoteIds.has(row.sourceNoteId)
+            ? row.sourceNoteId
+            : null,
+        ),
+      )
     }),
 })

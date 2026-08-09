@@ -4,7 +4,15 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
 const config = defineConfig({
-  plugins: [devtools(), tailwindcss(), viteReact()],
+  plugins: [
+    devtools({
+      eventBusConfig: {
+        port: Number(process.env.TREKIE_DEVTOOLS_PORT ?? 42069),
+      },
+    }),
+    tailwindcss(),
+    viteReact(),
+  ],
   server: {
     port: 3517,
     strictPort: true,

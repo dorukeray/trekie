@@ -63,6 +63,18 @@ export const projectStatusEnum = pgEnum('project_status', [
   'abandoned',
 ])
 
+/** Shared-Project membership lifecycle (M06 §5.1; Ticket 31). */
+export const projectMembershipStatusEnum = pgEnum('project_membership_status', [
+  'invited',
+  'active',
+  'removed',
+])
+
+export const projectMembershipRoleEnum = pgEnum('project_membership_role', [
+  'owner',
+  'member',
+])
+
 /** Persistent responsibility/domain lifecycle from Constitution §8.1. */
 export const areaStatusEnum = pgEnum('area_status', ['active', 'archived'])
 
@@ -577,6 +589,58 @@ export const projects = pgTable(
   (table) => [
     index('projects_goal_idx').on(table.goalId),
     index('projects_area_idx').on(table.areaId),
+  ],
+)
+
+/**
+ * Explicit membership is the only bridge between personal workspaces and a
+ * shared Project. An invitation is durable but grants no Project access until
+ * the invited member accepts it. Removed memberships remain as provenance.
+ */
+export const projectMemberships = pgTable(
+  'project_memberships',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    role: projectMembershipRoleEnum('role').notNull().default('member'),
+    status: projectMembershipStatusEnum('status').notNull().default('invited'),
+    invitedBy: text('invited_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    invitationSource: text('invitation_source')
+      .notNull()
+      .default('project_owner'),
+    revision: integer('revision').notNull().default(1),
+    invitedAt: timestamp('invited_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    joinedAt: timestamp('joined_at', { withTimezone: true }),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('project_memberships_project_member_unique').on(
+      table.projectId,
+      table.memberId,
+    ),
+    index('project_memberships_project_status_idx').on(
+      table.projectId,
+      table.status,
+    ),
+    index('project_memberships_member_status_idx').on(
+      table.memberId,
+      table.status,
+    ),
   ],
 )
 
@@ -1135,6 +1199,9 @@ export const activityEntryTypeEnum = pgEnum('activity_entry_type', [
   'task_created',
   'next_action_changed',
   'project_completed',
+  'membership_invited',
+  'membership_accepted',
+  'membership_removed',
 ])
 
 /**
@@ -1940,6 +2007,7 @@ export type SourceRecord = typeof sourceRecords.$inferSelect
 export type Area = typeof areas.$inferSelect
 export type Goal = typeof goals.$inferSelect
 export type Project = typeof projects.$inferSelect
+export type ProjectMembership = typeof projectMemberships.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect
 export type Plan = typeof plans.$inferSelect

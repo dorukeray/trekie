@@ -169,6 +169,13 @@
       "when": 1786209835340,
       "tag": "0023_quiet_lorna_dane",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1786275093488,
+      "tag": "0024_burly_scarecrow",
+      "breakpoints": true
     }
   ]
 }
