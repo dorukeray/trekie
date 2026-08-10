@@ -71,6 +71,13 @@ type InboxItem = {
       reference: string
       dataUrl?: string
     } | null
+    importProvenance: {
+      source: string
+      format: string
+      itemIndex: number
+      originalReceivedAt: string | null
+      kind: string
+    } | null
   }
   suggestion: Suggestion | null
 }
@@ -199,6 +206,7 @@ function InboxPage() {
   )
 
   async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: [['inbox']] })
     await router.invalidate()
   }
 
@@ -826,6 +834,24 @@ function InboxCard({
                 <dt className="sr-only">Extraction status</dt>
                 <dd>{EXTRACTION_STATUS_LABELS[capture.extractionStatus]}</dd>
               </div>
+            ) : null}
+            {capture.importProvenance ? (
+              <>
+                <div>
+                  <dt className="sr-only">Import provenance</dt>
+                  <dd>
+                    Imported from {capture.importProvenance.source} · row {capture.importProvenance.itemIndex + 1}
+                  </dd>
+                </div>
+                {capture.importProvenance.originalReceivedAt ? (
+                  <div>
+                    <dt className="sr-only">Original timestamp</dt>
+                    <dd>
+                      Original timestamp: {formatTime(capture.importProvenance.originalReceivedAt)}
+                    </dd>
+                  </div>
+                ) : null}
+              </>
             ) : null}
           </dl>
         </div>

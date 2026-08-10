@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { ManualPlanSnapshot } from '../domain/calendar-plan.ts'
+import type { ImportProvenance } from '../domain/import.ts'
 import type { OnboardingAnswers } from '../domain/onboarding.ts'
 import type { ExplainablePlanRecommendation } from '../domain/plan-explainability.ts'
 
@@ -251,6 +252,49 @@ export type CaptureAttachmentMetadata = {
   dataUrl?: string
 }
 
+/** A durable attempt to bring existing work into ordinary Capture governance. */
+export const importRunStatusEnum = pgEnum('import_run_status', [
+  'processing',
+  'completed',
+  'partial',
+  'failed',
+])
+
+export const importItemStatusEnum = pgEnum('import_item_status', [
+  'imported',
+  'failed',
+])
+
+export const importRuns = pgTable(
+  'import_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('import'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    source: text('source').notNull(),
+    format: text('format').notNull(),
+    status: importRunStatusEnum('status').notNull().default('processing'),
+    totalItems: integer('total_items').notNull(),
+    importedItems: integer('imported_items').notNull().default(0),
+    failedItems: integer('failed_items').notNull().default(0),
+    error: text('error'),
+  },
+  (table) => [index('import_runs_owner_idx').on(table.ownerId)],
+)
+
 /** Note lifecycle from M06 §5.2 (Ticket 11). */
 export const noteStatusEnum = pgEnum('note_status', [
   'draft',
@@ -321,6 +365,8 @@ export const captures = pgTable('captures', {
   source: text('source').notNull(),
   /** Original media/reference metadata, retained without invented extraction. */
   attachment: jsonb('attachment').$type<CaptureAttachmentMetadata>(),
+  /** Import source, item position, original content, and available timestamps. */
+  importProvenance: jsonb('import_provenance').$type<ImportProvenance>(),
   extractionStatus: captureExtractionStatusEnum('extraction_status')
     .notNull()
     .default('not_attempted'),
@@ -331,6 +377,36 @@ export const captures = pgTable('captures', {
    * the two tables would make drizzle's column types circular. */
   routedToProjectId: uuid('routed_to_project_id'),
 })
+
+export const importRunItems = pgTable(
+  'import_run_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => importRuns.id, { onDelete: 'cascade' }),
+    itemIndex: integer('item_index').notNull(),
+    rawPayload: jsonb('raw_payload').$type<Record<string, unknown>>().notNull(),
+    status: importItemStatusEnum('status').notNull(),
+    error: text('error'),
+    captureId: uuid('capture_id').references(() => captures.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('import_run_items_run_idx').on(table.runId, table.itemIndex),
+    index('import_run_items_owner_idx').on(table.ownerId),
+  ],
+)
 
 /** Inbox destination vocabulary (M04 §3.2 step 6; Ticket 13). */
 export const suggestionDestinationEnum = pgEnum('suggestion_destination', [
@@ -806,6 +882,9 @@ export const onboardingStates = pgTable(
       onDelete: 'set null',
     }),
     planId: uuid('plan_id').references(() => plans.id, {
+      onDelete: 'set null',
+    }),
+    importRunId: uuid('import_run_id').references(() => importRuns.id, {
       onDelete: 'set null',
     }),
   },

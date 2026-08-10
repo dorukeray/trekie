@@ -613,3 +613,22 @@ Evidence: `docs/evidence/ticket-25-work-report.json`; focused E2E:
 
 Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are unblocked. Tickets 29 and 34
 remain blocked by their declared dependencies.
+
+## 2026-08-10 — Ticket 26 closed
+
+Ticket 26 is complete. Onboarding now supports an explicit `trekie-json-v1`
+file import or Skip. Valid rows enter the ordinary owner-scoped Inbox as
+private `origin=import` Captures with unchanged original content, source,
+available timestamps, and durable item/run provenance. Invalid rows retain raw
+payload and error state for retry with another file or safe continuation.
+Imported Notes retain ordered source-integrity blocks and source records after
+explicit Inbox routing; no import creates active commitments silently.
+
+Gates: full API Vitest 370/370, focused onboarding/import E2E 6/6, full E2E
+70/70, API/web typecheck clean, root build clean, full-reset migration through
+0026 clean, and two-axis review clean. Evidence:
+`docs/evidence/ticket-26-work-report.json`; review:
+`.scratch/ticket-26-code-review.md`.
+
+Current frontier after Ticket 26: 27, 28, 30, 32, 33, 40, and 41 are
+unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.

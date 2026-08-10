@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 25 complete; ready to begin the next dependency-frontier tickets
+**Status:** Ticket 26 complete; ready to continue the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are unblocked after Ticket 25.
+**Current frontier:** Tickets 27, 28, 30, 32, 33, 40, and 41 are unblocked after Ticket 26.
 
 ## Agent starter prompt
 
@@ -586,3 +586,33 @@ with the existing large-chunk warning; `git diff --check` ✓. Fresh screenshots
 `.scratch/ticket-18-stale-prevention.png`, and
 `.scratch/ticket-18-undo-restored.png`. Required `/code-review` pass is recorded
 at `.scratch/ticket-18-code-review.md`.
+
+## Ticket 26 completion record
+
+Ticket 26 is complete. Onboarding now offers an explicit `trekie-json-v1`
+import file path or Skip. Valid rows become private `origin=import` Captures in
+Inbox with source, unchanged original content, available original timestamps,
+item-level provenance, and a durable import run. Invalid rows remain preserved
+with their raw payload and error so the user can retry with another file or
+continue safely. Imported Notes carry ordered integrity blocks and source
+records into a Note only after explicit Inbox routing approval; no import creates
+active work silently.
+
+### Gates
+
+- Import domain tests and focused existing-domain tests: 82/82.
+- Full API Vitest: 370/370.
+- API and web typechecks: pass.
+- Full-reset migration 0000→0026: pass.
+- Focused onboarding/import E2E: 6/6; full Playwright E2E: 70/70.
+- Root API + web build: pass; existing web large-chunk warning remains.
+- Required two-axis review: no blocking findings; review:
+  `.scratch/ticket-26-code-review.md`.
+
+Evidence: [`docs/evidence/ticket-26-work-report.json`](../evidence/ticket-26-work-report.json);
+focused E2E: `e2e/onboarding-import.spec.ts` and `e2e/onboarding.spec.ts`.
+
+### Current frontier after 26
+
+Tickets 27, 28, 30, 32, 33, 40, and 41 are unblocked. Tickets 29 and 34
+remain blocked by their declared dependencies.

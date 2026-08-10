@@ -8,6 +8,9 @@ import {
   nextActions,
   projects,
   tasks,
+  captures,
+  importRunItems,
+  importRuns,
 } from '../../db/schema.ts'
 import {
   buildManualPlanSchedule,
@@ -20,6 +23,12 @@ import {
   validateOnboardingAnswers,
   validateOnboardingStep,
 } from '../../domain/onboarding.ts'
+import {
+  IMPORT_FORMAT,
+  validateImportBatch,
+  validateImportedItem,
+} from '../../domain/import.ts'
+import type { ImportProvenance } from '../../domain/import.ts'
 import type {
   Capacity,
   PlanStatus,
@@ -79,6 +88,28 @@ export type OnboardingStateView = {
   projectId: string | null
   planId: string | null
   plan: OnboardingPlanView | null
+  importRun: OnboardingImportRunView | null
+}
+
+export type OnboardingImportItemView = {
+  id: string
+  itemIndex: number
+  status: string
+  preservedContent: string
+  error: string | null
+  captureId: string | null
+}
+
+export type OnboardingImportRunView = {
+  id: string
+  source: string
+  format: string
+  status: string
+  totalItems: number
+  importedItems: number
+  failedItems: number
+  error: string | null
+  items: Array<OnboardingImportItemView>
 }
 
 function storedAnswers(value: unknown): OnboardingAnswers {
@@ -132,6 +163,44 @@ async function planView(
   }
 }
 
+async function importRunView(
+  ownerId: string,
+  runId: string | null,
+): Promise<OnboardingImportRunView | null> {
+  if (!runId) return null
+  const run = await db.query.importRuns.findFirst({
+    where: (row, { and: all, eq: equals, isNull: none }) =>
+      all(equals(row.id, runId), equals(row.ownerId, ownerId), none(row.deletedAt)),
+  })
+  if (!run) return null
+  const items = await db.query.importRunItems.findMany({
+    where: (row, { and: all, eq: equals }) =>
+      all(equals(row.runId, run.id), equals(row.ownerId, ownerId)),
+    orderBy: (row, { asc }) => [asc(row.itemIndex), asc(row.id)],
+  })
+  return {
+    id: run.id,
+    source: run.source,
+    format: run.format,
+    status: run.status,
+    totalItems: run.totalItems,
+    importedItems: run.importedItems,
+    failedItems: run.failedItems,
+    error: run.error,
+    items: items.map((item) => ({
+      id: item.id,
+      itemIndex: item.itemIndex,
+      status: item.status,
+      preservedContent:
+        typeof item.rawPayload.content === 'string'
+          ? item.rawPayload.content
+          : JSON.stringify(item.rawPayload),
+      error: item.error,
+      captureId: item.captureId,
+    })),
+  }
+}
+
 async function stateView(
   ownerId: string,
   row: typeof onboardingStates.$inferSelect | null,
@@ -145,6 +214,7 @@ async function stateView(
       projectId: null,
       planId: null,
       plan: null,
+      importRun: null,
     }
   }
   return {
@@ -155,6 +225,7 @@ async function stateView(
     projectId: row.projectId,
     planId: row.planId,
     plan: await planView(ownerId, row.planId),
+    importRun: await importRunView(ownerId, row.importRunId),
   }
 }
 
@@ -236,6 +307,68 @@ function scheduleFor(
     conflicts: built.conflicts,
     risks: built.risks,
   }
+}
+
+function importRunStatus(importedItems: number, failedItems: number): 'completed' | 'partial' | 'failed' {
+  if (failedItems === 0) return 'completed'
+  return importedItems === 0 ? 'failed' : 'partial'
+}
+
+type ImportTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+async function insertImportedCapture(
+  tx: ImportTransaction,
+  input: {
+    ownerId: string
+    runId: string
+    itemIndex: number
+    source: string
+    rawPayload: Record<string, unknown>
+    now: Date
+  },
+) {
+  const validation = validateImportedItem(input.rawPayload)
+  if (!validation.ok) return { ok: false as const, message: validation.message }
+
+  const item = validation.item
+  const provenance: ImportProvenance = {
+    runId: input.runId,
+    itemIndex: input.itemIndex,
+    format: IMPORT_FORMAT,
+    source: input.source,
+    importedAt: input.now.toISOString(),
+    originalContent: item.content,
+    originalReceivedAt: item.receivedAt?.toISOString() ?? null,
+    kind: item.kind,
+    note: item.note,
+  }
+  const [capture] = await tx
+    .insert(captures)
+    .values({
+      ownerId: input.ownerId,
+      visibility: 'private',
+      origin: 'import',
+      content: item.content,
+      captureType: 'text',
+      source: `onboarding_import:${input.source}`,
+      extractionStatus: 'available',
+      receivedAt: item.receivedAt ?? input.now,
+      status: 'inbox',
+      importProvenance: provenance,
+      createdAt: input.now,
+      updatedAt: input.now,
+    })
+    .returning({ id: captures.id })
+  return { ok: true as const, captureId: capture.id }
+}
+
+function importBatchInput() {
+  return z.object({
+    expectedRevision: z.number().int().positive(),
+    source: z.string().trim().min(1).max(300),
+    format: z.literal(IMPORT_FORMAT),
+    items: z.array(z.record(z.string(), z.unknown())).max(100),
+  })
 }
 
 const router = t.router({
@@ -351,6 +484,117 @@ const router = t.router({
       if (!updated) {
         throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload to continue.' })
       }
+      return stateView(ctx.auth.user.id, updated)
+    }),
+
+  /**
+   * Imports a supported JSON export into ordinary Capture governance. The
+   * import never creates a Task, Note, or Project directly; each valid row is
+   * an owner-scoped private Capture in Inbox, while invalid rows remain as
+   * durable raw import items for safe continuation or a retry with another
+   * file.
+   */
+  importExistingWork: protectedProcedure
+    .input(importBatchInput())
+    .mutation(async ({ ctx, input }): Promise<OnboardingStateView> => {
+      const current = await loadState(ctx.auth.user.id)
+      if (!current) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Start onboarding before importing work.' })
+      }
+      if (current.step !== 'import') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Import is only available during the onboarding import step.' })
+      }
+      if (current.revision !== input.expectedRevision) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This onboarding changed. Reload before importing.' })
+      }
+      const batchCheck = validateImportBatch(input.items)
+      if (!batchCheck.ok) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: batchCheck.message })
+      }
+
+      const now = new Date()
+      const updated = await db.transaction(async (tx) => {
+        const [run] = await tx
+          .insert(importRuns)
+          .values({
+            ownerId: ctx.auth.user.id,
+            visibility: 'private',
+            origin: 'import',
+            source: input.source,
+            format: input.format,
+            status: 'processing',
+            totalItems: input.items.length,
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning()
+
+        let importedItems = 0
+        let failedItems = 0
+        for (const [itemIndex, rawPayload] of input.items.entries()) {
+          const result = await insertImportedCapture(tx, {
+            ownerId: ctx.auth.user.id,
+            runId: run.id,
+            itemIndex,
+            source: input.source,
+            rawPayload,
+            now,
+          })
+          if (result.ok) {
+            importedItems += 1
+            await tx.insert(importRunItems).values({
+              ownerId: ctx.auth.user.id,
+              runId: run.id,
+              itemIndex,
+              rawPayload,
+              status: 'imported',
+              captureId: result.captureId,
+              createdAt: now,
+              updatedAt: now,
+            })
+          } else {
+            failedItems += 1
+            await tx.insert(importRunItems).values({
+              ownerId: ctx.auth.user.id,
+              runId: run.id,
+              itemIndex,
+              rawPayload,
+              status: 'failed',
+              error: result.message,
+              createdAt: now,
+              updatedAt: now,
+            })
+          }
+        }
+
+        await tx
+          .update(importRuns)
+          .set({
+            status: importRunStatus(importedItems, failedItems),
+            importedItems,
+            failedItems,
+            updatedAt: now,
+          })
+          .where(eq(importRuns.id, run.id))
+
+        const [updatedState] = await tx
+          .update(onboardingStates)
+          .set({
+            status: 'in_progress',
+            step: 'import',
+            answers: { ...storedAnswers(current.answers), importChoice: 'connected' },
+            importRunId: run.id,
+            revision: current.revision + 1,
+            updatedAt: now,
+          })
+          .where(and(eq(onboardingStates.id, current.id), eq(onboardingStates.revision, current.revision)))
+          .returning()
+        if (!updatedState) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'This onboarding changed. Reload before importing.' })
+        }
+        return updatedState
+      })
+
       return stateView(ctx.auth.user.id, updated)
     }),
 

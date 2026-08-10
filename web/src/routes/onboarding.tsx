@@ -28,7 +28,33 @@ function localDate() {
 }
 
 function errorMessage(caught: unknown, fallback: string) {
-  return caught instanceof TRPCClientError ? caught.message : fallback
+  if (caught instanceof TRPCClientError) return caught.message
+  return caught instanceof Error ? caught.message : fallback
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function parseImportDocument(text: string): Array<Record<string, unknown>> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    throw new Error('Choose a valid JSON import file.')
+  }
+  const items = Array.isArray(parsed)
+    ? parsed
+    : isRecord(parsed) && Array.isArray(parsed.items)
+      ? parsed.items
+      : null
+  if (!items) {
+    throw new Error('This file needs an items array in the supported Trekie JSON format.')
+  }
+  if (!items.every(isRecord)) {
+    throw new Error('Each imported row must be an object so it can be preserved safely.')
+  }
+  return items
 }
 
 function timeToMinute(value: string): number | null {
@@ -180,6 +206,25 @@ function OnboardingPage() {
     }
   }
 
+  async function importFile(file: File) {
+    setBusy(true)
+    setError(null)
+    try {
+      const items = parseImportDocument(await file.text())
+      const next = await trpcClient.onboarding.importExistingWork.mutate({
+        expectedRevision: state.revision,
+        source: file.name,
+        format: 'trekie-json-v1',
+        items,
+      })
+      applyState(next)
+    } catch (caught) {
+      setError(errorMessage(caught, 'This import could not be read. Your onboarding answers are safe.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function continueToFocus(plan: Plan) {
     setBusy(true)
     setError(null)
@@ -287,8 +332,11 @@ function OnboardingPage() {
       />
     ) : step === 'import' ? (
       <ImportStep
+        run={state.importRun}
         busy={busy}
         onSkip={() => void saveStep('import', { ...answers, importChoice: 'skip' })}
+        onContinue={() => void saveStep('import', { ...answers, importChoice: 'connected' })}
+        onImport={(file) => void importFile(file)}
         onBack={goBack}
       />
     ) : (
@@ -532,13 +580,70 @@ function RealityStep({
   )
 }
 
-function ImportStep({ busy, onSkip, onBack }: { busy: boolean; onSkip: () => void; onBack: () => void }) {
+function ImportStep({
+  run,
+  busy,
+  onSkip,
+  onContinue,
+  onImport,
+  onBack,
+}: {
+  run: NonNullable<OnboardingState['importRun']> | null
+  busy: boolean
+  onSkip: () => void
+  onContinue: () => void
+  onImport: (file: File) => void
+  onBack: () => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
   return (
-    <StepFrame title="Bring in anything else later" description="Calendar, Tasks, and Notes import is optional. Skipping it keeps the full core experience available and you can add context later." onBack={onBack}>
+    <StepFrame title="Bring in existing work, if useful" description="Import is optional. A supported Trekie JSON file becomes private Captures in Inbox; Trekie never creates active Tasks or Notes without your explicit Inbox choice." onBack={onBack}>
       <div className="mt-8 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-[length:var(--text-sm)] leading-[var(--leading-reading)] text-[var(--color-text-secondary)]">
-        Trekie already has enough to make a useful first plan from the work you described. Nothing else is required to begin.
+        <p className="font-medium text-[var(--color-text-primary)]">Supported import · Trekie JSON v1</p>
+        <p className="mt-2">Use a JSON file with an <code>items</code> array. Each row can be a <code>note</code>, <code>task</code>, or <code>capture</code> with original <code>content</code> and an optional <code>receivedAt</code> timestamp.</p>
+        <p className="mt-2">Imported Notes may include ordered integrity blocks and source metadata. Source distinctions remain visible when you later route the Capture to a Note.</p>
       </div>
-      <button type="button" className={`${primaryClass} mt-6`} disabled={busy} onClick={onSkip}>Skip import and continue</button>
+      <label className="mt-6 block text-[length:var(--text-sm)] font-medium" htmlFor="onboarding-import-file">
+        Choose a supported import file
+        <input
+          id="onboarding-import-file"
+          type="file"
+          accept=".json,application/json"
+          className="mt-2 block min-h-[44px] w-full rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface)] p-2 text-[length:var(--text-sm)]"
+          onChange={(event) => setFile(event.currentTarget.files?.[0] ?? null)}
+        />
+      </label>
+      {file ? <p className="mt-2 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Selected: {file.name}</p> : null}
+      {run ? (
+        <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border-strong)] bg-[var(--color-canvas)] p-4" role="status">
+          <p className="font-medium">Import {run.status === 'completed' ? 'complete' : run.status === 'partial' ? 'partially complete' : 'needs recovery'}</p>
+          <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+            {run.importedItems} of {run.totalItems} rows entered Inbox. They still need ordinary classification and explicit routing.
+          </p>
+          {run.failedItems > 0 ? (
+            <>
+              <p className="mt-2 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">{run.failedItems} row(s) were preserved without being invented or discarded:</p>
+              <ul className="mt-2 flex flex-col gap-2 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+                {run.items.filter((item) => item.status === 'failed').map((item) => (
+                  <li key={item.id} className="rounded-[var(--radius-control)] border border-[var(--color-border)] p-2">
+                    <span className="font-medium">Row {item.itemIndex + 1}:</span> {item.preservedContent}
+                    {item.error ? <span className="block text-[var(--color-critical)]">{item.error}</span> : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-[length:var(--text-sm)] text-[var(--color-text-muted)]">Choose another file to retry, or continue safely with the rows already preserved.</p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <button type="button" className={primaryClass} disabled={busy || !file} onClick={() => file && onImport(file)}>
+          {busy ? 'Importing…' : run?.failedItems ? 'Retry with selected file' : 'Import and keep in Inbox'}
+        </button>
+        <button type="button" className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)]" disabled={busy} onClick={run ? onContinue : onSkip}>
+          {run ? 'Continue safely to first plan' : 'Skip import and continue'}
+        </button>
+      </div>
     </StepFrame>
   )
 }

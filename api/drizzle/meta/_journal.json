@@ -183,6 +183,13 @@
       "when": 1786276709681,
       "tag": "0025_brainy_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1786361831216,
+      "tag": "0026_slippery_tenebrous",
+      "breakpoints": true
     }
   ]
 }

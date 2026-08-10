@@ -1,0 +1,112 @@
+{
+  "summary": "Implemented optional onboarding import as a provenance-preserving Capture and Inbox governance vertical slice.",
+  "work_kinds": ["implementation", "verification"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the trekie-json-v1 import contract and domain validation for note, task, and capture rows, including timestamp and mixed Note integrity validation.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/domain/import.ts", "api/src/domain/import.test.ts"],
+      "user_visible_effect": "Onboarding accepts a supported JSON import while rejecting malformed rows without inventing their content."
+    },
+    {
+      "summary": "Added durable owner-scoped import runs/items and Capture import provenance, with partial/failed row preservation and revision-guarded onboarding mutation.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0026_slippery_tenebrous.sql", "api/src/trpc/routers/onboarding.ts"],
+      "user_visible_effect": "Source name, original content, available timestamp, item position, import format, and failed-row recovery data survive reload and migration."
+    },
+    {
+      "summary": "Added accessible onboarding file selection, explicit Skip/continue actions, partial-failure recovery state, and import provenance in Inbox.",
+      "kind": "ui",
+      "affected_refs": ["web/src/routes/onboarding.tsx", "web/src/routes/inbox.tsx"],
+      "user_visible_effect": "Users can import or skip without losing the first-plan path; imported rows remain visibly sourced and governed."
+    },
+    {
+      "summary": "Preserved imported Note blocks/source records and origin only when the user explicitly confirms Note routing, and fixed stale Inbox query invalidation after suggestion edits.",
+      "kind": "governance",
+      "affected_refs": ["api/src/trpc/routers/inbox.ts", "web/src/routes/inbox.tsx"],
+      "user_visible_effect": "Imported integrity distinctions remain inspectable after explicit Inbox approval, while edited suggestions refresh correctly."
+    },
+    {
+      "summary": "Added focused browser journeys for successful import/routing and partial failure, while existing onboarding Skip/privacy coverage remains green.",
+      "kind": "verification",
+      "affected_refs": ["e2e/onboarding-import.spec.ts", "e2e/onboarding.spec.ts"],
+      "user_visible_effect": "The real browser surface proves import, Inbox approval, Skip, and safe partial-failure continuation."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Ticket 26 supports an explicit trekie-json-v1 file format rather than adding external OAuth connectors.",
+      "rationale": "The ticket requires a supported import path and governance handoff; a documented local file contract is reversible and keeps external integration scope out of this slice.",
+      "alternatives": ["Add calendar/task/note OAuth connectors during onboarding", "Accept only pasted plain text"],
+      "consequences": "Users can import structured existing work with source metadata now; external provider adapters remain future work.",
+      "reversal_conditions": "Revisit when a later integration ticket defines a provider, permission scope, and synchronization contract."
+    },
+    {
+      "statement": "Every valid imported row becomes a private origin=import Capture in Inbox; no imported row creates a Task, Note, Project, or accepted plan automatically.",
+      "rationale": "This preserves Capture-before-classification and explicit approval before consequential routing.",
+      "alternatives": ["Create Notes and Tasks directly from the file"],
+      "consequences": "Imported work is immediately recoverable and visible, but requires ordinary Inbox processing.",
+      "reversal_conditions": "Only revisit if the product explicitly defines a separate user-approved bulk routing flow."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/import.test.ts src/domain/onboarding.test.ts src/domain/inbox.test.ts src/domain/notes.test.ts",
+      "summary": "82 focused domain tests passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "370/370 API Vitest tests passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/onboarding.spec.ts e2e/onboarding-import.spec.ts --reporter=line",
+      "summary": "6/6 focused onboarding journeys passed, including import, routing, Skip, partial recovery, resume, and privacy."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- --reporter=line",
+      "summary": "70/70 full Playwright journeys passed."
+    },
+    {
+      "method": "diagnostic",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web typechecks passed."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing web large-chunk warning remains non-blocking."
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public; bun run db:migrate",
+      "summary": "Fresh reset applied migrations 0000 through 0026 successfully."
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "Two-axis review against b8d814d",
+      "summary": "No blocking standards or specification findings.",
+      "evidence_refs": [".scratch/ticket-26-code-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    "api/drizzle/0026_slippery_tenebrous.sql",
+    "e2e/onboarding-import.spec.ts",
+    ".scratch/ticket-26-code-review.md"
+  ],
+  "future_items": []
+}

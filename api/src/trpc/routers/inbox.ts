@@ -27,6 +27,7 @@ import {
   validateSuggestionPayload,
 } from '../../domain/inbox.ts'
 import type { InboxDestination } from '../../domain/inbox.ts'
+import type { ImportProvenance } from '../../domain/import.ts'
 import { deriveProjectName, validateProjectDraft } from '../../domain/project.ts'
 import { validateQuestionDraft, validateDecisionDraft } from '../../domain/questions.ts'
 import { validateNoteDraft } from '../../domain/notes.ts'
@@ -42,6 +43,7 @@ export type InboxCaptureView = {
   captureType: string
   extractionStatus: string
   attachment: (typeof captures.$inferSelect)['attachment']
+  importProvenance: ImportProvenance | null
 }
 
 export type SuggestionView = {
@@ -100,6 +102,7 @@ function toCaptureView(row: typeof captures.$inferSelect): InboxCaptureView {
     captureType: row.captureType,
     extractionStatus: row.extractionStatus,
     attachment: row.attachment,
+    importProvenance: row.importProvenance ?? null,
   }
 }
 
@@ -198,11 +201,12 @@ async function applyDestination(
   tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
   input: {
     ownerId: string
-    captureId: string
+    capture: typeof captures.$inferSelect
     destinationType: string
     payload: Record<string, string>
   },
 ): Promise<CreatedObject> {
+  const captureId = input.capture.id
   const destination = input.destinationType as InboxDestination
   switch (destination) {
     case 'task': {
@@ -231,12 +235,13 @@ async function applyDestination(
         .values({
           ownerId: input.ownerId,
           projectId: project.id,
+          origin: input.capture.origin,
           action: draft.draft.action,
           definitionOfDone: draft.draft.definitionOfDone,
           // M04 §3.2 step 10: a Task in an active Project becomes eligible for
           // Today but is never added automatically; elsewhere it stays planned.
           status: project.status === 'active' ? 'ready' : 'planned',
-          captureId: input.captureId,
+          captureId,
         })
         .returning({ id: tasks.id })
       return { type: 'task', id: created.id }
@@ -253,15 +258,59 @@ async function applyDestination(
           message: draft.errors.content ?? draft.errors.title ?? 'Write something down first.',
         })
       }
+      const importedNote =
+        input.capture.origin === 'import' &&
+        input.payload.content === input.capture.content
+          ? input.capture.importProvenance?.note
+          : null
+      const importedBlocks = importedNote?.blocks ?? []
+      const sourceIdByImportedId = new Map<string, string>()
+      const sourceRows = importedNote?.sourceRecords.map((source, index) => {
+        const id = crypto.randomUUID()
+        sourceIdByImportedId.set(`import-source-${index + 1}`, id)
+        return {
+          id,
+          ownerId: input.ownerId,
+          reference: source.reference,
+          integrityType: source.integrityType,
+          author: source.author,
+          publicationDate: source.publicationDate,
+          locator: source.locator,
+          excerpt: source.excerpt,
+          captureId,
+          origin: input.capture.origin,
+        }
+      }) ?? []
+      const contentBlocks = importedBlocks.map((block) => ({
+        ...block,
+        sourceRecordId: block.sourceRecordId
+          ? sourceIdByImportedId.get(block.sourceRecordId) ?? null
+          : null,
+      }))
+      const labels = new Set(
+        contentBlocks
+          .map((block) => block.integrity)
+          .filter((value): value is NonNullable<typeof value> => value !== null),
+      )
       const [created] = await tx
         .insert(notes)
         .values({
           ownerId: input.ownerId,
-          title: draft.draft.title,
+          origin: input.capture.origin,
+          title: draft.draft.title ?? importedNote?.title ?? null,
           content: draft.draft.content,
-          captureId: input.captureId,
+          sourceIntegrity: labels.size === 1 && contentBlocks.every((block) => block.integrity !== null)
+            ? [...labels][0]
+            : null,
+          contentBlocks,
+          captureId,
         })
         .returning({ id: notes.id })
+      if (sourceRows.length > 0) {
+        await tx.insert(sourceRecords).values(
+          sourceRows.map((source) => ({ ...source, noteId: created.id })),
+        )
+      }
       return { type: destination, id: created.id }
     }
     case 'question': {
@@ -290,9 +339,10 @@ async function applyDestination(
         .values({
           ownerId: input.ownerId,
           projectId: project.id,
+          origin: input.capture.origin,
           text: draft.draft.text,
           whyItMatters: draft.draft.whyItMatters,
-          captureId: input.captureId,
+          captureId,
         })
         .returning({ id: questions.id })
       return { type: 'question', id: created.id }
@@ -310,7 +360,8 @@ async function applyDestination(
         .values({
           ownerId: input.ownerId,
           reference,
-          captureId: input.captureId,
+          origin: input.capture.origin,
+          captureId,
         })
         .returning({ id: sourceRecords.id })
       return { type: 'source', id: created.id }
@@ -345,10 +396,11 @@ async function applyDestination(
         .values({
           ownerId: input.ownerId,
           projectId: project.id,
+          origin: input.capture.origin,
           statement: draft.draft.statement,
           context: draft.draft.context,
           rationale: draft.draft.rationale,
-          captureId: input.captureId,
+          captureId,
         })
         .returning({ id: decisions.id })
       return { type: 'decision', id: created.id }
@@ -374,12 +426,13 @@ async function applyDestination(
         .insert(projects)
         .values({
           ownerId: input.ownerId,
+          origin: input.capture.origin,
           name: draft.draft.name || deriveProjectName(draft.draft.desiredResult),
           purpose: draft.draft.purpose,
           desiredResult: draft.draft.desiredResult,
           definitionOfDone: draft.draft.definitionOfDone,
           status: 'planned',
-          captureId: input.captureId,
+          captureId,
         })
         .returning({ id: projects.id })
       return { type: 'project', id: created.id }
@@ -628,7 +681,7 @@ export const inboxRouter = t.router({
       const created = await db.transaction(async (tx) => {
         const object = await applyDestination(tx, {
           ownerId: ctx.auth.user.id,
-          captureId: capture.id,
+          capture,
           destinationType: destination,
           payload: validation.payload,
         })
@@ -713,7 +766,7 @@ export const inboxRouter = t.router({
         const created = await db.transaction(async (tx) => {
           const object = await applyDestination(tx, {
             ownerId: ctx.auth.user.id,
-            captureId: capture.id,
+            capture,
             destinationType: destination,
             payload: validation.payload,
           })
@@ -824,7 +877,7 @@ export const inboxRouter = t.router({
           for (const entry of prepared) {
             const object = await applyDestination(tx, {
               ownerId: ctx.auth.user.id,
-              captureId: entry.capture.id,
+              capture: entry.capture,
               destinationType: entry.destination,
               payload: entry.payload,
             })

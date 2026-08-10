@@ -1066,3 +1066,33 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are
   unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.
+
+## 2026-08-10 — Ticket 26 — Optional imported work during onboarding
+
+### Delivered
+- Added the supported `trekie-json-v1` import contract and domain validation for
+  note, task, and capture rows, preserving original content, optional source
+  timestamps, Note integrity blocks, and source metadata.
+- Added durable owner-scoped import runs/items and Capture provenance. Valid rows
+  enter private Inbox as `origin=import`; invalid rows retain raw payload and
+  errors for retry with another file or safe continuation.
+- Added onboarding file selection, explicit Skip/continue actions, partial and
+  failed states, and Inbox provenance display. Imported Note metadata is applied
+  only after explicit governed routing approval.
+- Fixed stale Inbox query invalidation after edited classification suggestions.
+
+### Gates
+- Import and focused domain tests ✓ 82/82; full API Vitest ✓ 370/370.
+- API/web typecheck ✓; root API + web build ✓.
+- Full-reset migration 0000→0026 ✓.
+- Focused onboarding/import E2E ✓ 6/6; full Playwright E2E ✓ 70/70.
+- Required two-axis review ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-26-work-report.json`
+- `e2e/onboarding-import.spec.ts`
+- `.scratch/ticket-26-code-review.md`
+
+### Next
+- Frontier recalculated: Tickets 27, 28, 30, 32, 33, 40, and 41 are
+  unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.
