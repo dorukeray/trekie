@@ -15,6 +15,7 @@ import { projectReviewRouter } from './routers/project-review.ts'
 import { questionsRouter } from './routers/questions.ts'
 import { reviewRouter } from './routers/review.ts'
 import { weeklyReviewRouter } from './routers/weekly-review.ts'
+import { onboardingRouter } from './routers/onboarding.ts'
 
 export const appRouter = t.router({
   auth: authRouter,
@@ -33,6 +34,7 @@ export const appRouter = t.router({
   dependencies: dependenciesRouter,
   notes: notesRouter,
   knowledge: knowledgeRouter,
+  onboarding: onboardingRouter,
 })
 
 export type AppRouter = typeof appRouter

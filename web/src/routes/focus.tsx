@@ -80,6 +80,7 @@ type PlanView = {
   currentTaskText: string
   reasoning: string
   createdAt: string
+  schedule: { items: readonly { title: string; durationMinutes: number }[] } | null
 }
 
 /** M05 §4.4: the four preset durations, ten-minute start included (PREP-04). */
@@ -292,7 +293,10 @@ function PrepScreen({
 }) {
   const [intendedOutput, setIntendedOutput] = useState('')
   const [firstAction, setFirstAction] = useState(initialAction)
-  const [duration, setDuration] = useState<number>(50)
+  const [duration, setDuration] = useState<number>(
+    plan.schedule?.items.find((item) => item.title === plan.currentTaskText)
+      ?.durationMinutes ?? 50,
+  )
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

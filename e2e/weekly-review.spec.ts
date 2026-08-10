@@ -41,6 +41,8 @@ test('Weekly Review processes work, resumes, governs Projects, plans, and commit
   await page.getByLabel('Email').fill(uniqueEmail())
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.waitForURL('**/onboarding')
+  await page.getByRole('button', { name: 'Set this up later' }).click()
   await page.waitForURL('**/today')
 
   await capture(page, 'defer this inbox item')

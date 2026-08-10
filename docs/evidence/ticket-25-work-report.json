@@ -1,0 +1,129 @@
+{
+  "summary": "Implemented Ticket 25 end-to-end: new users can describe current real work, resume a private onboarding state, receive an explainable capacity-aware first Today plan with a valid Project next action, accept it explicitly, and start a ten-minute Focus session.",
+  "work_kinds": ["domain", "persistence", "api", "ui", "verification", "documentation", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added durable owner-scoped onboarding state with ordered steps, answers, project/plan links, status, and revision guards in migration 0025.",
+      "kind": "persistence",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0025_brainy_dazzler.sql", "api/drizzle/meta/0025_snapshot.json"],
+      "user_visible_effect": "Onboarding survives reloads and interruption, remains private to the workspace owner, and can be deferred without creating partial work."
+    },
+    {
+      "summary": "Added framework-free onboarding validation and first-action derivation for natural-language result, definition of done, commitments, working reality, and optional import choice.",
+      "kind": "domain",
+      "affected_refs": ["api/src/domain/onboarding.ts", "api/src/domain/onboarding.test.ts"],
+      "user_visible_effect": "The user’s own result and definition create a real Project draft with a non-empty executable first Next Action; invalid or incomplete boundaries remain recoverable."
+    },
+    {
+      "summary": "Added protected onboarding procedures for start, defer, step saves, first-plan construction, and completion after explicit plan acceptance; Project, Task, Next Action, proposal, and Plan writes are transactional and owner-scoped.",
+      "kind": "api",
+      "affected_refs": ["api/src/trpc/routers/onboarding.ts", "api/src/trpc/router.ts"],
+      "user_visible_effect": "Capacity and fixed-event answers shape the first schedule, proposal reasoning exposes the fit, stale writes fail without overwriting progress, and acceptance remains the only consequential plan mutation."
+    },
+    {
+      "summary": "Added accessible resumable onboarding UI and authenticated entry boundary, with explicit defer/recovery routing and direct accepted-plan handoff into Focus preparation.",
+      "kind": "interface",
+      "affected_refs": ["web/src/routes/onboarding.tsx", "web/src/routes/__root.tsx", "web/src/routes/signup.tsx", "web/src/routes/signin.tsx", "web/src/routes/focus.tsx", "web/src/routeTree.gen.ts"],
+      "user_visible_effect": "New accounts begin with current work rather than Goals, Areas, or customization; the first plan is visibly a proposal, Skip still reaches usable Today, and accepted setup opens a prefilled ten-minute Focus preparation."
+    },
+    {
+      "summary": "Added focused domain and browser coverage, adapted existing empty-workspace fixtures to the explicit defer path, and tightened one pre-existing Notes E2E selector so the complete suite remains deterministic.",
+      "kind": "verification",
+      "affected_refs": ["e2e/onboarding.spec.ts", "e2e/notes-files.spec.ts", "e2e/*.spec.ts"],
+      "user_visible_effect": "The normal account-creation-to-Active-Focus journey, empty/error recovery, skip/resume, reload persistence, and cross-workspace privacy boundary are exercised through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Onboarding is a private durable state object separate from Projects; only the explicit first-plan boundary creates the Project, Task, Next Action, and proposal.",
+      "rationale": "Partial answers and deferred setup must not create commitments, while the first value must create a real executable Project rather than a tutorial record.",
+      "alternatives": ["Create a Project at the first text answer", "Keep progress only in browser state"],
+      "consequences": "Reload and recovery preserve progress without leaking or creating partial work; the first plan transaction can be retried safely with revision checks.",
+      "reversal_conditions": "A later onboarding/import ticket may add more durable provenance, but must preserve the private owner boundary and explicit mutation semantics."
+    },
+    {
+      "statement": "Set this up later is an explicit deferred state that returns the user to Today, while normal new-account navigation requires onboarding.",
+      "rationale": "The product must enforce work-first activation without making existing empty-workspace paths or recovery impossible.",
+      "alternatives": ["Silently skip onboarding for every new account", "Block all product navigation until every answer is complete"],
+      "consequences": "New users see the intended first-value flow; an intentional defer remains reversible through Resume setup and preserves existing empty-state behavior.",
+      "reversal_conditions": "Only change this if a later commercial or import decision defines a different explicit entry state."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/onboarding.test.ts",
+      "summary": "Focused onboarding domain tests passed 3/3 for complete draft creation, fixed-commitment validation, ordered progress, and first-action derivation.",
+      "evidence_refs": ["api/src/domain/onboarding.test.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 366/366."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "REUSE_E2E_WEB_SERVER=true E2E_PORT=3517 bunx playwright test e2e/onboarding.spec.ts --reporter=line",
+      "summary": "Focused onboarding browser proof passed 4/4: first Active Focus, empty/error recovery and resume, defer/Today/resume, and two-workspace privacy isolation.",
+      "evidence_refs": ["e2e/onboarding.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "REUSE_E2E_WEB_SERVER=true E2E_PORT=3517 bun run test:e2e -- --reporter=line",
+      "summary": "Full Playwright suite passed 68/68 from the final migration reset."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing web large-chunk warning remains non-blocking."
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql ... DROP SCHEMA public/drizzle ...; bun run db:migrate",
+      "summary": "Full-reset migrations 0000 through 0025 applied cleanly to Postgres."
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis /code-review against b637433",
+      "summary": "Standards and Ticket 25 specification review found no blocking findings after the final gates.",
+      "evidence_refs": [".scratch/ticket-25-code-review.md"]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors were found."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 25 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-25-code-review.md",
+      "summary": "Direct two-axis standards/specification review against the Ticket 24 plus shared Project frontier."
+    },
+    {
+      "title": "Onboarding first Focus browser proof",
+      "type": "test",
+      "reference": "e2e/onboarding.spec.ts",
+      "summary": "Real signup through onboarding, proposal acceptance, Focus preparation, Active Focus, reload, recovery, defer/resume, and privacy isolation."
+    }
+  ],
+  "future_items": []
+}

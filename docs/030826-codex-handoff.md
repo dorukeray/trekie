@@ -581,3 +581,35 @@ review: `.scratch/ticket-24-code-review.md`.
 ### Current frontier after 24
 
 Tickets 31 and 33 are unblocked. Ticket 34 remains blocked by Ticket 33.
+
+## Ticket 25 completion record
+
+Ticket 25 is complete. New accounts enter a private, resumable work-first
+onboarding that asks for current real work before Goals, Areas, extensive
+preferences, or arbitrary customization. Desired result and definition of done
+produce an active Project with a ready Task and valid first Next Action. Working
+reality shapes capacity and fixed commitments in the first explainable Plan;
+Skip leaves the core path intact.
+
+Plan acceptance remains explicit. The accepted plan hands directly to Focus
+preparation with the first action and a ten-minute duration, and the browser
+proof reaches Active Focus from account creation. Deferred, empty, validation,
+reload/resume, recovery, and cross-workspace privacy paths are covered.
+
+### Gates
+
+- Focused onboarding domain tests: 3/3; full Vitest: 366/366.
+- API and web typechecks: pass.
+- Full-reset migration 0000→0025: pass.
+- Focused onboarding E2E: 4/4; full E2E: 68/68.
+- Root API + web build: pass; web emits the existing large-chunk warning.
+- `git diff --check`: pass.
+- Direct two-axis `/code-review` against `b637433`: no blocking findings.
+
+Evidence: `docs/evidence/ticket-25-work-report.json`; focused E2E:
+`e2e/onboarding.spec.ts`; review: `.scratch/ticket-25-code-review.md`.
+
+### Current frontier after 25
+
+Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are unblocked. Tickets 29 and 34
+remain blocked by their declared dependencies.

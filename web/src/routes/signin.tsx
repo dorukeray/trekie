@@ -34,9 +34,15 @@ function SignInPage() {
           setError(authErrorMessage(authError))
           return
         }
-        // A successful sign-in lands on Today, matching the previous
-        // server-function redirect.
-        await navigate({ to: '/today' })
+        const onboarding = await queryClient.fetchQuery(
+          trpc.onboarding.getState.queryOptions(),
+        )
+        await navigate({
+          to:
+            onboarding.status === 'not_started' || onboarding.status === 'in_progress'
+              ? '/onboarding'
+              : '/today',
+        })
       }}
       footer={
         <>

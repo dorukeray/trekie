@@ -34,6 +34,8 @@ async function createWorkspace(page: Page, email: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.waitForURL('**/onboarding')
+  await page.getByRole('button', { name: 'Set this up later' }).click()
   await page.waitForURL('**/today')
 }
 
@@ -159,9 +161,13 @@ test('linked Notes and files show source and origin, unlink never deletes them, 
   await addNote(page, NOTE)
   const notesRegion = page.getByRole('region', { name: 'Linked notes' })
   await expect(notesRegion.getByText(NOTE.title)).toBeVisible()
-  await expect(notesRegion.getByText(NOTE.content)).toBeVisible()
+  await expect(
+    notesRegion.getByRole('paragraph').filter({ hasText: NOTE.content }),
+  ).toBeVisible()
   // Source and origin are visible (checkbox 2, US-38, NOTE-02).
-  await expect(notesRegion.getByText(NOTE.integrity)).toBeVisible()
+  await expect(
+    notesRegion.getByRole('definition').filter({ hasText: NOTE.integrity }),
+  ).toBeVisible()
   await expect(notesRegion.getByText('· User')).toBeVisible()
 
   // ── 2. Create a file reference from the Project context ───────────────

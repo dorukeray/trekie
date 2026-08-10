@@ -1030,3 +1030,39 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Ticket 33 is the only unblocked frontier. Ticket 34
   remains blocked by Ticket 33.
+
+---
+
+## 2026-08-09 — Ticket 25 closed
+
+### Ticket 25 — Onboard into the first real Focus session ✅ done
+- Added private durable onboarding state with ordered resumable steps, status
+  (`in_progress`, `deferred`, `complete`), owner predicates, and revision guards;
+  migration `0025_brainy_dazzler.sql` applies cleanly from reset.
+- Added domain validation for natural-language desired result, definition of
+  done, commitment boundaries, working reality, and a valid executable first
+  Next Action. The first-plan transaction creates the real Project, ready Task,
+  Next Action, explainable proposal, and schedule with capacity/fixed-event
+  evidence.
+- Added a work-first accessible onboarding surface, explicit defer/recovery
+  path, private entry boundary, plan acceptance handoff, and ten-minute Focus
+  preparation default. Optional import can be skipped without reducing core
+  capability; existing empty-workspace fixtures use that explicit defer path.
+- Added browser proof for first account → Active Focus, reload persistence,
+  empty/error recovery, skip/resume, and two-workspace privacy isolation.
+
+### Gates
+- Focused onboarding domain tests ✓ 3/3; full API Vitest ✓ 366/366.
+- API and web typechecks ✓; root API + web build ✓; `git diff --check` ✓.
+- Full-reset migration 0000→0025 ✓.
+- Focused onboarding E2E ✓ 4/4; full Playwright suite ✓ 68/68.
+- Direct two-axis `/code-review` against `b637433` ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-25-work-report.json`
+- `e2e/onboarding.spec.ts`
+- `.scratch/ticket-25-code-review.md`
+
+### Next
+- Frontier recalculated: Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are
+  unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.

@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 31 complete; ready to begin the next dependency-frontier ticket
+**Status:** Ticket 25 complete; ready to begin the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md)
+**Current frontier:** Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are unblocked after Ticket 25.
 
 ## Agent starter prompt
 
@@ -24,7 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 20, 21, 22, 23, 24, and 31 are done; Ticket 33 is the current frontier — the only ticket whose blockers are all done.
+- Tickets 20, 21, 22, 23, 24, 25, and 31 are done. Ticket 25 now unblocks the existing-work import and trial paths; the dependency frontier also includes Tickets 28, 30, 32, 33, 40, and 41.
 - Ticket 42 is the final full-product integration and real-workday grill.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
@@ -311,13 +311,15 @@ Start only (all unblocked — blockers done):
 5. [Ticket 24 — Connect Projects to Goals and Areas](./issues/24-projects-goals-areas.md) (needs 08, 23) ✅ done
 6. [Ticket 31 — Invite a shared Project co-founder](./issues/31-invite-cofounder-shared-project.md) (needs 08) ✅ done
 7. [Ticket 33 — Pair an agent and submit one receipt-only Work Report](./issues/33-pair-agent-submit-work-report.md) (needs 01)
+8. [Ticket 25 — Onboard into the first real Focus session](./issues/25-onboarding-first-focus.md) (needs 04, 18) ✅ done
 
 These tickets do not block one another and their implementation areas are
-independent (Recovery Today, Daily Review, Project Review,
-Artifact progress, sharing, and MCP ingestion
-surface), so they may proceed in parallel.
+independent (commercial onboarding, import, AI activity, notifications,
+shared commitments, MCP ingestion, accessibility, and offline continuity), so
+they may proceed in parallel.
 
-Ticket 34 remains blocked by its declared dependency (33) and must not be started yet.
+Tickets 29, 34, 35, 36, 37, 38, and 42 remain blocked by their declared
+dependencies and must not be started yet.
 
 When any is done, recalculate the frontier from ticket blockers. Do not assume ticket number alone grants permission to start.
 
@@ -437,10 +439,41 @@ Evidence: [`docs/evidence/ticket-31-work-report.json`](../evidence/ticket-31-wor
 focused E2E: `e2e/shared-project.spec.ts`; visual captures:
 `.scratch/ticket-31-visual/`; review: `.scratch/ticket-31-code-review.md`.
 
+## Ticket 25 completion record
+
+Ticket 25 is complete. New accounts now enter a private, resumable work-first
+onboarding instead of a dashboard or hierarchy setup. The user describes a
+desired result and definition of done, records a real commitment choice and
+working reality, and can skip optional import without losing core capability.
+The first-plan transaction creates an active Project, ready Task, valid Next
+Action, explainable proposed Plan, and capacity/fixed-event schedule. The UI
+requires explicit acceptance before opening Focus preparation and preselects
+the ten-minute start.
+
+Deferred, empty, validation-error, reload/resume, accepted-plan recovery, and
+cross-workspace privacy paths are covered. Existing empty-workspace browser
+fixtures use the explicit Set this up later path, so the new first-value entry
+boundary is tested without changing their intended empty state.
+
+### Gates
+
+- Focused onboarding domain tests: 3/3.
+- Full API Vitest: 366/366.
+- API and web typechecks: pass.
+- Full-reset migration 0000→0025: pass.
+- Focused onboarding E2E: 4/4; full E2E: 68/68.
+- Root API + web build: pass; web emits the existing large-chunk warning.
+- `git diff --check`: pass.
+- Direct two-axis `/code-review` against `b637433`: no blocking findings.
+
+Evidence: [`docs/evidence/ticket-25-work-report.json`](../evidence/ticket-25-work-report.json);
+focused E2E: `e2e/onboarding.spec.ts`; review:
+`.scratch/ticket-25-code-review.md`.
+
 ### Next frontier
 
-Ticket 33 is the only unblocked frontier. Ticket 34 remains blocked by Ticket
-33.
+Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are unblocked. Tickets 29 and 34
+remain blocked by their declared dependencies.
 
 The early continuity chain is:
 

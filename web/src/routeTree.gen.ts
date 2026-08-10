@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as FocusRouteImport } from './routes/focus'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as SigninRouteImport } from './routes/signin'
@@ -42,6 +43,11 @@ const FocusRoute = FocusRouteImport.update({
 const InboxRoute = InboxRouteImport.update({
   id: '/inbox',
   path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProgressRoute = ProgressRouteImport.update({
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/onboarding': typeof OnboardingRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
@@ -150,6 +157,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/onboarding': typeof OnboardingRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
@@ -172,6 +180,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
+  '/onboarding': typeof OnboardingRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
   '/signin': typeof SigninRoute
@@ -195,6 +204,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/onboarding'
     | '/progress'
     | '/review'
     | '/signin'
@@ -216,6 +226,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/onboarding'
     | '/progress'
     | '/review'
     | '/signin'
@@ -237,6 +248,7 @@ export interface FileRouteTypes {
     | '/'
     | '/focus'
     | '/inbox'
+    | '/onboarding'
     | '/progress'
     | '/review'
     | '/signin'
@@ -259,6 +271,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   FocusRoute: typeof FocusRoute
   InboxRoute: typeof InboxRoute
+  OnboardingRoute: typeof OnboardingRoute
   ProgressRoute: typeof ProgressRoute
   ReviewRoute: typeof ReviewRoute
   SigninRoute: typeof SigninRoute
@@ -298,6 +311,13 @@ declare module '@tanstack/react-router' {
       path: '/inbox'
       fullPath: '/inbox'
       preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/progress': {
@@ -419,6 +439,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   FocusRoute: FocusRoute,
   InboxRoute: InboxRoute,
+  OnboardingRoute: OnboardingRoute,
   ProgressRoute: ProgressRoute,
   ReviewRoute: ReviewRoute,
   SigninRoute: SigninRoute,

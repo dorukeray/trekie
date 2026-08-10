@@ -37,9 +37,8 @@ function SignUpPage() {
           setError(authErrorMessage(authError))
           return
         }
-        // A successful sign-up navigates away; only failures return here.
-        // The e2e seam waits for /today after signing up.
-        await navigate({ to: '/today' })
+        // New accounts begin with current real work, not a dashboard.
+        await navigate({ to: '/onboarding' })
       }}
       footer={
         <>

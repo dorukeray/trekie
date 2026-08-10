@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { ManualPlanSnapshot } from '../domain/calendar-plan.ts'
+import type { OnboardingAnswers } from '../domain/onboarding.ts'
 import type { ExplainablePlanRecommendation } from '../domain/plan-explainability.ts'
 
 /**
@@ -756,6 +757,62 @@ export const plans = pgTable(
     proposal: jsonb('proposal').$type<ExplainablePlanRecommendation>(),
   },
   (table) => [index('plans_owner_date_idx').on(table.ownerId, table.date)],
+)
+
+/** Durable first-value progress; private and never shared with Projects. */
+export const onboardingStatusEnum = pgEnum('onboarding_status', [
+  'in_progress',
+  'deferred',
+  'complete',
+])
+
+export const onboardingStepEnum = pgEnum('onboarding_step', [
+  'result',
+  'definition',
+  'commitments',
+  'direction',
+  'reality',
+  'import',
+  'plan',
+  'complete',
+])
+
+export const onboardingStates = pgTable(
+  'onboarding_states',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // Onboarding is private personal context, never a shared Project record.
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    status: onboardingStatusEnum('status').notNull().default('in_progress'),
+    step: onboardingStepEnum('step').notNull().default('result'),
+    answers: jsonb('answers').$type<Partial<OnboardingAnswers>>().notNull().default({}),
+    projectId: uuid('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    planId: uuid('plan_id').references(() => plans.id, {
+      onDelete: 'set null',
+    }),
+  },
+  (table) => [
+    uniqueIndex('onboarding_states_owner_unique').on(table.ownerId),
+    index('onboarding_states_owner_idx').on(table.ownerId),
+  ],
 )
 
 /** Focus session lifecycle from M06 §5.2. Ticket 04 only ever creates `active`. */

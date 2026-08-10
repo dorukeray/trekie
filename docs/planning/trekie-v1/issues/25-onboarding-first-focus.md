@@ -4,14 +4,16 @@
 
 **Blocked by:** 04 — Run the first complete Focus continuity loop; 18 — Receive and override an explainable AI plan
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec coverage:** M04, M05, M11, M18; US-51, US-52
 
-- [ ] Onboarding asks about current real work before Goals, Areas, extensive preferences, or arbitrary customization.
-- [ ] Natural-language desired result and definition of done create a real Project with a valid first next action.
-- [ ] Working-reality questions inform capacity and fixed commitments in the first plan.
-- [ ] Import is optional and Skip preserves full core capability.
-- [ ] Accepting the first plan opens Focus preparation, and ordinary completion reaches Focus in approximately ten minutes.
-- [ ] Interrupted onboarding resumes with prior answers and completed steps intact.
-- [ ] An end-to-end test runs account creation through the first Active Focus session.
+- [x] Onboarding asks about current real work before Goals, Areas, extensive preferences, or arbitrary customization.
+- [x] Natural-language desired result and definition of done create a real Project with a valid first next action.
+- [x] Working-reality questions inform capacity and fixed commitments in the first plan.
+- [x] Import is optional and Skip preserves full core capability.
+- [x] Accepting the first plan opens Focus preparation, and ordinary completion reaches Focus in approximately ten minutes.
+- [x] Interrupted onboarding resumes with prior answers and completed steps intact.
+- [x] An end-to-end test runs account creation through the first Active Focus session.
+
+**Evidence:** [`docs/evidence/ticket-25-work-report.json`](../../../evidence/ticket-25-work-report.json); focused E2E [`e2e/onboarding.spec.ts`](../../../../e2e/onboarding.spec.ts); review [`.scratch/ticket-25-code-review.md`](../../../../.scratch/ticket-25-code-review.md).

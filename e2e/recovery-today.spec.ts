@@ -19,6 +19,8 @@ async function createWorkspace(page: import('@playwright/test').Page) {
   await page.getByLabel('Email').fill(uniqueEmail('recovery'))
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
+  await page.waitForURL('**/onboarding')
+  await page.getByRole('button', { name: 'Set this up later' }).click()
   await page.waitForURL('**/today')
 }
 
