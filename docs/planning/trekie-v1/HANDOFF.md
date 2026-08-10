@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 26 complete; ready to continue the next dependency-frontier tickets
+**Status:** Ticket 27 complete; ready to continue the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 27, 28, 30, 32, 33, 40, and 41 are unblocked after Ticket 26.
+**Current frontier:** Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked after Ticket 27; Ticket 34 remains blocked by Ticket 33.
 
 ## Agent starter prompt
 
@@ -614,5 +614,38 @@ focused E2E: `e2e/onboarding-import.spec.ts` and `e2e/onboarding.spec.ts`.
 
 ### Current frontier after 26
 
-Tickets 27, 28, 30, 32, 33, 40, and 41 are unblocked. Tickets 29 and 34
-remain blocked by their declared dependencies.
+Ticket 27 is complete. Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked.
+Ticket 34 remains blocked by Ticket 33.
+
+## Ticket 27 completion record
+
+Ticket 27 is complete. Eligible accounts receive a durable, owner-scoped
+fourteen-day full-access trial with an exact end timestamp and visible days
+remaining. Trial status is shown on Today and never rendered in Active Focus.
+Expiry routes users to a transparent paywall that presents the one complete
+plan at $18 monthly or $180 annually, renewal/cancellation terms, fair-use AI,
+retained data, export, and account controls. Because no payment provider is
+connected, checkout is explicitly local test mode: failed and cancelled
+attempts are durable and retryable, successful checkout creates one
+idempotent test subscription and receipt, and the saved return path restores
+the interrupted Focus session. Settings exposes renewal, cancellation,
+restoration, receipts, and the retained-data export path.
+
+### Gates
+
+- Commercial domain tests: 3/3; full API Vitest: 373/373.
+- API and web typechecks: pass.
+- Full-reset migration 0000→0027: pass after the Postgres startup retry.
+- Focused commercial E2E: 1/1; full Playwright E2E: 71/71.
+- Root API + web build: pass; existing web large-chunk warning remains.
+- `git diff --check`: pass.
+- Required two-axis review: no blocking findings; review:
+  `.scratch/ticket-27-code-review.md`.
+
+Evidence: [`docs/evidence/ticket-27-work-report.json`](../evidence/ticket-27-work-report.json);
+focused E2E: `e2e/commercial.spec.ts`.
+
+### Current frontier after 27
+
+Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains
+blocked by Ticket 33.

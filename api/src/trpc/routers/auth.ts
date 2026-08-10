@@ -4,6 +4,7 @@ import { auth as betterAuth } from '../../auth.ts'
 import { validateCredentials } from '../../domain/credentials.ts'
 import type { TRPCContext } from '../context.ts'
 import { publicProcedure, t } from '../procedures.ts'
+import { ensureEntitlement } from './commercial.ts'
 
 export type CurrentUser = { id: string; email: string }
 
@@ -41,6 +42,7 @@ export const authRouter = t.router({
   getCurrentUser: publicProcedure.query(
     async ({ ctx }): Promise<CurrentUser | null> => {
       if (!ctx.auth) return null
+      await ensureEntitlement(ctx.auth.user.id)
       return { id: ctx.auth.user.id, email: ctx.auth.user.email }
     },
   ),

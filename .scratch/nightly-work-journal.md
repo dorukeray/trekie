@@ -1067,6 +1067,38 @@ files green, one merged work report.
 - Frontier recalculated: Tickets 26, 27, 28, 30, 32, 33, 40, and 41 are
   unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.
 
+## 2026-08-10 — Ticket 27 — Complete trial, paywall, and subscription return
+
+### Delivered
+- Added an owner-scoped commercial entitlement with an exactly fourteen-day
+  trial, exact end timestamp, remaining-days calculation, expiry state, and
+  full/read-only access derivation.
+- Added transparent local test checkout records with monthly/annual pricing,
+  explicit provider limitation, idempotency, failed/cancelled/succeeded states,
+  receipts, revision-guarded cancellation/restoration, and an exact return path.
+- Added Today-only trial status, expiry routing, an accessible retained-data
+  paywall, Account and subscription settings, receipts, and a commercial JSON
+  export path. Active Focus remains uninterrupted and has no reminder.
+- Added domain tests and the real-browser commercial journey covering trial
+  start, expiry, failed checkout, safe retry, successful Focus return, and
+  cancellation.
+
+### Gates
+- Commercial domain tests ✓ 3/3; full API Vitest ✓ 373/373.
+- API/web typecheck ✓; API/web build ✓; `git diff --check` ✓.
+- Fresh migration reset/apply ✓ 0000→0027 after one startup-readiness retry.
+- Focused commercial E2E ✓ 1/1; full Playwright E2E ✓ 71/71.
+- Two-axis `/code-review` ✓ no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-27-work-report.json`
+- `e2e/commercial.spec.ts`
+- `.scratch/ticket-27-code-review.md`
+
+### Next
+- Frontier recalculated: Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked.
+- Ticket 34 remains blocked by Ticket 33.
+
 ## 2026-08-10 — Ticket 26 — Optional imported work during onboarding
 
 ### Delivered

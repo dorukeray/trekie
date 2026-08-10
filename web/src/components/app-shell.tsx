@@ -158,6 +158,12 @@ export function AppShell({
           <p className="truncate text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
             {email}
           </p>
+          <Link
+            to="/settings"
+            className="flex min-h-[44px] items-center text-[length:var(--text-xs)] text-[var(--color-text-secondary)] underline"
+          >
+            Account and subscription
+          </Link>
           <button
             type="button"
             onClick={() => void endSession()}
@@ -193,6 +199,12 @@ export function AppShell({
             {!hideNav ? <nav aria-label="Primary">{primaryNav}{moreNav}</nav> : null}
             <div className="mt-3 border-t border-[var(--color-border)] pt-3">
               <p className="truncate text-[length:var(--text-xs)] text-[var(--color-text-muted)]">{email}</p>
+              <Link
+                to="/settings"
+                className="flex min-h-[44px] items-center text-[length:var(--text-xs)] text-[var(--color-text-secondary)] underline"
+              >
+                Account and subscription
+              </Link>
               <button
                 type="button"
                 onClick={() => void endSession()}

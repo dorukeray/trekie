@@ -630,5 +630,26 @@ Gates: full API Vitest 370/370, focused onboarding/import E2E 6/6, full E2E
 `docs/evidence/ticket-26-work-report.json`; review:
 `.scratch/ticket-26-code-review.md`.
 
-Current frontier after Ticket 26: 27, 28, 30, 32, 33, 40, and 41 are
-unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.
+Current frontier after Ticket 27: 28, 29, 30, 32, 33, 40, and 41 are
+unblocked. Ticket 34 remains blocked by Ticket 33.
+
+## 2026-08-10 — Ticket 27 closed
+
+Ticket 27 is complete. Commercial access is now durable and owner-scoped: new
+eligible accounts receive a full fourteen-day trial with exact end date and
+remaining days, Today-only reminders, expiry read-only routing, transparent
+monthly/annual paywall terms, retained-data export, and account controls.
+Checkout is explicitly local test mode because no payment provider exists; a
+failed attempt preserves data and creates no subscription, a successful
+idempotent attempt records one test subscription and receipt, and the saved
+return path restores an interrupted Focus session. Subscription settings
+exposes renewal, cancellation, restoration, amount, interval, and receipts.
+
+Gates: commercial domain tests 3/3, full Vitest 373/373, typecheck clean,
+full-reset migration 0000→0027 clean, focused commercial E2E 1/1, full E2E
+71/71, API + web build clean, and `git diff --check` clean. Evidence:
+`docs/evidence/ticket-27-work-report.json`; review:
+`.scratch/ticket-27-code-review.md`.
+
+Current frontier after Ticket 27: 28, 29, 30, 32, 33, 40, and 41 are
+unblocked. Ticket 34 remains blocked by Ticket 33.

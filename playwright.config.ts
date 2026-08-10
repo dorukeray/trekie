@@ -27,7 +27,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `bun run --filter @trekie/api dev`,
+      command: `TREKIE_TEST_MODE=true bun run --filter @trekie/api dev`,
       // Port-based readiness: the API serves no document root, so an HTTP
       // URL check (which requires a 2xx/3xx status) would never pass.
       port: API_PORT,

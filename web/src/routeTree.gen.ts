@@ -10,11 +10,14 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ExportRouteImport } from './routes/export'
 import { Route as FocusRouteImport } from './routes/focus'
 import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as PaywallRouteImport } from './routes/paywall'
 import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as ReviewRouteImport } from './routes/review'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as TodayRouteImport } from './routes/today'
@@ -35,6 +38,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExportRoute = ExportRouteImport.update({
+  id: '/export',
+  path: '/export',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FocusRoute = FocusRouteImport.update({
   id: '/focus',
   path: '/focus',
@@ -50,6 +58,11 @@ const OnboardingRoute = OnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PaywallRoute = PaywallRouteImport.update({
+  id: '/paywall',
+  path: '/paywall',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProgressRoute = ProgressRouteImport.update({
   id: '/progress',
   path: '/progress',
@@ -58,6 +71,11 @@ const ProgressRoute = ProgressRouteImport.update({
 const ReviewRoute = ReviewRouteImport.update({
   id: '/review',
   path: '/review',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SigninRoute = SigninRouteImport.update({
@@ -133,11 +151,14 @@ const TopicsTopicIdRoute = TopicsTopicIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
   '/onboarding': typeof OnboardingRoute
+  '/paywall': typeof PaywallRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -155,11 +176,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
   '/onboarding': typeof OnboardingRoute
+  '/paywall': typeof PaywallRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -178,11 +202,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
   '/onboarding': typeof OnboardingRoute
+  '/paywall': typeof PaywallRoute
   '/progress': typeof ProgressRoute
   '/review': typeof ReviewRoute
+  '/settings': typeof SettingsRoute
   '/signin': typeof SigninRoute
   '/signup': typeof SignupRoute
   '/today': typeof TodayRoute
@@ -202,11 +229,14 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/export'
     | '/focus'
     | '/inbox'
     | '/onboarding'
+    | '/paywall'
     | '/progress'
     | '/review'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/today'
@@ -224,11 +254,14 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/export'
     | '/focus'
     | '/inbox'
     | '/onboarding'
+    | '/paywall'
     | '/progress'
     | '/review'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/today'
@@ -246,11 +279,14 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/export'
     | '/focus'
     | '/inbox'
     | '/onboarding'
+    | '/paywall'
     | '/progress'
     | '/review'
+    | '/settings'
     | '/signin'
     | '/signup'
     | '/today'
@@ -269,11 +305,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ExportRoute: typeof ExportRoute
   FocusRoute: typeof FocusRoute
   InboxRoute: typeof InboxRoute
   OnboardingRoute: typeof OnboardingRoute
+  PaywallRoute: typeof PaywallRoute
   ProgressRoute: typeof ProgressRoute
   ReviewRoute: typeof ReviewRoute
+  SettingsRoute: typeof SettingsRoute
   SigninRoute: typeof SigninRoute
   SignupRoute: typeof SignupRoute
   TodayRoute: typeof TodayRoute
@@ -299,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/export': {
+      id: '/export'
+      path: '/export'
+      fullPath: '/export'
+      preLoaderRoute: typeof ExportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/focus': {
       id: '/focus'
       path: '/focus'
@@ -320,6 +366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/paywall': {
+      id: '/paywall'
+      path: '/paywall'
+      fullPath: '/paywall'
+      preLoaderRoute: typeof PaywallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/progress': {
       id: '/progress'
       path: '/progress'
@@ -332,6 +385,13 @@ declare module '@tanstack/react-router' {
       path: '/review'
       fullPath: '/review'
       preLoaderRoute: typeof ReviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signin': {
@@ -437,11 +497,14 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ExportRoute: ExportRoute,
   FocusRoute: FocusRoute,
   InboxRoute: InboxRoute,
   OnboardingRoute: OnboardingRoute,
+  PaywallRoute: PaywallRoute,
   ProgressRoute: ProgressRoute,
   ReviewRoute: ReviewRoute,
+  SettingsRoute: SettingsRoute,
   SigninRoute: SigninRoute,
   SignupRoute: SignupRoute,
   TodayRoute: TodayRoute,

@@ -213,6 +213,22 @@ export const progressEventTypeEnum = pgEnum('progress_event_type', [
 
 export const skillStatusEnum = pgEnum('skill_status', ['active', 'archived'])
 
+/** Commercial lifecycle for the one complete individual plan (M11 §10.1). */
+export const commercialEntitlementStatusEnum = pgEnum(
+  'commercial_entitlement_status',
+  ['trial_active', 'trial_expired', 'subscription_active', 'subscription_cancelled'],
+)
+export const commercialPlanIntervalEnum = pgEnum('commercial_plan_interval', [
+  'monthly',
+  'annual',
+])
+export const checkoutStatusEnum = pgEnum('checkout_status', [
+  'created',
+  'failed',
+  'succeeded',
+  'cancelled',
+])
+
 export type DailyReviewTomorrowProposal = {
   outcome: string
   firstTask: string
@@ -2135,6 +2151,79 @@ export const skillEvidence = pgTable(
   ],
 )
 
+/**
+ * One owner-scoped commercial record. V1 intentionally has no payment
+ * provider: successful test checkout records access and a receipt without
+ * pretending that money moved.
+ */
+export const commercialEntitlements = pgTable(
+  'commercial_entitlements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    eligible: integer('eligible').notNull().default(1),
+    status: commercialEntitlementStatusEnum('status')
+      .notNull()
+      .default('trial_active'),
+    trialStartedAt: timestamp('trial_started_at', { withTimezone: true }),
+    trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
+    planInterval: commercialPlanIntervalEnum('plan_interval'),
+    amountCents: integer('amount_cents'),
+    currency: text('currency').notNull().default('USD'),
+    subscriptionStartedAt: timestamp('subscription_started_at', {
+      withTimezone: true,
+    }),
+    currentPeriodEndsAt: timestamp('current_period_ends_at', {
+      withTimezone: true,
+    }),
+    cancelAtPeriodEnd: integer('cancel_at_period_end').notNull().default(0),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [uniqueIndex('commercial_entitlements_owner_unique').on(table.ownerId)],
+)
+
+/** Every checkout attempt is inspectable and retryable without duplication. */
+export const checkoutSessions = pgTable(
+  'checkout_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    entitlementId: uuid('entitlement_id')
+      .notNull()
+      .references(() => commercialEntitlements.id, { onDelete: 'cascade' }),
+    planInterval: commercialPlanIntervalEnum('plan_interval').notNull(),
+    amountCents: integer('amount_cents').notNull(),
+    currency: text('currency').notNull().default('USD'),
+    status: checkoutStatusEnum('status').notNull().default('created'),
+    idempotencyKey: text('idempotency_key').notNull(),
+    returnTo: text('return_to').notNull().default('/today'),
+    failureMessage: text('failure_message'),
+    receiptNumber: text('receipt_number'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('checkout_sessions_owner_idempotency_unique').on(
+      table.ownerId,
+      table.idempotencyKey,
+    ),
+    index('checkout_sessions_owner_idx').on(table.ownerId, table.createdAt),
+  ],
+)
+
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
@@ -2174,3 +2263,5 @@ export type ProgressProfile = typeof progressProfiles.$inferSelect
 export type ProgressEvent = typeof progressEvents.$inferSelect
 export type Skill = typeof skills.$inferSelect
 export type SkillEvidence = typeof skillEvidence.$inferSelect
+export type CommercialEntitlement = typeof commercialEntitlements.$inferSelect
+export type CheckoutSession = typeof checkoutSessions.$inferSelect

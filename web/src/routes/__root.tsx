@@ -20,11 +20,23 @@ export const Route = createRootRoute({
     const onboarding = await queryClient.fetchQuery(
       trpc.onboarding.getState.queryOptions(),
     )
+    const commercial = await queryClient.fetchQuery(
+      trpc.commercial.getEntitlement.queryOptions(),
+    )
     const setupRequired =
       onboarding.status === 'not_started' || onboarding.status === 'in_progress'
 
     if (isAuthRoute) {
       throw redirect({ to: setupRequired ? '/onboarding' : '/today' })
+    }
+    const isCommercialSurface =
+      location.pathname === '/paywall' ||
+      location.pathname === '/settings' ||
+      location.pathname === '/export'
+    if (commercial.access === 'read_only' && !isCommercialSurface) {
+      throw redirect({
+        href: `/paywall?returnTo=${encodeURIComponent(location.pathname)}`,
+      })
     }
     if (setupRequired && !isOnboardingRoute) {
       throw redirect({ to: '/onboarding' })

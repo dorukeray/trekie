@@ -1,0 +1,73 @@
+{
+  "summary": "Implemented Ticket 27 end-to-end: durable trial entitlement, transparent local test checkout, paywall return, subscription settings, and expired-account recovery paths.",
+  "work_kinds": ["implementation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added owner-scoped commercial entitlements and idempotent checkout sessions with trial, expiry, failure, success, cancellation, restoration, revision, and receipt state.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/db/schema.ts", "api/src/trpc/routers/commercial.ts", "api/src/domain/commercial.ts", "api/drizzle/0027_busy_onslaught.sql"],
+      "user_visible_effect": "Every eligible account receives fourteen full-access trial days, and all commercial transitions remain inspectable and recoverable."
+    },
+    {
+      "summary": "Added Today trial status, expiry routing, accessible paywall, settings, and retained-data export surfaces.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/routes/__root.tsx", "web/src/routes/today.tsx", "web/src/routes/paywall.tsx", "web/src/routes/settings.tsx", "web/src/routes/export.tsx", "web/src/components/commercial.tsx"],
+      "user_visible_effect": "Trial reminders stay off Active Focus; expired users see clear prices, terms, retained data, export, account controls, and one primary checkout action."
+    },
+    {
+      "summary": "Added deterministic domain and real-browser coverage for trial start/expiry, failed retry, successful return, cancellation, and receipt state.",
+      "kind": "verification",
+      "affected_refs": ["api/src/domain/commercial.test.ts", "e2e/commercial.spec.ts"],
+      "user_visible_effect": "The interrupted Focus destination survives the paywall and returns after successful test checkout without duplicate subscription state."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V1 uses an explicitly labeled local test checkout because no payment provider is connected.",
+      "rationale": "The product must not claim real payment processing; the ticket still needs a complete, observable checkout state machine and return path.",
+      "alternatives": ["Integrate a payment provider before the provider is selected", "Leave checkout unimplemented"],
+      "consequences": "Successful checkout records a test subscription and receipt without charging money; a future provider can replace the checkout adapter without changing entitlement or return semantics.",
+      "reversal_conditions": "Revisit when a payment provider, merchant account, webhooks, and production billing contract are selected."
+    }
+  ],
+  "verification": [
+    {"method": "test", "result": "passed", "command": "bunx vitest run api/src/domain/commercial.test.ts", "summary": "3 commercial domain tests passed.", "evidence_refs": ["api/src/domain/commercial.test.ts"]},
+    {"method": "test", "result": "passed", "command": "bun run test", "summary": "Full API Vitest suite passed: 373/373.", "evidence_refs": ["api/src/domain/commercial.test.ts"]},
+    {"method": "diagnostic", "result": "passed", "command": "bun run typecheck", "summary": "API and web TypeScript checks passed.", "evidence_refs": ["api/src/trpc/routers/commercial.ts", "web/src/routes/paywall.tsx"]},
+    {"method": "test", "result": "passed", "command": "bunx playwright test e2e/commercial.spec.ts --reporter=line", "summary": "Focused commercial browser journey passed: 1/1.", "evidence_refs": ["e2e/commercial.spec.ts"]},
+    {"method": "test", "result": "passed", "command": "bun run test:e2e", "summary": "Full Playwright suite passed: 71/71.", "evidence_refs": ["e2e/commercial.spec.ts"]},
+    {"method": "build", "result": "passed", "command": "bun run build", "summary": "API and web production builds passed; the existing web large-chunk warning remains.", "evidence_refs": ["web/src/routes/paywall.tsx"]},
+    {"method": "migration", "result": "passed", "command": "docker compose -f api/docker-compose.yml down -v && docker compose -f api/docker-compose.yml up -d && bun run db:migrate", "summary": "Fresh local Postgres volume accepted migrations 0000 through 0027 after retrying once for Postgres startup readiness.", "evidence_refs": ["api/drizzle/0027_busy_onslaught.sql"]},
+    {"method": "review", "result": "passed", "command": "two-axis code review against pre-ticket HEAD", "summary": "No blocking standards or specification findings.", "evidence_refs": [".scratch/ticket-27-code-review.md"]}
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": ["api/drizzle/0027_busy_onslaught.sql", "e2e/commercial.spec.ts", ".scratch/ticket-27-code-review.md"],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Replace local test checkout with selected payment provider",
+      "description": "Connect provider checkout, signed webhooks, reconciliation, and production receipts while preserving the entitlement, idempotency, revision, and return contracts implemented here.",
+      "agent_reported_priority": 4,
+      "priority_rationale": "Production billing cannot rely on the intentionally local test mode.",
+      "expected_value": "Real charges, renewals, and provider-backed receipts.",
+      "consequence_if_ignored": "The product remains honest but cannot collect subscription payments.",
+      "urgency": "Before production commercialization",
+      "estimated_effort": "Medium",
+      "confidence": "high"
+    },
+    {
+      "kind": "todo",
+      "title": "Expand retained-data export to the complete workspace",
+      "description": "Ticket 27 exposes an owner-scoped commercial export path; Ticket 29 should include every private/shared-project object and deletion controls in the documented export contract.",
+      "agent_reported_priority": 3,
+      "priority_rationale": "Expired users already have a safe exit path, but full portability belongs to the dependent data-management slice.",
+      "expected_value": "Complete user-controlled portability and account exit.",
+      "consequence_if_ignored": "The current export remains limited to commercial records until Ticket 29 lands.",
+      "urgency": "Next frontier ticket",
+      "estimated_effort": "Medium",
+      "confidence": "high"
+    }
+  ]
+}

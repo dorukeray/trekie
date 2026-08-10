@@ -4,14 +4,14 @@
 
 **Blocked by:** 25 — Onboard into the first real Focus session
 
-**Status:** ready-for-agent
+**Status:** done
 
 **Spec coverage:** M05, M11, M18; US-53 through US-56
 
-- [ ] An eligible account receives fourteen days of complete product access with exact end date and remaining days visible.
-- [ ] Trial reminders avoid Active Focus and appear on an appropriate non-Focus surface.
-- [ ] Paywall states monthly and annual price, renewal, cancellation, included AI, and retained-data behavior without dark patterns.
-- [ ] Checkout failure permits safe retry without duplicate subscription; successful checkout restores the interrupted destination.
-- [ ] Subscription settings expose renewal, amount, interval, cancellation, restoration, and receipts.
-- [ ] Expired users retain the specified read-only, export, and account-control path.
-- [ ] An end-to-end test covers trial start, expiry, failed checkout, successful checkout, return, and cancellation.
+- [x] An eligible account receives fourteen days of complete product access with exact end date and remaining days visible.
+- [x] Trial reminders avoid Active Focus and appear on an appropriate non-Focus surface.
+- [x] Paywall states monthly and annual price, renewal, cancellation, included AI, and retained-data behavior without dark patterns.
+- [x] Checkout failure permits safe retry without duplicate subscription; successful checkout restores the interrupted destination.
+- [x] Subscription settings expose renewal, amount, interval, cancellation, restoration, and receipts.
+- [x] Expired users retain the specified read-only, export, and account-control path.
+- [x] An end-to-end test covers trial start, expiry, failed checkout, successful checkout, return, and cancellation.

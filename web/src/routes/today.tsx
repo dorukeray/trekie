@@ -18,6 +18,7 @@ import {
   type RecoveryToday,
 } from '../components/recovery-today.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
+import { TrialStatusNotice, type CommercialView } from '../components/commercial.tsx'
 
 type PlanView = {
   id: string
@@ -85,7 +86,7 @@ export const Route = createFileRoute('/today')({
 
     const date = new Date().toLocaleDateString('en-CA')
 
-    const [inboxCount, plan, acceptedPlan, eligibleOutcomes, recovery] =
+    const [inboxCount, plan, acceptedPlan, eligibleOutcomes, recovery, commercial] =
       await Promise.all([
         queryClient.fetchQuery(
           trpc.captures.countInboxCaptures.queryOptions(),
@@ -102,6 +103,7 @@ export const Route = createFileRoute('/today')({
         queryClient.fetchQuery(
           trpc.plans.getRecoveryToday.queryOptions({ date }),
         ),
+        queryClient.fetchQuery(trpc.commercial.getEntitlement.queryOptions()),
       ])
 
     return {
@@ -117,6 +119,7 @@ export const Route = createFileRoute('/today')({
       acceptedPlan: acceptedPlan as PlanView | null,
       eligibleOutcomes: eligibleOutcomes as Array<EligibleOutcome>,
       recovery: recovery as RecoveryToday,
+      commercial: commercial as CommercialView,
     }
   },
   component: TodayPage,
@@ -143,6 +146,7 @@ function TodayPage() {
     acceptedPlan,
     eligibleOutcomes,
     recovery,
+    commercial,
   } = Route.useLoaderData()
   const [building, setBuilding] = useState(false)
   const [rebuilding, setRebuilding] = useState(false)
@@ -156,6 +160,7 @@ function TodayPage() {
       <h1 className="text-[length:var(--text-sm)] font-medium text-[var(--color-text-muted)]">
         {dateLabel}
       </h1>
+      <TrialStatusNotice entitlement={commercial} />
 
       {building ? (
         <TodayBuildForm
