@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { CaptureDialog } from './capture-dialog.tsx'
+import { NotificationsCenter } from './notifications.tsx'
 import { authClient } from '../lib/auth-client.ts'
 
 /**
@@ -218,7 +219,10 @@ export function AppShell({
       </header>
 
       <main className="min-w-0 flex-1 px-6 py-8 md:px-12">
-        <div className="mx-auto w-full max-w-[1120px]">{children}</div>
+        <div className="mx-auto w-full max-w-[1120px]">
+          {!hideNav ? <NotificationsCenter /> : null}
+          {children}
+        </div>
       </main>
 
       {!hideNav ? (

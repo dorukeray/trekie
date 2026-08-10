@@ -26,6 +26,7 @@ export type FixedEventInput = {
   readonly title: string
   readonly startMinute: number
   readonly endMinute: number
+  readonly departureMinute?: number
   readonly source: string
   readonly syncState: SyncState
   readonly lastSyncedAt: string
@@ -75,6 +76,7 @@ export type PlanScheduleItem = {
   readonly title: string
   readonly startMinute: number
   readonly durationMinutes: number
+  readonly departureMinute?: number
   readonly status: PlanItemStatus
   readonly movable: boolean
   readonly source: PlanSyncMetadata
@@ -229,6 +231,7 @@ function fixedEventItem(event: FixedEventInput): PlanScheduleItem {
     title: event.title.trim(),
     startMinute: event.startMinute,
     durationMinutes: minutesBetween(event.startMinute, event.endMinute),
+    departureMinute: event.departureMinute,
     status: 'scheduled',
     movable: false,
     source: {

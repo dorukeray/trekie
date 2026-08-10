@@ -161,6 +161,7 @@ const manualScheduleInput = z.object({
       title: z.string().trim().min(1),
       startMinute: minuteOfDay,
       endMinute: minuteOfDay,
+      departureMinute: minuteOfDay.optional(),
       source: z.string().trim().min(1),
       syncState,
       lastSyncedAt: z.string().trim().min(1),
@@ -441,6 +442,7 @@ function scheduleFingerprintValue(schedule: ManualPlanSnapshot | null) {
       title: item.title,
       startMinute: item.startMinute,
       durationMinutes: item.durationMinutes,
+      departureMinute: item.departureMinute ?? null,
       status: item.status,
       movable: item.movable,
       source: {

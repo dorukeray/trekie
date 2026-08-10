@@ -46,7 +46,7 @@ export type DailyReviewSnapshot = {
 }
 
 function isoDate(value: Date | null): string | null {
-  return value?.toISOString().slice(0, 10) ?? null
+  return value?.toLocaleDateString('en-CA') ?? null
 }
 
 export async function loadDailyReviewSnapshot(

@@ -726,3 +726,43 @@ review: `.scratch/ticket-29-code-review.md`.
 
 Tickets 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked by
 Ticket 33.
+
+## Ticket 30 completion record
+
+Ticket 30 is complete. Calendar and replanning notifications now have a
+durable private owner-scoped ledger with explicit source, reason, target,
+delivery, action, dismissal, expiry, plan revision, and append-only audit
+events. Manual calendar snapshots produce fixed-event and required-departure
+reminders at their relevant local times; unresolved calendar conflicts and
+impossible plans remain honest and actionable. Lower-priority dropped work is
+batched, never interrupts Active Focus, and learns from repeated equivalent
+dismissals without hiding consequential conflicts. Actions enter the existing
+Today/rebuild surface only after explicit user choice, with owner and accepted
+plan-revision guards. No external calendar synchronization was invented.
+
+### Gates
+
+- Notification domain coverage plus the full API Vitest suite: 386/386.
+- API/web typecheck and root API/web production build: pass; the existing
+  non-fatal web large-chunk warning remains.
+- Full reset dropped both `public` and `drizzle`; migrations 0000→0031 applied,
+  including `notifications` and `notification_events`.
+- Focused Ticket 30 E2E: 1/1; relevant calendar/Today/replan/Focus E2E: 15/15;
+  final full Playwright E2E: 74/74.
+- Fresh notification-center screenshots were inspected at 1280/768/375 and
+  the post-action desktop state; Active Focus suppression is covered by the
+  real browser journey.
+- The required two-axis review found no blocking Standards or Spec findings;
+  review: `.scratch/ticket-30-code-review.md`. `git diff --check` passed.
+- A local-calendar date boundary regression exposed by the full E2E run was
+  fixed minimally in `api/src/trpc/review-data.ts`; the exact Daily Review
+  scenario is red before and green after that toggle.
+
+Evidence: [`docs/evidence/ticket-30-work-report.json`](../../evidence/ticket-30-work-report.json);
+focused journey: [`e2e/calendar-replanning-notifications.spec.ts`](../../../e2e/calendar-replanning-notifications.spec.ts);
+visual QA: `.omo/evidence/ticket-30/visual-qa.md`.
+
+### Current frontier after 30
+
+Tickets 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked by Ticket
+33.

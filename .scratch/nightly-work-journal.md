@@ -883,6 +883,53 @@ files green, one merged work report.
 - Unblocked: Tickets 21, 22, 23, 31, and 33.
 - Ticket 34 remains blocked by Ticket 33.
 
+## 2026-08-11 — Ticket 30 — Calendar and replanning notifications
+
+### Delivered
+
+- Added a durable private notification ledger and append-only audit events for
+  fixed events, required departures, calendar conflicts, impossible plans, and
+  lower-priority dropped work. Rows retain source, reason, target, delivery,
+  action, dismissal, expiry, plan revision, and owner boundaries.
+- Added deterministic local-time eligibility and delivery rules. Consequential
+  reminders are contextual; low-priority reminders batch and remain scheduled
+  while Active Focus is active. Equivalent low-priority dismissal learning
+  suppresses after two dismissals, while consequential conflicts always remain
+  actionable.
+- Added accessible shell notification center with direct Today/Rebuild actions,
+  responsive bounded mobile scrolling, recovery errors, history/audit detail,
+  explicit dismissals, stale revision guards, and no external calendar sync.
+- Added required-departure capture/display and notification invalidation after
+  explicit plan changes. Fixed a local-calendar boundary in Daily Review that
+  the full E2E run exposed at the Europe/Istanbul midnight boundary.
+
+### Gates
+
+- Notification/domain coverage plus full API Vitest ✓ 386/386.
+- API/web typecheck ✓; root API/web build ✓ with the existing large-chunk
+  warning; `git diff --check` ✓.
+- Full reset dropped both `public` and `drizzle`; migrations 0000→0031 ✓ and
+  notification tables verified.
+- Focused Ticket 30 E2E ✓ 1/1; relevant calendar/Today/replan/Focus E2E ✓
+  15/15; final full Playwright E2E ✓ 74/74.
+- Fresh visual QA screenshots at 1280/768/375 and final desktop inspected ✓.
+- Required two-axis `/code-review` ✓ no blocking findings.
+- Daily Review red-to-green toggle ✓: original full/isolated run failed at the
+  local-day open-loop assertion; the exact isolated rerun passed after the
+  local-date fix.
+
+### Evidence
+
+- `docs/evidence/ticket-30-work-report.json`
+- `.omo/evidence/ticket-30/`
+- `.scratch/ticket-30-code-review.md`
+- `e2e/calendar-replanning-notifications.spec.ts`
+
+### Next
+
+- Frontier recalculated: Tickets 32, 33, 40, and 41 are unblocked.
+- Ticket 34 remains blocked by Ticket 33.
+
 ## 2026-08-06 — Ticket 22 closed
 
 ### Ticket 22 — Run Project Review when work drifts ✅ done

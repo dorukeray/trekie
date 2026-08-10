@@ -1,0 +1,265 @@
+{
+  "summary": "Implemented Ticket 30 end-to-end: durable owner-scoped calendar and replanning notifications with contextual direct actions, low-priority batching, Active Focus protection, explicit dismissal learning, stale/revision guards, audit history, accessible Today/rebuild entry, responsive visual QA, and no external calendar sync.",
+  "work_kinds": [
+    "implementation",
+    "bug_fix",
+    "decision",
+    "review",
+    "documentation"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added notification lifecycle enums, owner-scoped notifications, and append-only notification events with M06 universal fields, source/target/action/delivery/dismissal/expiry data, plan revision, dedupe, batching, and audit indexes.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0031_closed_blackheart.sql",
+        "api/drizzle/meta/0031_snapshot.json",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Notification state and delivery history survive reloads and remain attributable to the owning private workspace."
+    },
+    {
+      "summary": "Added framework-free candidate, timing, expiry, local-calendar scheduling, low-priority batching, and repeated-dismissal suppression rules for fixed events, required departures, conflicts, impossible plans, and dropped work.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/notifications.ts",
+        "api/src/domain/notifications.test.ts",
+        "api/src/domain/calendar-plan.ts",
+        "api/src/trpc/routers/plans.ts"
+      ],
+      "user_visible_effect": "Consequential changes arrive contextually with honest explanations; lower-priority reminders wait for an appropriate batch and never interrupt Active Focus."
+    },
+    {
+      "summary": "Added protected notification queries, refresh, history, explicit actions/dismissals, batch dismissal, owner predicates, optimistic revision checks, accepted-plan stale guards, obsolete/expired transitions, and append-only audit events.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/notifications.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "A notification cannot silently mutate a new plan or another user's state; every delivery and user choice is inspectable."
+    },
+    {
+      "summary": "Added an accessible responsive notification center with direct Open Today, Review conflict, Rebuild my day, Dismiss, and Dismiss batch controls, history disclosure, loading/error recovery, and shell suppression during Active Focus.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/notifications.tsx",
+        "web/src/components/app-shell.tsx",
+        "web/src/routes/today.tsx"
+      ],
+      "user_visible_effect": "Users can review context and choose the existing Today/replanning flow without hidden changes or interruptive low-priority UI."
+    },
+    {
+      "summary": "Added required-departure input and accepted-plan display/invalidation so manual calendar snapshots preserve the departure constraint through the real Today surface.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/today-build-form.tsx",
+        "web/src/components/plan-sequence.tsx"
+      ],
+      "user_visible_effect": "Required departure is visible in the plan and drives a timed, actionable reminder."
+    },
+    {
+      "summary": "Fixed Daily Review filtering at the local-calendar boundary after the required full-suite run exposed UTC-date filtering of a local Europe/Istanbul session close.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/review-data.ts",
+        "e2e/daily-review.spec.ts"
+      ],
+      "user_visible_effect": "A session closed after local midnight remains visible in that user's Daily Review and open-loop flow."
+    },
+    {
+      "summary": "Added the real-browser Ticket 30 journey, visual captures, code review, ticket/frontier updates, handoff record, journal entry, and structured Work Report.",
+      "kind": "documentation",
+      "affected_refs": [
+        "e2e/calendar-replanning-notifications.spec.ts",
+        ".omo/evidence/ticket-30/",
+        ".scratch/ticket-30-code-review.md",
+        "docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md",
+        "docs/planning/trekie-v1/HANDOFF.md",
+        ".scratch/nightly-work-journal.md"
+      ],
+      "user_visible_effect": "The completed slice has reproducible acceptance evidence and the dependency frontier is recalculated."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V1 evaluates notifications only from the accepted manual calendar/plan snapshot and does not invent an external calendar synchronization provider.",
+      "rationale": "The provider and deployment choices are intentionally unfrozen; Ticket 30 requires honest calendar state and actionable review, not a fake sync integration.",
+      "alternatives": [
+        "Invent a provider-specific calendar sync",
+        "Make notification delivery depend on an unavailable external integration"
+      ],
+      "consequences": "Manual calendar source and last-checked/sync state remain visible, while a later provider decision can add an ingestion path without changing notification lifecycle semantics.",
+      "reversal_conditions": "Revisit when a calendar provider, permission model, sync freshness contract, and conflict ownership are explicitly selected."
+    },
+    {
+      "statement": "Low-priority equivalent reminders are suppressed after two cumulative dismissals; consequential reminders are never hidden by dismissal learning.",
+      "rationale": "Repeated low-value reminders should reduce attention cost, while fixed events, departures, conflicts, and impossible plans remain consequential and reviewable.",
+      "alternatives": [
+        "Suppress every repeated notification regardless of consequence",
+        "Never learn from dismissal"
+      ],
+      "consequences": "Low-priority history remains auditable and new plan revisions inherit equivalent dismissal learning; consequential rows reopen when a new revision makes them relevant.",
+      "reversal_conditions": "Revisit only if product research changes the dismissal threshold or introduces a user-controlled notification preference."
+    },
+    {
+      "statement": "Notification actions carry the accepted plan revision and require an owner/revision match at mutation time.",
+      "rationale": "A notification can outlive a replan; an old button must not act on a different accepted schedule or another owner's record.",
+      "alternatives": [
+        "Resolve the action against the latest plan automatically",
+        "Trust the client notification payload without a revision guard"
+      ],
+      "consequences": "Stale actions fail clearly and leave state unchanged; users return to Today to review the current plan."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/notifications.test.ts api/src/domain/calendar-plan.test.ts",
+      "summary": "Scenario: notification timing/candidate rules and departure schedule projection. Observable: 2 test files and 14 tests passed. Artifact: `.omo/evidence/ticket-30/focused-domain.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/focused-domain.log",
+        "api/src/domain/notifications.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/calendar-replanning-notifications.spec.ts --project=chromium",
+      "summary": "Scenario: fixed/departure timing, conflict/impossible delivery, low batch delivery, Active Focus suppression, direct Rebuild my day action, two batch dismissals, and consequential conflict retention. Observable: 1 browser test passed. Artifact: `.omo/evidence/ticket-30/focused-e2e.log` plus fresh screenshots under `.omo/evidence/ticket-30/visual/`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/focused-e2e.log",
+        "e2e/calendar-replanning-notifications.spec.ts",
+        ".omo/evidence/ticket-30/visual/notifications-1280.png",
+        ".omo/evidence/ticket-30/visual/notifications-768.png",
+        ".omo/evidence/ticket-30/visual/notifications-375.png",
+        ".omo/evidence/ticket-30/visual/notifications-final-desktop.png"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/calendar-constraints-routines.spec.ts e2e/replan.spec.ts e2e/today-plan.spec.ts e2e/focus.spec.ts --project=chromium",
+      "summary": "Scenario: adjacent calendar, Today, replan, and Focus journeys after notification-shell integration. Observable: 15 tests passed. Artifact: `.omo/evidence/ticket-30/relevant-e2e.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/relevant-e2e.log"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Scenario: full API domain regression suite. Observable: 29 test files and 386 tests passed. Artifact: `.omo/evidence/ticket-30/full-tests.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/full-tests.log"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "Scenario: API and web TypeScript checks. Observable: both package checks exited with code 0. Artifact: `.omo/evidence/ticket-30/typecheck.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/typecheck.log"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "Scenario: API bundle and web production build. Observable: both builds exited with code 0; the existing non-fatal web large-chunk warning remains. Artifact: `.omo/evidence/ticket-30/build.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/build.log"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\"; bun run db:migrate",
+      "summary": "Scenario: explicit local migration reset/apply. Observable: both schemas dropped, `Migrations applied.`, 32 migration rows present, and `notifications|notification_events` resolve. Artifact: `.omo/evidence/ticket-30/migration-reset-apply.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/migration-reset-apply.log",
+        "api/drizzle/0031_closed_blackheart.sql"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Scenario: complete real-browser regression suite after all Ticket 30 changes. Observable: 74 tests passed in 6.2 minutes. Artifact: `.omo/evidence/ticket-30/full-e2e-rerun.log`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/full-e2e-rerun.log"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/daily-review.spec.ts --project=chromium",
+      "summary": "Scenario: exact Daily Review local-midnight regression. Observable: the original run failed to render the open-loop text; after changing review date extraction to local calendar time, the exact rerun passed 1/1. Artifacts: `.omo/evidence/ticket-30/daily-review-isolated.log` (red) and `.omo/evidence/ticket-30/daily-review-isolated-green.log` (green).",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/daily-review-isolated.log",
+        ".omo/evidence/ticket-30/daily-review-isolated-green.log"
+      ]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "bunx playwright test e2e/calendar-replanning-notifications.spec.ts --project=chromium",
+      "summary": "Scenario: visual notification-center review at 1280, 768, and 375 px plus final desktop Today state. Observable: valid non-empty RGB PNGs inspected; mobile notification scrolling stays above fixed Capture/navigation controls, and desktop/compact hierarchy remains readable. Artifact: `.omo/evidence/ticket-30/visual-qa.md`.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-30/visual-qa.md",
+        ".omo/evidence/ticket-30/visual/notifications-1280.png",
+        ".omo/evidence/ticket-30/visual/notifications-768.png",
+        ".omo/evidence/ticket-30/visual/notifications-375.png",
+        ".omo/evidence/ticket-30/visual/notifications-final-desktop.png"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --check 680e3ed --; direct two-axis review against 680e3ed",
+      "summary": "Scenario: standards/spec review of the scoped Ticket 30 diff, including untracked implementation files. Observable: whitespace check passed and no blocking findings remained. Artifact: `.scratch/ticket-30-code-review.md` and `.omo/evidence/ticket-30/diff-check.log`.",
+      "evidence_refs": [
+        ".scratch/ticket-30-code-review.md",
+        ".omo/evidence/ticket-30/diff-check.log"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 30 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0031_closed_blackheart.sql",
+      "summary": "Notification and audit schema applied from a full public/drizzle reset."
+    },
+    {
+      "title": "Ticket 30 browser journey",
+      "type": "e2e",
+      "reference": "e2e/calendar-replanning-notifications.spec.ts",
+      "summary": "Real-browser proof of timing, Active Focus protection, direct replan entry, stale-aware revision flow, and dismissal learning."
+    },
+    {
+      "title": "Ticket 30 visual evidence",
+      "type": "visual-evidence",
+      "reference": ".omo/evidence/ticket-30/visual/",
+      "summary": "Fresh notification-center captures at desktop, compact, mobile, and final desktop states."
+    },
+    {
+      "title": "Ticket 30 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-30-code-review.md",
+      "summary": "Direct Standards and Spec review against the pre-ticket fixed point with no blocking findings."
+    },
+    {
+      "title": "Ticket 30 validation evidence",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-30/",
+      "summary": "Focused/full tests, typecheck, build, migration reset/apply, red-green Daily Review regression, diff check, and visual QA artifacts."
+    }
+  ],
+  "future_items": []
+}

@@ -1,6 +1,6 @@
 import { TRPCClientError } from '@trpc/client'
 import { useState } from 'react'
-import { trpcClient } from '../main.tsx'
+import { queryClient, trpcClient } from '../main.tsx'
 
 type PlanItemKind =
   | 'fixed_event'
@@ -22,6 +22,7 @@ type PlanScheduleItem = {
   readonly title: string
   readonly startMinute: number
   readonly durationMinutes: number
+  readonly departureMinute?: number
   readonly status: PlanItemStatus
   readonly movable: boolean
   readonly recurrence?: string
@@ -99,6 +100,7 @@ export function PlanSequence({
         itemId: item.id,
         newStartMinute: item.startMinute + 30,
       })
+      await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await onChanged()
     } catch (caught) {
       setError(
@@ -120,6 +122,7 @@ export function PlanSequence({
         itemId: conflict.itemId,
         choice,
       })
+      await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await onChanged()
     } catch (caught) {
       setError(
@@ -172,6 +175,11 @@ export function PlanSequence({
               <p className="mt-1 text-[length:var(--text-sm)] font-medium">
                 {item.title}
               </p>
+              {item.kind === 'fixed_event' && item.departureMinute !== undefined ? (
+                <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+                  Required departure: {timeLabel(item.departureMinute)}
+                </p>
+              ) : null}
               {item.recurrence || item.minimumVersion ? (
                 <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
                   {item.recurrence ? `Recurs ${item.recurrence}. ` : ''}

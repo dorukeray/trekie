@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { TRPCClientError } from '@trpc/client'
-import { trpcClient } from '../main.tsx'
+import { queryClient, trpcClient } from '../main.tsx'
 import { PlanSequence, type PlanSchedule } from './plan-sequence.tsx'
 import {
   ExplainablePlanCard,
@@ -98,6 +98,7 @@ export function TodayBuildForm({
   const [fixedTitle, setFixedTitle] = useState('')
   const [fixedStart, setFixedStart] = useState('12:00')
   const [fixedEnd, setFixedEnd] = useState('13:00')
+  const [fixedDeparture, setFixedDeparture] = useState('')
   const [fixedSource, setFixedSource] = useState('Manual calendar')
   const [syncState, setSyncState] = useState<'manual' | 'synced' | 'stale' | 'conflict'>('manual')
   const [routineTitle, setRoutineTitle] = useState('')
@@ -143,6 +144,10 @@ export function TodayBuildForm({
                   title: fixedTitle.trim(),
                   startMinute: timeToMinute(fixedStart),
                   endMinute: timeToMinute(fixedEnd),
+                  departureMinute:
+                    fixedDeparture.trim().length > 0
+                      ? timeToMinute(fixedDeparture)
+                      : undefined,
                   source: fixedSource.trim() || 'Manual calendar',
                   syncState,
                   lastSyncedAt: new Date().toISOString(),
@@ -178,6 +183,7 @@ export function TodayBuildForm({
       fixedTitle,
       fixedStart,
       fixedEnd,
+      fixedDeparture,
       fixedSource,
       syncState,
       routineTitle,
@@ -258,6 +264,7 @@ export function TodayBuildForm({
         planId: proposal.id,
         expectedRevision: proposal.revision,
       })
+      await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
       onDone()
     } catch (caught) {
@@ -420,6 +427,15 @@ export function TodayBuildForm({
                     type="time"
                     value={fixedEnd}
                     onChange={(event) => setFixedEnd(event.target.value)}
+                    className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
+                  />
+                </label>
+                <label className="text-[length:var(--text-sm)] font-medium">
+                  Required departure time (optional)
+                  <input
+                    type="time"
+                    value={fixedDeparture}
+                    onChange={(event) => setFixedDeparture(event.target.value)}
                     className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2"
                   />
                 </label>

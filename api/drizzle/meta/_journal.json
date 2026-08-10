@@ -218,6 +218,13 @@
       "when": 1786381382656,
       "tag": "0030_narrow_veda",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1786397238557,
+      "tag": "0031_closed_blackheart",
+      "breakpoints": true
     }
   ]
 }

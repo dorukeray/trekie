@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useRouter } from '@tanstack/react-router'
 import { TRPCClientError } from '@trpc/client'
@@ -36,6 +36,8 @@ type PlanView = {
   proposal: PlanProposalMetadata | null
   stale: boolean
 }
+
+type TodaySearch = { rebuild?: boolean }
 
 type EligibleOutcome = { id: string; name: string; nextAction: string }
 type PlanScheduleItem = PlanSchedule['items'][number]
@@ -78,6 +80,14 @@ function moveId(
 }
 
 export const Route = createFileRoute('/today')({
+  validateSearch: (search: Record<string, unknown>): TodaySearch => ({
+    rebuild:
+      search.rebuild === true ||
+      search.rebuild === '1' ||
+      search.rebuild === 'true'
+        ? true
+        : undefined,
+  }),
   loader: async () => {
     const user = await queryClient.fetchQuery(
       trpc.auth.getCurrentUser.queryOptions(),
@@ -148,8 +158,13 @@ function TodayPage() {
     recovery,
     commercial,
   } = Route.useLoaderData()
+  const { rebuild: rebuildFromNotification } = Route.useSearch()
   const [building, setBuilding] = useState(false)
-  const [rebuilding, setRebuilding] = useState(false)
+  const [rebuilding, setRebuilding] = useState(Boolean(rebuildFromNotification))
+
+  useEffect(() => {
+    if (rebuildFromNotification) setRebuilding(true)
+  }, [rebuildFromNotification])
 
   const hasAccepted = plan?.status === 'accepted'
   const hasProposal = plan?.status === 'proposed'
@@ -759,6 +774,7 @@ function ReplanReview({
         planId: plan.id,
         expectedRevision: plan.revision,
       })
+      await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
     } catch (caught) {
       setError(
@@ -956,6 +972,7 @@ function ProposalReview({
         planId: plan.id,
         expectedRevision: plan.revision,
       })
+      await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
     } catch (caught) {
       setError(

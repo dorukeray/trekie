@@ -154,6 +154,48 @@ export const planStatusEnum = pgEnum('plan_status', [
   'closed',
 ])
 
+/** Ticket 30 notification contract (M06 §5.2; M17 NOTIFY-01..04). */
+export const notificationTypeEnum = pgEnum('notification_type', [
+  'fixed_event',
+  'required_departure',
+  'plan_conflict',
+  'impossible_plan',
+  'low_priority',
+])
+
+export const notificationPriorityEnum = pgEnum('notification_priority', [
+  'consequential',
+  'low',
+])
+
+export const notificationStatusEnum = pgEnum('notification_status', [
+  'scheduled',
+  'delivered',
+  'acted',
+  'dismissed',
+  'expired',
+])
+
+export const notificationDeliveryModeEnum = pgEnum('notification_delivery_mode', [
+  'contextual',
+  'batched',
+])
+
+export const notificationActionTypeEnum = pgEnum('notification_action_type', [
+  'open_today',
+  'review_conflict',
+  'rebuild_today',
+])
+
+export const notificationEventTypeEnum = pgEnum('notification_event_type', [
+  'scheduled',
+  'delivered',
+  'suppressed',
+  'acted',
+  'dismissed',
+  'expired',
+])
+
 /** Daily Review lifecycle. A review is private and resumable until closed. */
 export const dailyReviewStatusEnum = pgEnum('daily_review_status', [
   'in_progress',
@@ -1018,6 +1060,109 @@ export const plans = pgTable(
     proposal: jsonb('proposal').$type<ExplainablePlanRecommendation>(),
   },
   (table) => [index('plans_owner_date_idx').on(table.ownerId, table.date)],
+)
+
+/**
+ * A private, owner-scoped notification record. The row is the current
+ * inspectable lifecycle; notification_events is the append-only audit trail.
+ * Plan revision is retained so a stale action can never silently target a new
+ * schedule (M06 §5.1; M09 §7.4).
+ */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    type: notificationTypeEnum('type').notNull(),
+    priority: notificationPriorityEnum('priority').notNull(),
+    status: notificationStatusEnum('status').notNull().default('scheduled'),
+    title: text('title').notNull(),
+    reason: text('reason').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: text('source_id').notNull(),
+    sourceLabel: text('source_label').notNull(),
+    targetType: text('target_type').notNull(),
+    targetId: text('target_id').notNull(),
+    targetLabel: text('target_label').notNull(),
+    actionType: notificationActionTypeEnum('action_type').notNull(),
+    actionLabel: text('action_label').notNull(),
+    actionHref: text('action_href').notNull(),
+    deliveryMode: notificationDeliveryModeEnum('delivery_mode')
+      .notNull()
+      .default('contextual'),
+    deliveryNote: text('delivery_note').notNull(),
+    scheduledFor: timestamp('scheduled_for', { withTimezone: true }).notNull(),
+    deliveredAt: timestamp('delivered_at', { withTimezone: true }),
+    actedAt: timestamp('acted_at', { withTimezone: true }),
+    dismissedAt: timestamp('dismissed_at', { withTimezone: true }),
+    dismissalReason: text('dismissal_reason'),
+    dismissalCount: integer('dismissal_count').notNull().default(0),
+    equivalentGroupKey: text('equivalent_group_key').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    batchKey: text('batch_key'),
+    planId: uuid('plan_id').references(() => plans.id, { onDelete: 'set null' }),
+    planRevision: integer('plan_revision').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    expiredAt: timestamp('expired_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('notifications_owner_dedupe_unique').on(
+      table.ownerId,
+      table.dedupeKey,
+    ),
+    index('notifications_owner_status_idx').on(table.ownerId, table.status),
+    index('notifications_owner_scheduled_idx').on(
+      table.ownerId,
+      table.scheduledFor,
+    ),
+    index('notifications_owner_group_idx').on(
+      table.ownerId,
+      table.equivalentGroupKey,
+    ),
+    index('notifications_plan_idx').on(table.planId),
+  ],
+)
+
+/** Append-only notification delivery/action history (M06 provenance). */
+export const notificationEvents = pgTable(
+  'notification_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    notificationId: uuid('notification_id')
+      .notNull()
+      .references(() => notifications.id, { onDelete: 'cascade' }),
+    eventType: notificationEventTypeEnum('event_type').notNull(),
+    detail: text('detail').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('notification_events_owner_created_idx').on(
+      table.ownerId,
+      table.createdAt,
+    ),
+    index('notification_events_notification_idx').on(table.notificationId),
+  ],
 )
 
 /** Durable first-value progress; private and never shared with Projects. */
@@ -2518,6 +2663,8 @@ export type ProjectMembership = typeof projectMemberships.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect
 export type Plan = typeof plans.$inferSelect
+export type Notification = typeof notifications.$inferSelect
+export type NotificationEvent = typeof notificationEvents.$inferSelect
 export type FocusSession = typeof focusSessions.$inferSelect
 export type SessionClose = typeof sessionCloses.$inferSelect
 export type DailyReview = typeof dailyReviews.$inferSelect
