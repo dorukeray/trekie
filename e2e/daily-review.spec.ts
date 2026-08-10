@@ -74,6 +74,7 @@ test('Daily Review records decisions, resumes, and closes with an editable tomor
   await expect(page.getByRole('heading', { name: 'Decide open loops' })).toBeVisible()
   await page.getByRole('radio', { name: 'Carry forward' }).check()
   await page.getByRole('button', { name: 'Continue to tomorrow' }).click()
+  await expect(page.getByRole('heading', { name: 'Prepare tomorrow' })).toBeVisible()
 
   // The last completed decision is durable: reload resumes at tomorrow.
   await page.reload()

@@ -197,13 +197,12 @@ function InboxPage() {
   }, [items, router])
 
   /** Loader items merged with suggestions created during this visit. */
-  const effectiveItems: Array<InboxItem> = items.map((item) =>
-    item.suggestion
-      ? item
-      : extraSuggestions[item.capture.id]
-        ? { ...item, suggestion: extraSuggestions[item.capture.id] }
-        : item,
-  )
+  const effectiveItems: Array<InboxItem> = items.map((item) => {
+    const currentSuggestion = extraSuggestions[item.capture.id]
+    return currentSuggestion
+      ? { ...item, suggestion: currentSuggestion }
+      : item
+  })
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: [['inbox']] })
@@ -348,11 +347,12 @@ function InboxPage() {
     setBusy((prev) => ({ ...prev, [captureId]: true }))
     setErrors((prev) => ({ ...prev, [captureId]: '' }))
     try {
-      await trpcClient.inbox.overrideClassification.mutate({
+      const saved = await trpcClient.inbox.overrideClassification.mutate({
         captureId,
         destinationType: destination,
         payload,
       })
+      setExtraSuggestions((prev) => ({ ...prev, [captureId]: saved }))
       setFlow((prev) => {
         const next = { ...prev }
         delete next[captureId]

@@ -259,6 +259,35 @@ export const checkoutStatusEnum = pgEnum('checkout_status', [
   'cancelled',
 ])
 
+/** Durable export job state (Ticket 29). */
+export const dataExportStatusEnum = pgEnum('data_export_status', [
+  'running',
+  'completed',
+  'failed',
+])
+
+/** Content/account deletion scope is explicit in durable history. */
+export const dataDeletionScopeEnum = pgEnum('data_deletion_scope', [
+  'content',
+  'account',
+])
+export const dataDeletionStatusEnum = pgEnum('data_deletion_status', [
+  'pending',
+  'cancelled',
+  'completed',
+  'failed',
+])
+export const dataDeletionActionEnum = pgEnum('data_deletion_action', [
+  'content_soft_deleted',
+  'content_restored',
+  'content_permanently_deleted',
+  'account_deletion_requested',
+  'account_deletion_cancelled',
+  'account_deletion_completed',
+  'account_deletion_failed',
+  'shared_history_retained',
+])
+
 export type DailyReviewTomorrowProposal = {
   outcome: string
   firstTask: string
@@ -2364,6 +2393,119 @@ export const checkoutSessions = pgTable(
   ],
 )
 
+/**
+ * A complete, owner-scoped export artifact. V1 keeps the generated JSON in
+ * Postgres because no external storage provider is selected; a completed row
+ * is therefore retryable and attributable after a page reload.
+ */
+export const dataExports = pgTable(
+  'data_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    format: text('format').notNull(),
+    status: dataExportStatusEnum('status').notNull().default('running'),
+    includedObjectTypes: jsonb('included_object_types')
+      .$type<readonly string[]>()
+      .notNull(),
+    objectCounts: jsonb('object_counts')
+      .$type<Readonly<Record<string, number>>>()
+      .notNull(),
+    scope: jsonb('scope')
+      .$type<Readonly<{ ownerId: string; sharedProjectIds: readonly string[] }>>()
+      .notNull(),
+    payload: jsonb('payload').$type<Readonly<Record<string, unknown>>>(),
+    error: text('error'),
+    requestedAt: timestamp('requested_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('data_exports_owner_requested_idx').on(table.ownerId, table.requestedAt),
+  ],
+)
+
+/**
+ * A recoverable content deletion or account deletion request. Target fields
+ * are snapshots rather than foreign keys so the audit survives permanent
+ * deletion and never causes a shared Project cascade.
+ */
+export const dataDeletionRequests = pgTable(
+  'data_deletion_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    scope: dataDeletionScopeEnum('scope').notNull(),
+    status: dataDeletionStatusEnum('status').notNull().default('pending'),
+    contentType: text('content_type'),
+    contentId: text('content_id'),
+    targetLabel: text('target_label').notNull(),
+    targetOwnerId: text('target_owner_id').notNull(),
+    targetVisibility: visibilityEnum('target_visibility'),
+    sharedProjectId: uuid('shared_project_id'),
+    previousStatus: text('previous_status'),
+    recoverableUntil: timestamp('recoverable_until', { withTimezone: true }),
+    scheduledFor: timestamp('scheduled_for', { withTimezone: true }),
+    progress: integer('progress').notNull().default(0),
+    error: text('error'),
+    requestedAt: timestamp('requested_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('data_deletion_requests_owner_requested_idx').on(
+      table.ownerId,
+      table.requestedAt,
+    ),
+    index('data_deletion_requests_target_idx').on(
+      table.contentType,
+      table.contentId,
+    ),
+  ],
+)
+
+/** Append-only provenance for every destructive-data transition. */
+export const dataDeletionAuditEvents = pgTable(
+  'data_deletion_audit_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    requestId: uuid('request_id').references(() => dataDeletionRequests.id, {
+      onDelete: 'set null',
+    }),
+    action: dataDeletionActionEnum('action').notNull(),
+    contentType: text('content_type'),
+    contentId: text('content_id'),
+    targetOwnerId: text('target_owner_id'),
+    visibility: visibilityEnum('visibility'),
+    sharedProjectId: uuid('shared_project_id'),
+    summary: text('summary').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('data_deletion_audit_owner_created_idx').on(table.ownerId, table.createdAt),
+    index('data_deletion_audit_request_idx').on(table.requestId),
+    index('data_deletion_audit_target_idx').on(table.contentType, table.contentId),
+  ],
+)
+
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
@@ -2405,3 +2547,6 @@ export type Skill = typeof skills.$inferSelect
 export type SkillEvidence = typeof skillEvidence.$inferSelect
 export type CommercialEntitlement = typeof commercialEntitlements.$inferSelect
 export type CheckoutSession = typeof checkoutSessions.$inferSelect
+export type DataExport = typeof dataExports.$inferSelect
+export type DataDeletionRequest = typeof dataDeletionRequests.$inferSelect
+export type DataDeletionAuditEvent = typeof dataDeletionAuditEvents.$inferSelect

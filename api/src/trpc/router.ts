@@ -18,6 +18,7 @@ import { weeklyReviewRouter } from './routers/weekly-review.ts'
 import { onboardingRouter } from './routers/onboarding.ts'
 import { commercialRouter } from './routers/commercial.ts'
 import { aiActivityRouter } from './routers/ai-activity.ts'
+import { dataManagementRouter } from './routers/data-management.ts'
 
 export const appRouter = t.router({
   auth: authRouter,
@@ -39,6 +40,7 @@ export const appRouter = t.router({
   onboarding: onboardingRouter,
   commercial: commercialRouter,
   aiActivity: aiActivityRouter,
+  dataManagement: dataManagementRouter,
 })
 
 export type AppRouter = typeof appRouter

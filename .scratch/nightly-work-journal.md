@@ -883,8 +883,6 @@ files green, one merged work report.
 - Unblocked: Tickets 21, 22, 23, 31, and 33.
 - Ticket 34 remains blocked by Ticket 33.
 
----
-
 ## 2026-08-06 — Ticket 22 closed
 
 ### Ticket 22 — Run Project Review when work drifts ✅ done
@@ -1159,4 +1157,45 @@ files green, one merged work report.
 
 ### Next
 - Frontier recalculated: Tickets 29, 30, 32, 33, 40, and 41 are unblocked.
+- Ticket 34 remains blocked by Ticket 33.
+
+## 2026-08-10 — Ticket 29 — Safe data export and deletion
+
+### Delivered
+
+- Added durable Trekie JSON v1 export plans/results with preflight object
+  types, counts, private/shared scope, ownership, relationships, provenance,
+  source-integrity, and lifecycle attribution.
+- Added owner-scoped recoverable content deletion, Recently deleted restore,
+  explicit permanent content confirmation, provenance/shared-history guards,
+  append-only deletion audit events, and clear failure/retry paths.
+- Added scheduled account deletion with thirty-day recovery/cancellation,
+  explicit immediate confirmation, shared-history and membership retention,
+  private-record cleanup, and durable anonymized provenance ownership.
+- Added accessible Settings data/privacy controls and a two-account browser
+  journey proving shared export visibility without private Note leakage,
+  content restoration/permanent confirmation, and retained shared access after
+  account deletion.
+
+### Gates
+
+- Ticket 29 domain coverage plus full API Vitest ✓ 380/380.
+- API/web typecheck ✓; root API/web build ✓ with the existing non-fatal large
+  chunk warning.
+- Fresh schema reset of both `public` and `drizzle`, migration 0000→0030 ✓;
+  `bun run db:generate` reported no changes.
+- Focused Ticket 29 E2E ✓ 1/1; final full Playwright E2E ✓ 73/73.
+- Fresh desktop/mobile/dialog visual captures inspected ✓; direct two-axis
+  review ✓ no blocking findings.
+
+### Evidence
+
+- `docs/evidence/ticket-29-work-report.json`
+- `.scratch/ticket-29-code-review.md`
+- `.scratch/ticket-29-visual/`
+- `e2e/data-management.spec.ts`
+
+### Next
+
+- Frontier recalculated: Tickets 30, 32, 33, 40, and 41 are unblocked.
 - Ticket 34 remains blocked by Ticket 33.

@@ -1,0 +1,237 @@
+{
+  "summary": "Implemented Ticket 29 end-to-end: attributable Trekie JSON v1 export, owner-scoped recoverable and permanent deletion controls, shared-history/provenance protection, account deletion recovery, and two-account privacy proof.",
+  "work_kinds": [
+    "implementation",
+    "decision",
+    "review"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added durable export and deletion request/audit tables with migration 0030, explicit lifecycle enums, progress/error timestamps, ownership snapshots, and recoverable-window metadata.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0030_narrow_veda.sql",
+        "api/drizzle/meta/0030_snapshot.json",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Export jobs and deletion transitions remain attributable, retryable, auditable, and durable across reloads."
+    },
+    {
+      "summary": "Added framework-free export manifest and deletion rules for Trekie JSON v1, exact confirmations, thirty-day recovery, provenance protection, shared-history retention, and account-row classification.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/data-management.ts",
+        "api/src/domain/data-management.test.ts"
+      ],
+      "user_visible_effect": "The product has one explicit vocabulary for export scope, recoverable deletion, irreversible deletion, and protected provenance."
+    },
+    {
+      "summary": "Added owner-scoped export snapshot loading across workspace objects and relationship/provenance collections, plus durable completed-result download and retry paths without exporting authentication secrets.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/data-export-store.ts",
+        "api/src/trpc/routers/data-management.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Users can review format, object types, counts, private/shared scope, attribution, relationships, provenance, and integrity distinctions before downloading a complete result."
+    },
+    {
+      "summary": "Added transactional content deletion, restoration, permanent-deletion guards, account grace/cancellation/immediate deletion, shared-history audit, membership removal, and retained anonymized identity/provenance handling.",
+      "kind": "authorization",
+      "affected_refs": [
+        "api/src/trpc/data-deletion-store.ts",
+        "api/src/trpc/account-deletion-store.ts",
+        "api/src/trpc/routers/data-management.ts",
+        "api/src/trpc/routers/auth.ts"
+      ],
+      "user_visible_effect": "Private content can be recovered or permanently removed only within explicit scope; shared Project history and source provenance are not silently destroyed, including after account deletion."
+    },
+    {
+      "summary": "Replaced the retained-data placeholder with accessible data/privacy controls and added a two-account real-browser journey with fresh responsive/dialog evidence.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/routes/export.tsx",
+        "web/src/routes/settings.tsx",
+        "e2e/data-management.spec.ts",
+        ".scratch/ticket-29-visual/"
+      ],
+      "user_visible_effect": "Users see preflight export scope, status/error/retry messages, Recently deleted recovery, Archive distinction, exact confirmation dialogs, account grace/cancellation, and immediate account deletion."
+    },
+    {
+      "summary": "Kept the existing suite deterministic by waiting for the Daily Review destination after its asynchronous transition and synchronizing Inbox override results with the canonical suggestion contract.",
+      "kind": "verification",
+      "affected_refs": [
+        "e2e/daily-review.spec.ts",
+        "web/src/routes/inbox.tsx",
+        "api/src/trpc/routers/inbox.ts"
+      ],
+      "user_visible_effect": "Existing review and Inbox behavior is verified consistently under the cumulative full-suite browser load without weakening assertions."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V1 stores the completed Trekie JSON result in the owner-scoped Postgres export row and downloads it synchronously.",
+      "rationale": "No external storage or background-job provider is selected, while the ticket requires a complete attributable result that survives reload and can be retried.",
+      "alternatives": [
+        "Invent an external object-storage contract",
+        "Return a one-time in-memory download without durable history"
+      ],
+      "consequences": "The result is durable and inspectable locally, while very large exports may need streaming or selected storage in a later deployment decision.",
+      "reversal_conditions": "Revisit when deployment storage, export retention, or large-export throughput requirements are selected."
+    },
+    {
+      "statement": "Ordinary content deletion is a thirty-day soft deletion, while Archive remains an independent lifecycle state; permanent deletion requires a second exact confirmation.",
+      "rationale": "The user must be able to recover mistakes and understand that Archive does not remove content, while irreversible effects require an unmistakable action.",
+      "alternatives": [
+        "Treat Archive as deletion",
+        "Allow permanent deletion directly from active content"
+      ],
+      "consequences": "Recently deleted retains a durable request and audit trail; permanent deletion is available only after the recoverable step and server-side confirmation."
+    },
+    {
+      "statement": "Shared Project history and provenance-linked private records are retained rather than hard-deleted when deletion would break attribution or relationships.",
+      "rationale": "Shared membership history, immutable source provenance, and attributable Project records must not disappear from another member's workspace or from the user's export history.",
+      "alternatives": [
+        "Cascade all rows from the requesting account",
+        "Anonymize or remove shared history without an audit event"
+      ],
+      "consequences": "Account deletion removes safe private records and member access but preserves shared rows, provenance, and an anonymized durable identity for foreign-key integrity.",
+      "reversal_conditions": "Revisit only if a later product decision defines an explicit shared-history deletion or provenance-redaction policy that preserves the same attribution guarantees."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/data-management.test.ts",
+      "summary": "Ticket 29 domain rules passed 5/5, covering preflight manifest, private/shared deletion, exact permanent confirmation, thirty-day boundary, and account-retention classification.",
+      "evidence_refs": [
+        "api/src/domain/data-management.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 380/380.",
+      "evidence_refs": [
+        "api/src/domain/data-management.test.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": [
+        "api/src/trpc/routers/data-management.ts",
+        "web/src/routes/export.tsx"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/data-management.spec.ts --reporter=line",
+      "summary": "Focused Ticket 29 browser journey passed 1/1, including two-account export privacy, download inspection, recoverable deletion, restoration, permanent content confirmation, account scheduling/cancellation, immediate account confirmation, and retained shared-project access.",
+      "evidence_refs": [
+        "e2e/data-management.spec.ts",
+        ".scratch/ticket-29-visual/"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full Playwright suite passed 73/73.",
+      "evidence_refs": [
+        "e2e/data-management.spec.ts"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing web large-chunk warning remains non-fatal.",
+      "evidence_refs": [
+        "web/src/routes/export.tsx"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public; bun run db:migrate; bun run db:generate",
+      "summary": "A full local reset of both application and migration schemas applied migrations 0000 through 0030 cleanly; schema generation reported no changes.",
+      "evidence_refs": [
+        "api/drizzle/0030_narrow_veda.sql"
+      ]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "summary": "Fresh real-browser desktop, mobile, recoverable-dialog, permanent-dialog, and account-dialog captures were inspected for readable wrapping, semantic hierarchy, exact confirmation copy, critical-state distinction, control reachability, and existing shell behavior.",
+      "evidence_refs": [
+        ".scratch/ticket-29-visual/"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis code review against 0101a24edd3540e06d2b13888e8e6f549eba13e6",
+      "summary": "No blocking Standards or Spec findings remained.",
+      "evidence_refs": [
+        ".scratch/ticket-29-code-review.md"
+      ]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors were found.",
+      "evidence_refs": []
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 29 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0030_narrow_veda.sql",
+      "summary": "Durable export, deletion request, and deletion audit schema applied through the full reset."
+    },
+    {
+      "title": "Ticket 29 browser journey",
+      "type": "e2e",
+      "reference": "e2e/data-management.spec.ts",
+      "summary": "Two-account proof for export privacy, recoverable content deletion, restoration, permanent content confirmation, and account deletion."
+    },
+    {
+      "title": "Ticket 29 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-29-code-review.md",
+      "summary": "Direct Standards and Spec review against the Ticket 28 fixed point with no blocking findings."
+    },
+    {
+      "title": "Ticket 29 visual evidence",
+      "type": "visual-evidence",
+      "reference": ".scratch/ticket-29-visual/",
+      "summary": "Fresh desktop, mobile, recoverable, permanent, and account confirmation captures inspected from the real browser."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Choose streaming or external storage for very large exports",
+      "description": "The current synchronous Postgres JSON result is the reversible V1 choice. Revisit streaming, object storage, retention limits, and expiry cleanup only after deployment/storage requirements are selected.",
+      "agent_priority": 2,
+      "priority_rationale": "The current slice is complete and durable, but large workspaces may exceed a practical JSONB payload size or synchronous request budget.",
+      "expected_value": "Predictable portability for large workspaces without coupling the product to an unselected provider.",
+      "consequence_if_ignored": "Very large exports may be slower or less resource-efficient than a future streaming/storage implementation.",
+      "urgency": "soon",
+      "estimated_effort": "weeks",
+      "confidence": "high"
+    }
+  ]
+}

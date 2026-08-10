@@ -123,8 +123,8 @@ function SettingsPage() {
 
         <section aria-labelledby="data-heading" className="space-y-3 rounded-[var(--radius-card)] border border-[var(--color-border)] p-5">
           <h2 id="data-heading" className="text-[length:var(--text-xl)] font-semibold">Data and account controls</h2>
-          <p className="text-[var(--color-text-secondary)]">Export the retained commercial record in Trekie JSON format. Account deletion and broader workspace export follow the recoverable data controls in the next data-management slice.</p>
-          <a href="/export" className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 font-medium text-[var(--color-accent-contrast)]">Export retained data</a>
+          <p className="text-[var(--color-text-secondary)]">Review the complete Trekie JSON export before it starts, move private content to Recently deleted, restore it during the 30-day recovery window, or request explicit account deletion.</p>
+          <a href="/export" className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 font-medium text-[var(--color-accent-contrast)]">Open data and privacy controls</a>
         </section>
 
         <section aria-labelledby="ai-heading" className="space-y-5 rounded-[var(--radius-card)] border border-[var(--color-border)] p-5">

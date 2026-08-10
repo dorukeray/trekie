@@ -21,6 +21,7 @@ import {
   defaultPayload,
   deleteCaptureRules,
   editSuggestionRules,
+  INBOX_DESTINATIONS,
   promotionApprovalCheck,
   recoverCaptureRules,
   suggestDestination,
@@ -35,6 +36,10 @@ import { validateNoteDraft } from '../../domain/notes.ts'
 import { validateTaskDraft } from '../../domain/tasks.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 import { insertAiAuditEvent, insertAiProposal, isAiScopeEnabled } from '../ai-activity-store.ts'
+
+function isInboxDestination(value: string): value is InboxDestination {
+  return INBOX_DESTINATIONS.some((destination) => destination === value)
+}
 
 export type InboxCaptureView = {
   id: string
@@ -667,9 +672,23 @@ export const inboxRouter = t.router({
       if (!validation.ok) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: validation.message })
       }
+      if (!isInboxDestination(input.destinationType)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a valid destination.' })
+      }
 
-      const changedDestination = existing?.destinationType !== input.destinationType
-      const recommendation = `Turn this capture into ${input.destinationType}.`
+      const destination = input.destinationType
+      const changedDestination = existing?.destinationType !== destination
+      const reason = changedDestination
+        ? 'You chose this destination.'
+        : existing?.reason ?? 'You kept Trekie’s suggested destination.'
+      const evidence = changedDestination
+        ? "You replaced Trekie's suggestion with your own choice."
+        : existing?.evidence ?? 'The suggestion remains editable until confirmation.'
+      const contract = buildSuggestionContract(destination, {
+        destination,
+        reason,
+        evidence,
+      })
       const now = new Date()
 
       const saved = await db.transaction(async (tx) => {
@@ -677,18 +696,13 @@ export const inboxRouter = t.router({
           const [updated] = await tx
             .update(captureSuggestions)
             .set({
-              destinationType: input.destinationType as InboxDestination,
+              destinationType: destination,
               payload: validation.payload,
-              recommendation,
-              reason: changedDestination
-                ? 'You chose this destination.'
-                : existing.reason,
-              evidence: changedDestination
-                ? "You replaced Trekie's suggestion with your own choice."
-                : existing.evidence,
-              effect: `A ${input.destinationType} will be created from the capture content when you confirm. The capture itself stays in your Inbox, unchanged, until you confirm.`,
-              reversal:
-                'You can delete the created record later; your original capture is always preserved.',
+              recommendation: contract.recommendation,
+              reason: contract.reason,
+              evidence: contract.evidence,
+              effect: contract.effect,
+              reversal: contract.reversal,
               updatedAt: now,
             })
             .where(eq(captureSuggestions.id, existing.id))
@@ -700,14 +714,13 @@ export const inboxRouter = t.router({
           .values({
             ownerId: ctx.auth.user.id,
             captureId: capture.id,
-            destinationType: input.destinationType as InboxDestination,
+            destinationType: destination,
             payload: validation.payload,
-            recommendation,
-            reason: 'You chose this destination.',
-            evidence: "You replaced Trekie's suggestion with your own choice.",
-            effect: `A ${input.destinationType} will be created from the capture content when you confirm. The capture itself stays in your Inbox, unchanged, until you confirm.`,
-            reversal:
-              'You can delete the created record later; your original capture is always preserved.',
+            recommendation: contract.recommendation,
+            reason: contract.reason,
+            evidence: contract.evidence,
+            effect: contract.effect,
+            reversal: contract.reversal,
             origin: 'ai_draft',
             createdAt: now,
             updatedAt: now,

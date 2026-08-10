@@ -5,6 +5,7 @@ import { validateCredentials } from '../../domain/credentials.ts'
 import type { TRPCContext } from '../context.ts'
 import { publicProcedure, t } from '../procedures.ts'
 import { ensureEntitlement } from './commercial.ts'
+import { isAccountPermanentlyDeleted } from '../account-deletion-store.ts'
 
 export type CurrentUser = { id: string; email: string }
 
@@ -42,6 +43,7 @@ export const authRouter = t.router({
   getCurrentUser: publicProcedure.query(
     async ({ ctx }): Promise<CurrentUser | null> => {
       if (!ctx.auth) return null
+      if (await isAccountPermanentlyDeleted(ctx.auth.user.id)) return null
       await ensureEntitlement(ctx.auth.user.id)
       return { id: ctx.auth.user.id, email: ctx.auth.user.email }
     },

@@ -686,3 +686,43 @@ focused journey: [`e2e/ai-activity.spec.ts`](../../../e2e/ai-activity.spec.ts).
 
 Tickets 29, 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked
 by Ticket 33.
+
+## Ticket 29 completion record
+
+Ticket 29 is complete. Users can inspect a complete owner-scoped export plan
+before starting, download a durable Trekie JSON v1 result, and leave with
+private/shared ownership, membership, relationships, provenance, source
+integrity, and lifecycle distinctions intact. Settings now exposes explicit
+content and account deletion controls: ordinary private content moves to
+Recently deleted for thirty days and can be restored; Archive remains a
+separate state; permanent deletion requires an exact irreversible confirmation
+and is refused when shared history or provenance would be destroyed. Account
+deletion has a thirty-day grace period, cancellation, immediate explicit
+deletion, shared-history retention, membership removal, progress/error state,
+and a durable anonymized identity for retained provenance. The controls remain
+reachable independently of subscription expiry.
+
+### Gates
+
+- Ticket 29 domain coverage plus full API Vitest: 380/380.
+- API/web typecheck and root API/web production build: pass; the existing
+  non-fatal web large-chunk warning remains.
+- Fresh reset dropped both `public` and `drizzle`; migrations 0000→0030 and
+  `bun run db:generate` completed cleanly.
+- Focused Ticket 29 E2E: 1/1, including two-account privacy, export download,
+  recoverable deletion/restoration, permanent content confirmation, account
+  scheduling/cancellation, immediate account confirmation, and retained
+  shared-project access. Full Playwright E2E: 73/73.
+- Fresh desktop/mobile/dialog screenshots were inspected in
+  `.scratch/ticket-29-visual/`; direct two-axis `/code-review` found no
+  blocking Standards or Spec findings.
+- `git diff --check`: pass.
+
+Evidence: [`docs/evidence/ticket-29-work-report.json`](../../evidence/ticket-29-work-report.json);
+focused journey: [`e2e/data-management.spec.ts`](../../../e2e/data-management.spec.ts);
+review: `.scratch/ticket-29-code-review.md`.
+
+### Current frontier after 29
+
+Tickets 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked by
+Ticket 33.
