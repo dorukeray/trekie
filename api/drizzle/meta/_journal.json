@@ -197,6 +197,20 @@
       "when": 1786366854871,
       "tag": "0027_busy_onslaught",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1786369564537,
+      "tag": "0028_green_stingray",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1786370149278,
+      "tag": "0029_adorable_tenebrous",
+      "breakpoints": true
     }
   ]
 }

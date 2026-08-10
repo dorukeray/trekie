@@ -649,3 +649,40 @@ focused E2E: `e2e/commercial.spec.ts`.
 
 Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains
 blocked by Ticket 33.
+
+## Ticket 28 completion record
+
+Ticket 28 is complete. AI activity now has an owner-scoped durable proposal
+ledger, plain-language permission scopes, recent automated-use events, and
+append-only governance audit events. Settings exposes the proposal contract
+(recommendation, reason, evidence, effect, reversal, and affected objects)
+without hidden reasoning. Users can reject presented Inbox/Today suggestions
+without applying consequential changes, accept a Today proposal through its
+existing explicit path, and reverse an accepted plan only when its target
+revision is still current and a prior accepted plan exists. Scope changes take
+effect immediately for future automated uses and retain all prior provenance.
+
+### Gates
+
+- AI activity domain plus focused dependent-domain tests: 52/52; full API
+  Vitest: 375/375.
+- API and web typechecks: pass; root API + web production build: pass with the
+  existing non-fatal web large-chunk warning.
+- Full-reset migration 0000→0029: pass after the local Postgres container
+  readiness retry; the local Docker Postgres volume was recreated.
+- Focused Ticket 28 E2E: 1/1. The final full Playwright run passed 70/72;
+  two unrelated existing capture signup timeouts passed 2/2 when rerun in
+  isolation. All Ticket 28 and proposal/replan tests passed in the full run.
+- Fresh browser captures were inspected for Presented, Reversed, and
+  disabled-scope states in `.scratch/ticket-28-visual/`.
+- Required two-axis `/code-review`: no blocking findings; review:
+  `.scratch/ticket-28-code-review.md`.
+- `git diff --check`: pass.
+
+Evidence: [`docs/evidence/ticket-28-work-report.json`](../../evidence/ticket-28-work-report.json);
+focused journey: [`e2e/ai-activity.spec.ts`](../../../e2e/ai-activity.spec.ts).
+
+### Current frontier after 28
+
+Tickets 29, 30, 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked
+by Ticket 33.

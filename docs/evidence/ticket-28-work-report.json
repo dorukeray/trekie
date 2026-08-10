@@ -1,0 +1,180 @@
+{
+  "summary": "Implemented Ticket 28 end-to-end: owners can inspect AI proposal/activity history, govern plain-language permission scopes, reject presented suggestions, and reverse accepted reversible plan changes without exposing hidden reasoning or crossing workspace boundaries.",
+  "work_kinds": [
+    "implementation",
+    "persistence",
+    "authorization",
+    "ui",
+    "verification",
+    "review"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added owner-scoped AI proposal, permission-scope, and append-only audit tables with lifecycle statuses, affected-object references, target revisions, reversal metadata, and migrations 0028-0029.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0028_green_stingray.sql",
+        "api/drizzle/0029_adorable_tenebrous.sql",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Proposal outcomes and permission changes remain durable, owner-scoped, and auditable after reload or restart."
+    },
+    {
+      "summary": "Added framework-free AI scope/status vocabulary, transaction helpers, settings/history queries, permission revision guards, rejection paths, accepted-plan reversal guards, and audit transitions.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/ai-activity.ts",
+        "api/src/trpc/ai-activity-store.ts",
+        "api/src/trpc/routers/ai-activity.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "Users can inspect Draft, Presented, Accepted, Rejected, Expired, and Reversed vocabulary, reject without applying consequential changes, and undo only a still-current reversible accepted plan."
+    },
+    {
+      "summary": "Integrated proposal records and automated-use/audit events into Today planning and Inbox suggestions, with immediate scope enforcement and preserved manual fallbacks.",
+      "kind": "authorization",
+      "affected_refs": [
+        "api/src/trpc/routers/plans.ts",
+        "api/src/trpc/routers/inbox.ts"
+      ],
+      "user_visible_effect": "Disabling a scope affects future automated suggestions immediately, while prior history is retained and core work remains possible manually."
+    },
+    {
+      "summary": "Added an accessible Settings AI permissions and activity surface with plain-language scope descriptions, recent automated uses, full proposal contracts, affected objects, empty states, live recovery messages, reject controls, and governed Undo.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/routes/settings.tsx",
+        "DESIGN.md"
+      ],
+      "user_visible_effect": "Owners can understand what each scope does, what Trekie recently prepared, why a proposal exists, what it would affect, and how to reject or reverse it."
+    },
+    {
+      "summary": "Added deterministic domain coverage and a real-browser vertical journey covering inspection, rejection, acceptance, reversal, permission narrowing, and manual fallback.",
+      "kind": "verification",
+      "affected_refs": [
+        "api/src/domain/ai-activity.test.ts",
+        "e2e/ai-activity.spec.ts",
+        ".scratch/ticket-28-visual/"
+      ],
+      "user_visible_effect": "The Ticket 28 contract is exercised through the actual signup, Today, Inbox, Settings, and manual fallback surfaces."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Missing permission rows mean enabled, while an explicit row records the owner's current choice and revision.",
+      "rationale": "Existing users retain the current product capability on migration, and a first disable action can still use an expected revision of one.",
+      "alternatives": [
+        "Require a migration row for every owner and scope",
+        "Default new scopes to disabled"
+      ],
+      "consequences": "The scope screen can show all five plain-language scopes without backfilling per-user rows; prior activity is never rewritten.",
+      "reversal_conditions": "Revisit only if a later product decision changes the default AI availability policy."
+    },
+    {
+      "statement": "Accepted-plan Undo is available only when the proposal target is still the current accepted plan at its recorded revision and a superseded prior plan exists.",
+      "rationale": "Undo must restore a known prior state without overwriting later user changes or silently mutating unrelated plan history.",
+      "alternatives": [
+        "Always expose Undo for every accepted proposal",
+        "Create a new compensating plan without a stale guard"
+      ],
+      "consequences": "Initial accepted plans and stale plans have no misleading Undo affordance; conflicts remain recoverable through reload/rebuild.",
+      "reversal_conditions": "Revisit if future governed AI actions add a separate reversible object contract."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/ai-activity.test.ts api/src/domain/plan-explainability.test.ts api/src/domain/inbox.test.ts",
+      "summary": "Focused domain coverage passed 52/52."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest suite passed 375/375."
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed."
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/ai-activity.spec.ts",
+      "summary": "Focused real-browser Ticket 28 journey passed 1/1, including inspection, rejection, acceptance, reversal, permission narrowing, and manual fallback."
+    },
+    {
+      "method": "test",
+      "result": "recovered",
+      "command": "bun run test:e2e; bun run test:e2e -- e2e/capture-provenance.spec.ts e2e/capture.spec.ts -g 'Project conversion keeps|one workspace never discloses' --reporter=line",
+      "summary": "The final full Playwright run passed 70/72; two unrelated signup timeouts in existing capture tests passed 2/2 when rerun in isolation. All Ticket 28 and proposal/replan tests passed in the full run."
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing web large-chunk warning remains non-fatal."
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker compose down -v; bun run db:up; bun run db:migrate",
+      "summary": "The local Postgres volume was reset and migrations 0000 through 0029 applied cleanly after the container readiness retry."
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "summary": "Fresh real-browser screenshots for Presented, Reversed, and disabled-scope states were inspected; the surface is token-based, semantic, readable, responsive in existing shell layout, and uses explicit text/status/recovery affordances.",
+      "evidence_refs": [
+        ".scratch/ticket-28-visual/ai-activity-presented.png",
+        ".scratch/ticket-28-visual/ai-activity-reversed.png",
+        ".scratch/ticket-28-visual/ai-activity-disabled.png"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "direct two-axis /code-review against 913f8f954f5900c1282442e4f9a26cd8cd5dccc2",
+      "summary": "No blocking Standards or Spec findings remained.",
+      "evidence_refs": [
+        ".scratch/ticket-28-code-review.md"
+      ]
+    },
+    {
+      "method": "lint",
+      "result": "passed",
+      "command": "git diff --check",
+      "summary": "No whitespace or patch formatting errors were found."
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 28 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-28-code-review.md",
+      "summary": "Fixed-point Standards and Spec review with no blocking findings."
+    },
+    {
+      "title": "AI activity visual evidence",
+      "type": "visual-evidence",
+      "reference": ".scratch/ticket-28-visual/",
+      "summary": "Fresh browser captures for presented, reversed, and disabled-scope states."
+    },
+    {
+      "title": "Ticket 28 browser journey",
+      "type": "e2e",
+      "reference": "e2e/ai-activity.spec.ts",
+      "summary": "Real-surface proof for inspection, governance, reversal, privacy-safe scope narrowing, and manual fallback."
+    }
+  ],
+  "future_items": [
+    "Future Focus, knowledge, and Review proposal producers can reuse the same ledger and scope vocabulary when their tickets make those AI actions active."
+  ]
+}

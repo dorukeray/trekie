@@ -1128,3 +1128,35 @@ files green, one merged work report.
 ### Next
 - Frontier recalculated: Tickets 27, 28, 30, 32, 33, 40, and 41 are
   unblocked. Tickets 29 and 34 remain blocked by their declared dependencies.
+
+## 2026-08-10 — Ticket 28 — AI activity, permissions, and proposal history
+
+### Delivered
+- Added durable owner-scoped AI proposal, permission-scope, and append-only
+  audit state with revision/stale guards and migrations 0028-0029.
+- Added inspectable plain-language AI scopes and recent automated uses in
+  Settings without exposing hidden reasoning or raw prompt material.
+- Added proposal lifecycle history with affected objects and the full
+  recommendation/reason/evidence/effect/reversal contract.
+- Added governed reject-without-mutation and accepted-plan reversal, retaining
+  prior provenance and preserving manual fallback when a scope is disabled.
+- Added domain coverage and the real-browser Ticket 28 journey, plus fresh
+  Presented/Reversed/disabled-scope screenshots.
+
+### Gates
+- Focused domain tests ✓ 52/52; full API Vitest ✓ 375/375.
+- API/web typecheck ✓; root API/web build ✓; `git diff --check` ✓.
+- Full-reset migration ✓ 0000→0029 after one Postgres readiness retry.
+- Focused Ticket 28 E2E ✓ 1/1. Full Playwright was 70/72 because two
+  unrelated existing capture signup timeouts passed 2/2 in isolation.
+- Direct two-axis `/code-review` ✓; no blocking findings.
+
+### Evidence
+- `docs/evidence/ticket-28-work-report.json`
+- `e2e/ai-activity.spec.ts`
+- `.scratch/ticket-28-code-review.md`
+- `.scratch/ticket-28-visual/`
+
+### Next
+- Frontier recalculated: Tickets 29, 30, 32, 33, 40, and 41 are unblocked.
+- Ticket 34 remains blocked by Ticket 33.

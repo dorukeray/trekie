@@ -5,6 +5,7 @@ import { db } from '../../db/client.ts'
 import {
   captureSuggestions,
   captures,
+  aiProposals,
   decisions,
   notes,
   projects,
@@ -33,6 +34,7 @@ import { validateQuestionDraft, validateDecisionDraft } from '../../domain/quest
 import { validateNoteDraft } from '../../domain/notes.ts'
 import { validateTaskDraft } from '../../domain/tasks.ts'
 import { protectedProcedure, t } from '../procedures.ts'
+import { insertAiAuditEvent, insertAiProposal, isAiScopeEnabled } from '../ai-activity-store.ts'
 
 export type InboxCaptureView = {
   id: string
@@ -465,6 +467,40 @@ async function settleSuggestion(
       updatedAt: decidedAt,
     })
     .where(eq(captureSuggestions.id, suggestion.id))
+
+  const aiProposal = await tx.query.aiProposals.findFirst({
+    where: (row, { and, eq }) =>
+      and(
+        eq(row.ownerId, input.ownerId),
+        eq(row.targetType, 'capture_suggestion'),
+        eq(row.targetId, suggestion.id),
+        eq(row.status, 'presented'),
+      ),
+  })
+  if (aiProposal) {
+    const nextStatus = suggestion.destinationType === input.appliedDestination ? 'accepted' : 'rejected'
+    await tx
+      .update(aiProposals)
+      .set({
+        status: nextStatus,
+        revision: aiProposal.revision + 1,
+        decidedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(aiProposals.id, aiProposal.id))
+    await insertAiAuditEvent(tx, {
+      ownerId: input.ownerId,
+      eventType: nextStatus === 'accepted' ? 'proposal_accepted' : 'proposal_rejected',
+      scope: aiProposal.scope,
+      proposalId: aiProposal.id,
+      targetType: aiProposal.targetType,
+      targetId: aiProposal.targetId,
+      summary:
+        nextStatus === 'accepted'
+          ? `Accepted the Inbox suggestion for ${suggestion.destinationType}.`
+          : `Rejected the Inbox suggestion for ${suggestion.destinationType}.`,
+    })
+  }
 }
 
 export const inboxRouter = t.router({
@@ -507,6 +543,12 @@ export const inboxRouter = t.router({
   suggestClassifications: protectedProcedure
     .input(z.object({ captureIds: z.array(z.string()) }))
     .mutation(async ({ ctx, input }): Promise<Array<SuggestionView>> => {
+      if (!(await isAiScopeEnabled(ctx.auth.user.id, 'inbox'))) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Inbox suggestions are disabled. Choose a destination yourself.',
+        })
+      }
       const views: Array<SuggestionView> = []
       await db.transaction(async (tx) => {
         for (const captureId of input.captureIds) {
@@ -550,6 +592,41 @@ export const inboxRouter = t.router({
               updatedAt: now,
             })
             .returning()
+
+          const aiProposal = await insertAiProposal(tx, {
+            ownerId: ctx.auth.user.id,
+            scope: 'inbox',
+            actionType: 'classify_capture',
+            targetType: 'capture_suggestion',
+            targetId: created.id,
+            targetLabel: capture.content.slice(0, 120),
+            affectedObjects: [
+              { type: 'capture', id: capture.id, label: capture.content.slice(0, 120) },
+            ],
+            recommendation: contract.recommendation,
+            reason: contract.reason,
+            evidence: contract.evidence,
+            effect: contract.effect,
+            reversal: contract.reversal,
+          })
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'automated_use',
+            scope: 'inbox',
+            proposalId: aiProposal.id,
+            targetType: 'capture_suggestion',
+            targetId: created.id,
+            summary: 'Prepared an Inbox destination suggestion.',
+          })
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'proposal_presented',
+            scope: 'inbox',
+            proposalId: aiProposal.id,
+            targetType: 'capture_suggestion',
+            targetId: created.id,
+            summary: 'Presented an Inbox destination suggestion.',
+          })
 
           views.push(toSuggestionView(created))
         }

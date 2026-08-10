@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import {
   nextActions,
+  aiProposals,
   plans,
   projectActivity,
   projects,
@@ -52,6 +53,7 @@ import {
 } from '../../domain/recovery.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 import { recordProgressEvent } from '../progress-store.ts'
+import { insertAiAuditEvent, insertAiProposal, isAiScopeEnabled } from '../ai-activity-store.ts'
 
 /**
  * Today plan views (M05 §4.2). A plan is never a plan until accepted: the
@@ -1021,6 +1023,16 @@ export const plansRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }): Promise<TodayPlanView> => {
+      if (
+        input.proposalMode === 'explainable' &&
+        !(await isAiScopeEnabled(ctx.auth.user.id, 'planning'))
+      ) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message:
+            'Planning suggestions are disabled. Use the manual fallback to prepare Today without an automated suggestion.',
+        })
+      }
       const proposal = validateTodayProposal({
         capacity: input.capacity,
         mainProjectId: input.mainProjectId,
@@ -1110,6 +1122,37 @@ export const plansRouter = t.router({
 
       const created = await db.transaction(async (tx) => {
         // Proposals are transient: the newest one wins, never the accepted plan.
+        const previousProposedPlans = await tx.query.plans.findMany({
+          where: (row, { and, eq }) =>
+            and(eq(row.ownerId, ctx.auth.user.id), eq(row.date, input.date), eq(row.status, 'proposed')),
+          columns: { id: true },
+        })
+        for (const previousPlan of previousProposedPlans) {
+          const previousProposal = await tx.query.aiProposals.findFirst({
+            where: (row, { and, eq }) =>
+              and(
+                eq(row.ownerId, ctx.auth.user.id),
+                eq(row.targetType, 'plan'),
+                eq(row.targetId, previousPlan.id),
+                eq(row.status, 'presented'),
+              ),
+          })
+          if (previousProposal) {
+            await tx
+              .update(aiProposals)
+              .set({ status: 'expired', revision: previousProposal.revision + 1, decidedAt: new Date(), updatedAt: new Date() })
+              .where(eq(aiProposals.id, previousProposal.id))
+            await insertAiAuditEvent(tx, {
+              ownerId: ctx.auth.user.id,
+              eventType: 'proposal_expired',
+              scope: previousProposal.scope,
+              proposalId: previousProposal.id,
+              targetType: previousProposal.targetType,
+              targetId: previousProposal.targetId,
+              summary: 'An older planning suggestion expired when a newer suggestion was prepared.',
+            })
+          }
+        }
         await tx
           .delete(plans)
           .where(
@@ -1140,6 +1183,47 @@ export const plansRouter = t.router({
             origin: 'user',
           })
           .returning()
+
+        if (input.proposalMode === 'explainable') {
+          const aiProposal = await insertAiProposal(tx, {
+            ownerId: ctx.auth.user.id,
+            scope: 'planning',
+            actionType: 'prepare_today_plan',
+            targetType: 'plan',
+            targetId: row.id,
+            targetRevision: row.revision,
+            targetLabel: project.name,
+            affectedObjects: [
+              { type: 'plan', id: row.id, label: `Today plan for ${input.date}` },
+              { type: 'project', id: project.id, label: project.name },
+            ],
+            recommendation: metadata.recommendation,
+            reason: metadata.reason,
+            evidence: metadata.evidence.map((item) => `${item.label}: ${item.value} — ${item.detail}`).join('\n'),
+            effect: metadata.effect,
+            reversal: metadata.reversalPath,
+            diff: { overrideSummary: metadata.overrideSummary },
+            inputFingerprint: metadata.inputFingerprint,
+          })
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'automated_use',
+            scope: 'planning',
+            proposalId: aiProposal.id,
+            targetType: 'plan',
+            targetId: row.id,
+            summary: `Prepared a planning suggestion for ${project.name}.`,
+          })
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'proposal_presented',
+            scope: 'planning',
+            proposalId: aiProposal.id,
+            targetType: 'plan',
+            targetId: row.id,
+            summary: `Presented a planning suggestion for ${project.name}.`,
+          })
+        }
 
         return row
       })
@@ -1264,6 +1348,33 @@ export const plansRouter = t.router({
           })
           .where(eq(plans.id, plan.id))
           .returning()
+        const aiProposal = await tx.query.aiProposals.findFirst({
+          where: (proposalRow, { and, eq }) =>
+            and(
+              eq(proposalRow.ownerId, ctx.auth.user.id),
+              eq(proposalRow.targetType, 'plan'),
+              eq(proposalRow.targetId, plan.id),
+              eq(proposalRow.status, 'presented'),
+            ),
+        })
+        if (aiProposal) {
+          const [updatedProposal] = await tx
+            .update(aiProposals)
+            .set({ status: 'accepted', revision: aiProposal.revision + 1, targetRevision: row.revision, decidedAt: new Date(), updatedAt: new Date() })
+            .where(eq(aiProposals.id, aiProposal.id))
+            .returning()
+          if (updatedProposal) {
+            await insertAiAuditEvent(tx, {
+              ownerId: ctx.auth.user.id,
+              eventType: 'proposal_accepted',
+              scope: aiProposal.scope,
+              proposalId: aiProposal.id,
+              targetType: aiProposal.targetType,
+              targetId: aiProposal.targetId,
+              summary: `Accepted the planning suggestion for ${aiProposal.targetLabel}.`,
+            })
+          }
+        }
         return row
       })
 
@@ -1301,7 +1412,33 @@ export const plansRouter = t.router({
         })
       }
 
-      await db.delete(plans).where(eq(plans.id, plan.id))
+      await db.transaction(async (tx) => {
+        const aiProposal = await tx.query.aiProposals.findFirst({
+          where: (proposalRow, { and, eq }) =>
+            and(
+              eq(proposalRow.ownerId, ctx.auth.user.id),
+              eq(proposalRow.targetType, 'plan'),
+              eq(proposalRow.targetId, plan.id),
+              eq(proposalRow.status, 'presented'),
+            ),
+        })
+        if (aiProposal) {
+          await tx
+            .update(aiProposals)
+            .set({ status: 'rejected', revision: aiProposal.revision + 1, decidedAt: new Date(), updatedAt: new Date() })
+            .where(eq(aiProposals.id, aiProposal.id))
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'proposal_rejected',
+            scope: aiProposal.scope,
+            proposalId: aiProposal.id,
+            targetType: aiProposal.targetType,
+            targetId: aiProposal.targetId,
+            summary: `Rejected the planning suggestion for ${aiProposal.targetLabel}. No plan was changed.`,
+          })
+        }
+        await tx.delete(plans).where(eq(plans.id, plan.id))
+      })
       return { ok: true }
     }),
 
@@ -1368,6 +1505,30 @@ export const plansRouter = t.router({
           })
           .where(eq(plans.id, previous.id))
           .returning()
+        const aiProposal = await tx.query.aiProposals.findFirst({
+          where: (proposalRow, { and, eq }) =>
+            and(
+              eq(proposalRow.ownerId, ctx.auth.user.id),
+              eq(proposalRow.targetType, 'plan'),
+              eq(proposalRow.targetId, current.id),
+              eq(proposalRow.status, 'accepted'),
+            ),
+        })
+        if (aiProposal) {
+          await tx
+            .update(aiProposals)
+            .set({ status: 'reversed', revision: aiProposal.revision + 1, reversedAt: new Date(), updatedAt: new Date() })
+            .where(eq(aiProposals.id, aiProposal.id))
+          await insertAiAuditEvent(tx, {
+            ownerId: ctx.auth.user.id,
+            eventType: 'proposal_reversed',
+            scope: aiProposal.scope,
+            proposalId: aiProposal.id,
+            targetType: aiProposal.targetType,
+            targetId: aiProposal.targetId,
+            summary: `Reversed accepted planning change for ${current.date}. The prior plan was restored.`,
+          })
+        }
         return row
       })
 
@@ -1499,6 +1660,13 @@ export const plansRouter = t.router({
       }),
     )
     .mutation(async ({ ctx, input }): Promise<TodayPlanView> => {
+      if (!(await isAiScopeEnabled(ctx.auth.user.id, 'planning'))) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message:
+            'Planning suggestions are disabled. Re-enable this scope before asking Trekie to prepare a revised plan.',
+        })
+      }
       const validation = validateReplanProposal({
         trigger: input.trigger,
         acceptedPlanId: input.acceptedPlanId,
@@ -1637,6 +1805,37 @@ export const plansRouter = t.router({
       // Create (or replace) the proposal. Proposals are transient: the newest
       // one wins, never the accepted plan.
       const created = await db.transaction(async (tx) => {
+        const previousProposedPlans = await tx.query.plans.findMany({
+          where: (row, { and, eq }) =>
+            and(eq(row.ownerId, ctx.auth.user.id), eq(row.date, input.date), eq(row.status, 'proposed')),
+          columns: { id: true },
+        })
+        for (const previousPlan of previousProposedPlans) {
+          const previousProposal = await tx.query.aiProposals.findFirst({
+            where: (row, { and, eq }) =>
+              and(
+                eq(row.ownerId, ctx.auth.user.id),
+                eq(row.targetType, 'plan'),
+                eq(row.targetId, previousPlan.id),
+                eq(row.status, 'presented'),
+              ),
+          })
+          if (previousProposal) {
+            await tx
+              .update(aiProposals)
+              .set({ status: 'expired', revision: previousProposal.revision + 1, decidedAt: new Date(), updatedAt: new Date() })
+              .where(eq(aiProposals.id, previousProposal.id))
+            await insertAiAuditEvent(tx, {
+              ownerId: ctx.auth.user.id,
+              eventType: 'proposal_expired',
+              scope: previousProposal.scope,
+              proposalId: previousProposal.id,
+              targetType: previousProposal.targetType,
+              targetId: previousProposal.targetId,
+              summary: 'An older planning suggestion expired when a newer suggestion was prepared.',
+            })
+          }
+        }
         await tx
           .delete(plans)
           .where(
@@ -1663,6 +1862,46 @@ export const plansRouter = t.router({
             origin: 'ai_draft',
           })
           .returning()
+
+        const aiProposal = await insertAiProposal(tx, {
+          ownerId: ctx.auth.user.id,
+          scope: 'planning',
+          actionType: 'revise_today_plan',
+          targetType: 'plan',
+          targetId: row.id,
+          targetRevision: row.revision,
+          targetLabel: project.name,
+          affectedObjects: [
+            { type: 'plan', id: row.id, label: `Revised Today plan for ${input.date}` },
+            { type: 'plan', id: acceptedPlan.id, label: 'Previously accepted Today plan' },
+            { type: 'project', id: project.id, label: project.name },
+          ],
+          recommendation: metadata.recommendation,
+          reason: metadata.reason,
+          evidence: metadata.evidence.map((item) => `${item.label}: ${item.value} — ${item.detail}`).join('\n'),
+          effect: metadata.effect,
+          reversal: metadata.reversalPath,
+          diff: { overrideSummary: metadata.overrideSummary, trigger: input.trigger },
+          inputFingerprint: metadata.inputFingerprint,
+        })
+        await insertAiAuditEvent(tx, {
+          ownerId: ctx.auth.user.id,
+          eventType: 'automated_use',
+          scope: 'planning',
+          proposalId: aiProposal.id,
+          targetType: 'plan',
+          targetId: row.id,
+          summary: `Prepared a revised planning suggestion for ${project.name}.`,
+        })
+        await insertAiAuditEvent(tx, {
+          ownerId: ctx.auth.user.id,
+          eventType: 'proposal_presented',
+          scope: 'planning',
+          proposalId: aiProposal.id,
+          targetType: 'plan',
+          targetId: row.id,
+          summary: `Presented a revised planning suggestion for ${project.name}.`,
+        })
 
         return row
       })
