@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 33 complete; ready to continue the next dependency-frontier tickets
+**Status:** Ticket 36 complete; ready to continue the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 34, 40, and 41 are unblocked after Ticket 33.
+**Current frontier:** Tickets 37, 38, 39, 40, and 41 are unblocked after Ticket 36.
 
 ## Agent starter prompt
 
@@ -318,8 +318,8 @@ independent (commercial onboarding, import, AI activity, notifications,
 shared commitments, MCP ingestion, accessibility, and offline continuity), so
 they may proceed in parallel.
 
-Tickets 29, 34, 35, 36, 37, 38, and 42 remain blocked by their declared
-dependencies and must not be started yet.
+Tickets 37, 38, 39, 40, and 41 are the current unblocked frontier. Ticket 42
+remains blocked by its listed predecessor tickets.
 
 When any is done, recalculate the frontier from ticket blockers. Do not assume ticket number alone grants permission to start.
 
@@ -879,3 +879,41 @@ review: `.scratch/ticket-34-code-review.md`; visual QA:
 
 Tickets 35, 36, 37, 38, 40, and 41 are unblocked. Ticket 39 remains blocked
 by Ticket 35; Ticket 42 remains blocked by its listed predecessor tickets.
+
+## Ticket 36 completion record
+
+Ticket 36 is complete. Shared Project members can now inspect Reports that
+Trekie confidently correlates to their shared Project, with submitting-member,
+agent, repository, immutable original-Report, interpretation, evidence, and
+proposal provenance. The shared projection never joins or returns the
+submitting member’s private Focus notes, Today plan, capacity, Reviews,
+behavioral patterns, or private Notes. Shared interpretations remain governed
+proposals: no assignment, Task, or shared commitment changes on intake.
+Membership removal ends future shared access while the authorized owner keeps
+the historical Report and the submitting member keeps the private Agent Inbox
+record. The Project Activity projection also filters private Report sources
+from members.
+
+### Gates
+
+- Ticket 36 domain coverage: 6/6; full API Vitest: 34 files and 411/411 tests.
+- API/web typecheck and root API/web production build passed. The existing
+  non-fatal Vite large-chunk warning remains.
+- `bun run db:generate` reported no schema changes after migration 0036 was
+  generated; `bun run db:migrate` completed successfully.
+- Focused Ticket 36 E2E: 1/1; final full Playwright E2E: 79/79. The journey
+  covers empty, loading/error/retry, shared provenance, private isolation,
+  proposal governance, owner/member visibility, and membership removal.
+- Fresh shared-Reports screenshots were inspected at 1280/768/375; direct
+  Standards and Spec review found no blocking findings; `git diff --check`
+  passed.
+
+Evidence: [`docs/evidence/ticket-36-work-report.json`](../../evidence/ticket-36-work-report.json);
+focused journey: [`e2e/shared-agent-report.spec.ts`](../../../e2e/shared-agent-report.spec.ts);
+visual QA: `.omo/evidence/ticket-36/visual-qa.md`; review:
+`.omo/evidence/ticket-36/code-review.md`.
+
+### Current frontier after 36
+
+Tickets 37, 38, 39, 40, and 41 are unblocked. Ticket 42 remains blocked by
+its listed predecessor tickets.

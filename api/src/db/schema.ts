@@ -2273,7 +2273,7 @@ export const agentAutomationSettings = pgTable(
   ],
 )
 
-/** Append-only private correlation decisions; recovery supersedes, never edits. */
+/** Append-only correlation decisions; recovery supersedes, never edits. */
 export const agentReportCorrelations = pgTable(
   'agent_report_correlations',
   {
@@ -2308,7 +2308,7 @@ export const agentReportCorrelations = pgTable(
   ],
 )
 
-/** Append-only private interpretations, separate from immutable report input. */
+/** Append-only interpretations, shared only when the source Report is shared. */
 export const agentReportInterpretations = pgTable(
   'agent_report_interpretations',
   {
@@ -2319,6 +2319,15 @@ export const agentReportInterpretations = pgTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('integration'),
+    revision: integer('revision').notNull().default(1),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
     correlationId: uuid('correlation_id').references(() => agentReportCorrelations.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
     kind: agentInterpretationKindEnum('kind').notNull(),

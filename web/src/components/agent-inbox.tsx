@@ -19,7 +19,8 @@ function outcomeLabel(kind: string): string {
   }[kind] ?? kind
 }
 
-function correlationLabel(kind: string): string {
+function correlationLabel(kind: string, visibility: 'private' | 'shared' = 'private'): string {
+  if (visibility === 'shared' && kind === 'matched') return 'Correlated to a shared Project'
   return {
     pending: 'Pending private correlation',
     matched: 'Privately correlated to one Project',
@@ -154,7 +155,7 @@ function ReportInterpretation({ report, onRefresh, onMessage }: { report: Report
           <h4 className="font-medium">Accepted Work Report · {report.reportId}</h4>
           <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">{report.client} on {report.device} · {formatCommercialDate(report.submittedAt)} · status: {report.status}</p>
         </div>
-        <span className="rounded-full border border-[var(--color-border)] px-3 py-1 text-[length:var(--text-xs)] font-medium">{correlationLabel(report.correlation.kind)}</span>
+        <span className="rounded-full border border-[var(--color-border)] px-3 py-1 text-[length:var(--text-xs)] font-medium">{correlationLabel(report.correlation.kind, report.correlation.visibility)}</span>
       </div>
       <p className="mt-3 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Repository: {report.repositoryRoot} · Branch: {report.branch ?? 'unavailable'} · Commit: {report.commit ?? 'unavailable'}</p>
       <OriginalReport report={report} />

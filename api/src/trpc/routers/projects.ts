@@ -13,6 +13,7 @@ import {
   workstreams,
   projectActivity,
   projectMemberships,
+  agentWorkReports,
   user,
 } from '../../db/schema.ts'
 import type { CaptureAttachmentMetadata } from '../../db/schema.ts'
@@ -456,7 +457,21 @@ export const projectsRouter = t.router({
             })
             .from(projectActivity)
             .innerJoin(user, eq(user.id, projectActivity.ownerId))
-            .where(eq(projectActivity.projectId, project.id))
+            .leftJoin(agentWorkReports, eq(agentWorkReports.id, projectActivity.sourceReportId))
+            .where(
+              isMember
+                ? and(
+                    eq(projectActivity.projectId, project.id),
+                    or(
+                      isNull(projectActivity.sourceReportId),
+                      and(
+                        eq(agentWorkReports.visibility, 'shared'),
+                        eq(agentWorkReports.sharedProjectId, sharedProjectId),
+                      ),
+                    ),
+                  )
+                : eq(projectActivity.projectId, project.id),
+            )
             .orderBy(desc(projectActivity.createdAt), desc(projectActivity.id))
             .limit(50),
           db.query.artifacts.findFirst({

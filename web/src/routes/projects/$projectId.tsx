@@ -14,6 +14,7 @@ import { ProjectCompletionDialog } from '../../components/project-completion-dia
 import { ProjectReviewDialog } from '../../components/project-review-dialog.tsx'
 import { ProjectHierarchyPanel } from '../../components/project-hierarchy-panel.tsx'
 import { ProjectCoordinationPanel } from '../../components/project-coordination-panel.tsx'
+import { ProjectAgentReports } from '../../components/project-agent-reports.tsx'
 import { trpcClient, queryClient, trpc } from '../../main.tsx'
 
 const CAPTURE_TYPE_LABELS: Record<string, string> = {
@@ -116,6 +117,7 @@ type TabId =
   | 'notesFiles'
   | 'dependencies'
   | 'coordination'
+  | 'agentReports'
   | 'activity'
 
 const TABS: Array<{ id: TabId; label: string }> = [
@@ -126,6 +128,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'notesFiles', label: 'Notes & files' },
   { id: 'dependencies', label: 'Dependencies' },
   { id: 'coordination', label: 'Coordination' },
+  { id: 'agentReports', label: 'Agent reports' },
   { id: 'activity', label: 'Activity' },
 ]
 
@@ -526,6 +529,9 @@ function ProjectPage() {
         )}
         {activeTab === 'coordination' && (
           <ProjectCoordinationPanel projectId={project.id} />
+        )}
+        {activeTab === 'agentReports' && (
+          <ProjectAgentReports projectId={project.id} />
         )}
         {activeTab === 'activity' && (
           <ActivityTab activity={project.activity} />

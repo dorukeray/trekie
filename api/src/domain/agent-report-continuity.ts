@@ -89,7 +89,7 @@ export function correlateAgentReport(input: Readonly<{
 }>): AgentCorrelation {
   const reportWords = new Set(words(reportText(input.body, input.repositoryRoot)))
   const ranked = input.projects
-    .filter((project) => project.visibility === 'private' && ['active', 'waiting', 'blocked', 'paused', 'planned'].includes(project.status))
+    .filter((project) => ['active', 'waiting', 'blocked', 'paused', 'planned'].includes(project.status))
     .map((project) => {
       const projectWords = words(projectText(project, input.tasks))
       const score = projectWords.filter((word) => reportWords.has(word)).length
@@ -104,7 +104,7 @@ export function correlateAgentReport(input: Readonly<{
       kind: 'unmatched',
       candidateProjectIds: [],
       score: 0,
-      reason: 'No private Project has enough shared repository-work vocabulary for a confident correlation.',
+      reason: 'No eligible Project has enough shared repository-work vocabulary for a confident correlation.',
     }
   }
   const closeCandidates = ranked.filter((candidate) => top.score - candidate.score <= 1)
@@ -113,7 +113,7 @@ export function correlateAgentReport(input: Readonly<{
       kind: 'candidates',
       candidateProjectIds: closeCandidates.map((candidate) => candidate.project.id),
       score: top.score,
-      reason: 'Several private Projects share comparable evidence; Trekie kept the candidates for owner review.',
+      reason: 'Several Projects share comparable evidence; Trekie kept the candidates for owner review.',
     }
   }
   return {
@@ -121,7 +121,7 @@ export function correlateAgentReport(input: Readonly<{
     projectId: top.project.id,
     candidateProjectIds: [top.project.id],
     score: top.score,
-    reason: 'One private Project has the strongest matching name, outcome, Task, or evidence vocabulary.',
+    reason: 'One Project has the strongest matching name, outcome, Task, or evidence vocabulary.',
   }
 }
 

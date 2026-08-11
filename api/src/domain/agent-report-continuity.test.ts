@@ -61,6 +61,20 @@ describe('agent report continuity rules', () => {
     expect(result.candidateProjectIds).toEqual(['project-architecture'])
   })
 
+  it('correlates a report to an eligible shared Project without using an agent-provided id', () => {
+    const result = correlateAgentReport({
+      body: report,
+      repositoryRoot: '/home/doruk/Code/trekie',
+      projects: [project({ visibility: 'shared' })],
+      tasks: [task()],
+    })
+
+    expect(result.kind).toBe('matched')
+    if (result.kind !== 'matched') return
+    expect(result.projectId).toBe('project-architecture')
+    expect(result.candidateProjectIds).toEqual(['project-architecture'])
+  })
+
   it('keeps close private Project candidates internal until the owner chooses', () => {
     const result = correlateAgentReport({
       body: report,

@@ -67,6 +67,7 @@ export type AgentReportInboxItem = Readonly<{
   }>[]
   correlation: Readonly<{
     kind: 'pending' | 'matched' | 'candidates' | 'unmatched'
+    visibility: 'private' | 'shared'
     revision: number
     project: ProjectView | null
     candidates: readonly ProjectView[]
@@ -242,10 +243,11 @@ export async function loadAgentCenter(ownerId: string): Promise<AgentCenterView>
       }),
       correlation: {
         kind: correlation?.kind ?? 'pending',
+        visibility: correlation?.visibility ?? report.visibility,
         revision: correlation?.revision ?? 1,
         project,
         candidates: candidateIds.flatMap((id) => { const candidate = projectsById.get(id); return candidate ? [candidate] : [] }),
-        reason: correlation?.reason ?? 'Trekie is preparing a private correlation for this accepted Report.',
+        reason: correlation?.reason ?? 'Trekie is preparing a correlation for this accepted Report.',
       },
       interpretations: (interpretationsByReport.get(report.id) ?? []).map((interpretation) => {
         const proposal = interpretation.proposalId ? proposalsById.get(interpretation.proposalId) : null

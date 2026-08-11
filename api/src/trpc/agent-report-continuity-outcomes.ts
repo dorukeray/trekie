@@ -33,6 +33,15 @@ export async function persistOutcome(
   let proposalId: string | null = null
 
   if (outcome.kind === 'applied' && outcome.rule === 'update_last_progress' && input.project) {
+    const projectScope = input.project.visibility === 'shared'
+      ? and(
+          eq(projects.visibility, 'shared'),
+          eq(projects.sharedProjectId, input.project.sharedProjectId ?? input.project.id),
+        )
+      : and(
+          eq(projects.ownerId, input.report.ownerId),
+          eq(projects.visibility, 'private'),
+        )
     const [updated] = await tx
       .update(projects)
       .set({
@@ -43,8 +52,7 @@ export async function persistOutcome(
       })
       .where(and(
         eq(projects.id, input.project.id),
-        eq(projects.ownerId, input.report.ownerId),
-        eq(projects.visibility, 'private'),
+        projectScope,
         isNull(projects.deletedAt),
         eq(projects.revision, input.project.revision),
       ))
@@ -71,6 +79,10 @@ export async function persistOutcome(
   if (outcome.kind === 'proposed' && input.project && outcome.proposal) {
     const proposal = await insertAiProposal(tx, {
       ownerId: input.report.ownerId,
+      visibility: input.project.visibility,
+      sharedProjectId: input.project.visibility === 'shared'
+        ? input.project.sharedProjectId ?? input.project.id
+        : null,
       scope: 'reviews',
       actionType: outcome.proposal.actionType,
       targetType: 'project',
@@ -105,6 +117,10 @@ export async function persistOutcome(
     outcome,
     proposalId,
     activityId,
+    visibility: input.project?.visibility ?? 'private',
+    sharedProjectId: input.project?.visibility === 'shared'
+      ? input.project.sharedProjectId ?? input.project.id
+      : null,
     now: input.now,
   })
 

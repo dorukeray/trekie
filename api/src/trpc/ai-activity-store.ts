@@ -6,6 +6,8 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 export type AiProposalInsert = {
   ownerId: string
+  visibility?: 'private' | 'shared'
+  sharedProjectId?: string | null
   scope: AiScope
   actionType: string
   targetType: string
@@ -34,6 +36,8 @@ export async function insertAiProposal(
     .insert(aiProposals)
     .values({
       ownerId: input.ownerId,
+      visibility: input.visibility ?? 'private',
+      sharedProjectId: input.sharedProjectId ?? null,
       scope: input.scope,
       actionType: input.actionType,
       targetType: input.targetType,

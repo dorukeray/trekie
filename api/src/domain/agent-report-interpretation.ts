@@ -36,7 +36,7 @@ type Contract = Readonly<Pick<AgentInterpretation, 'recommendation' | 'effect' |
 function contract(projectId: string | null, title: string): Contract {
   return {
     recommendation: title,
-    effect: projectId ? 'Only the explicitly enabled low-risk effect is applied; Project status, priority, deadline, and Task state stay unchanged.' : 'No Project state is changed while this Report waits for owner review.',
+    effect: projectId ? 'Only the explicitly enabled low-risk effect is applied; Project status, priority, deadline, Task state, assignment, and shared commitment stay unchanged.' : 'No Project state is changed while this Report waits for owner review.',
     reversal: projectId ? 'The owner can inspect the source Report and reverse or edit the resulting low-risk record through Trekie.' : 'The owner can choose a Project or leave this Report Unmatched; the original Report stays unchanged.',
     draft: null,
     proposal: null,
@@ -61,7 +61,7 @@ export function buildAgentReportInterpretations(input: Readonly<{
     return [{
       kind: 'pending', projectId: null, title: 'Several Project candidates need review', summary: input.body.summary,
       reason: input.correlation.reason, evidence: input.body.summary, rule: null, evidenceRefs: refs,
-      ...contract(null, 'Choose one private Project before applying interpretation.'),
+      ...contract(null, 'Choose one Project before applying interpretation.'),
     }]
   }
 
@@ -69,7 +69,7 @@ export function buildAgentReportInterpretations(input: Readonly<{
   const outcomes: AgentInterpretation[] = []
   const enabled = (rule: AgentAutomationRule): boolean => input.enabledRules.includes(rule)
   const summary = input.body.summary
-  const reason = `The Report was privately correlated to ${project.name}. ${input.correlation.reason}`
+  const reason = `The Report was correlated to ${project.name}. ${input.correlation.reason}`
   const addApplied = (rule: AgentAutomationRule, title: string, evidence: string): void => {
     outcomes.push({
       kind: 'applied', projectId: project.id, title, summary, reason, evidence, rule, evidenceRefs: refs,

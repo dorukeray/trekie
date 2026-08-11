@@ -1,0 +1,118 @@
+{
+  "summary": "Implemented Ticket 36 shared Project Agent Report projection with durable shared provenance, privacy filtering, governed interpretation, recovery states, and two-member browser verification.",
+  "work_kinds": ["implementation", "review"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Shared Reports correlated to shared Projects now persist shared visibility and Project provenance across Reports, correlations, interpretations, proposals, and low-risk Activity projection.",
+      "kind": "data",
+      "affected_refs": ["api/src/db/schema.ts", "api/drizzle/0036_old_ultimatum.sql", "api/src/trpc/agent-report-continuity-operations.ts", "api/src/trpc/agent-report-continuity-outcomes.ts"],
+      "user_visible_effect": "Authorized Project members can inspect shared agent work without private workspace leakage."
+    },
+    {
+      "summary": "Added a protected shared Reports API projection and Project Agent reports tab with full continuity states and proposal governance copy.",
+      "kind": "interface",
+      "affected_refs": ["api/src/trpc/agent-report-shared-view.ts", "api/src/trpc/routers/agent-mcp.ts", "web/src/components/project-agent-reports.tsx", "web/src/routes/projects/$projectId.tsx"],
+      "user_visible_effect": "Members see shared member/agent/repository provenance, immutable original Reports, interpretations, evidence, and approval-required proposals."
+    },
+    {
+      "summary": "Added the two-member real MCP/browser journey for visibility, isolation, recovery, governance, and revocation.",
+      "kind": "behavior",
+      "affected_refs": ["e2e/shared-agent-report.spec.ts"],
+      "user_visible_effect": "Owner history survives membership removal while future member access ends."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Trekie promotes a Report to shared visibility only after private deterministic correlation to an explicitly shared Project.",
+      "rationale": "MCP remains ingestion-only and agents cannot choose Project or visibility.",
+      "alternatives": ["Accept agent- or member-selected Project visibility at intake"],
+      "consequences": "Shared reads remain member-authorized and private/unmatched Reports remain private.",
+      "reversal_conditions": "Revisit only if the MCP boundary or sharing workflow changes."
+    },
+    {
+      "statement": "Shared interpretation creates a presented proposal and never changes assignment, Task, Project, or commitment state without approval.",
+      "rationale": "These are consequential shared changes.",
+      "alternatives": ["Auto-apply inferred shared changes"],
+      "consequences": "Members can inspect recommendation, reason, evidence, effect, and reversal before approval.",
+      "reversal_conditions": "Revisit only with an explicit later approval transition."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "34 API test files and 411 tests passed.",
+      "evidence_refs": [".omo/evidence/ticket-36/full-vitest.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "79 Playwright tests passed, including Ticket 36.",
+      "evidence_refs": [".omo/evidence/ticket-36/full-playwright.md"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web typechecks passed.",
+      "evidence_refs": [".omo/evidence/ticket-36/typecheck.md"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web builds passed; a non-fatal Vite large-chunk warning remains.",
+      "evidence_refs": [".omo/evidence/ticket-36/build.md"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "bunx playwright test e2e/shared-agent-report.spec.ts",
+      "summary": "Real shared Project UI and fresh responsive captures were inspected.",
+      "evidence_refs": [".omo/evidence/ticket-36/manual-verification.md", ".omo/evidence/ticket-36/visual-qa.md"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --cached 44bc01687e475398af0e8e1fd855f0f7d089bb76 --check",
+      "summary": "Direct Standards and Spec review passed with no blocking findings.",
+      "evidence_refs": [".omo/evidence/ticket-36/code-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 36 acceptance evidence",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-36/acceptance-matrix.md",
+      "summary": "Criterion-by-criterion scenario, invocation, observable, and artifact mapping.",
+      "checksum_or_version": "Ticket 36 final attempt"
+    },
+    {
+      "title": "Shared Agent Reports screenshots",
+      "type": "screenshots",
+      "reference": ".scratch/ticket-36-visual/shared-reports-1280.png; .scratch/ticket-36-visual/shared-reports-768.png; .scratch/ticket-36-visual/shared-reports-375.png",
+      "summary": "Fresh desktop, tablet, and mobile real-surface captures.",
+      "checksum_or_version": "Ticket 36 focused E2E capture run"
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the web production bundle",
+      "description": "Vite reports the main minified web chunk above 500 kB although the build passes.",
+      "agent_priority": 2,
+      "priority_rationale": "Non-blocking now, but relevant to future initial-load performance.",
+      "expected_value": "Smaller initial payload.",
+      "consequence_if_ignored": "Initial load may become slower on constrained connections.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "affected_refs": ["web/vite.config.ts", "web/src/main.tsx"]
+    }
+  ]
+}

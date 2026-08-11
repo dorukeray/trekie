@@ -19,6 +19,7 @@ import {
 import { setAgentAutomationRule } from '../agent-report-continuity-automation.ts'
 import { recoverAgentReport } from '../agent-report-continuity-recovery.ts'
 import { loadAgentCenter } from '../agent-report-continuity-view.ts'
+import { loadSharedProjectAgentReports } from '../agent-report-shared-view.ts'
 import {
   acceptFutureItemProposal,
   createFutureItemDraft,
@@ -82,6 +83,10 @@ function continuityError(cause: unknown): never {
 
 export const agentMcpRouter = t.router({
   getCenter: protectedProcedure.query(({ ctx }) => loadAgentCenter(ctx.auth.user.id)),
+
+  getProjectReports: protectedProcedure
+    .input(z.string())
+    .query(({ ctx, input }) => loadSharedProjectAgentReports(input, ctx.auth.user.id)),
 
   setAutomationRule: protectedProcedure
     .input(z.object({

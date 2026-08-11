@@ -32,6 +32,8 @@ export async function persistReportedFutureItems(input: Readonly<{
   correlationId: string
   projectId: string | null
   matched: boolean
+  visibility: 'private' | 'shared'
+  sharedProjectId: string | null
   now: Date
 }>): Promise<readonly AgentFutureItem[]> {
   const items = input.report.body.future_items ?? []
@@ -44,7 +46,8 @@ export async function persistReportedFutureItems(input: Readonly<{
         correlationId: input.correlationId,
         ownerId: input.report.ownerId,
         projectId: input.projectId,
-        visibility: 'private',
+        visibility: input.visibility,
+        sharedProjectId: input.sharedProjectId,
         origin: 'integration',
         revision: 1,
         ...futureItemValues(item),
@@ -75,6 +78,8 @@ export type FutureItemInterpretationInput = Readonly<{
   reversal: string
   payload?: Readonly<Record<string, unknown>>
   proposalId?: string | null
+  visibility?: 'private' | 'shared'
+  sharedProjectId?: string | null
   now: Date
 }>
 
@@ -87,6 +92,8 @@ export async function insertFutureItemInterpretation(
     .values({
       reportId: input.reportId,
       ownerId: input.ownerId,
+      visibility: input.visibility ?? 'private',
+      sharedProjectId: input.sharedProjectId ?? null,
       correlationId: input.correlationId,
       projectId: input.projectId,
       kind: input.kind,

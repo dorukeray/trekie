@@ -3,6 +3,7 @@ import { db } from '../db/client.ts'
 import {
   agentReportCorrelations,
   agentWorkReports,
+  projectMemberships,
   projects,
   tasks,
 } from '../db/schema.ts'
@@ -18,14 +19,51 @@ import { persistReportedFutureItems } from './agent-future-item-persistence.ts'
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 async function ownerProjects(tx: Transaction, ownerId: string) {
-  return tx
+  const owned = await tx
     .select()
     .from(projects)
-    .where(and(eq(projects.ownerId, ownerId), eq(projects.visibility, 'private'), isNull(projects.deletedAt)))
+    .where(and(
+      eq(projects.ownerId, ownerId),
+      inArray(projects.status, ['active', 'waiting', 'blocked', 'paused', 'planned']),
+      isNull(projects.deletedAt),
+    ))
+
+  const memberships = await tx
+    .select({ project: projects })
+    .from(projectMemberships)
+    .innerJoin(projects, eq(projects.id, projectMemberships.projectId))
+    .where(and(
+      eq(projectMemberships.memberId, ownerId),
+      eq(projectMemberships.status, 'active'),
+      eq(projects.visibility, 'shared'),
+      inArray(projects.status, ['active', 'waiting', 'blocked', 'paused', 'planned']),
+      isNull(projects.deletedAt),
+    ))
+
+  const uniqueProjects = new Map(owned.map((project) => [project.id, project]))
+  for (const membership of memberships) uniqueProjects.set(membership.project.id, membership.project)
+  return [...uniqueProjects.values()]
 }
 
-async function ownerTasks(tx: Transaction, ownerId: string, projectIds: readonly string[]) {
+async function ownerTasks(
+  tx: Transaction,
+  ownerId: string,
+  projectRows: readonly (typeof projects.$inferSelect)[],
+) {
+  const projectIds = projectRows.map((project) => project.id)
   if (projectIds.length === 0) return []
+  const sharedProjectIds = projectRows
+    .filter((project) => project.visibility === 'shared')
+    .map((project) => project.sharedProjectId ?? project.id)
+  const taskOwnerScope = sharedProjectIds.length > 0
+    ? or(
+        eq(tasks.ownerId, ownerId),
+        and(
+          eq(tasks.visibility, 'shared'),
+          inArray(tasks.sharedProjectId, sharedProjectIds),
+        ),
+      )
+    : eq(tasks.ownerId, ownerId)
   return tx
     .select({
       projectId: tasks.projectId,
@@ -35,9 +73,9 @@ async function ownerTasks(tx: Transaction, ownerId: string, projectIds: readonly
     })
     .from(tasks)
     .where(and(
-      eq(tasks.ownerId, ownerId),
       inArray(tasks.projectId, projectIds),
       isNull(tasks.deletedAt),
+      taskOwnerScope,
     ))
 }
 
@@ -60,20 +98,27 @@ async function processReport(report: typeof agentWorkReports.$inferSelect): Prom
     if (!locked) return false
 
     const projectRows = await ownerProjects(tx, report.ownerId)
-    const projectIds = projectRows.map((project) => project.id)
-    const taskRows = await ownerTasks(tx, report.ownerId, projectIds)
+    const taskRows = await ownerTasks(tx, report.ownerId, projectRows)
     const correlation = correlateAgentReport({
       body: report.body,
       repositoryRoot: report.sourceMetadata.repositoryRoot,
       projects: projectRows,
       tasks: taskRows,
     })
+    const selectedProjectRow = correlation.kind === 'matched'
+      ? projectRows.find((project) => project.id === correlation.projectId) ?? null
+      : null
+    const sharedProjectId = selectedProjectRow?.visibility === 'shared'
+      ? selectedProjectRow.sharedProjectId ?? selectedProjectRow.id
+      : null
+    const shared = selectedProjectRow?.visibility === 'shared'
     const [createdCorrelation] = await tx
       .insert(agentReportCorrelations)
       .values({
         reportId: report.id,
         ownerId: report.ownerId,
-        visibility: 'private',
+        visibility: shared ? 'shared' : 'private',
+        sharedProjectId,
         origin: 'integration',
         revision: 1,
         kind: correlation.kind,
@@ -99,16 +144,24 @@ async function processReport(report: typeof agentWorkReports.$inferSelect): Prom
       },
     })
 
-    const selectedProjectRow = correlation.kind === 'matched'
-      ? projectRows.find((project) => project.id === correlation.projectId) ?? null
-      : null
     const project = selectedProjectRow ? projectForCorrelation(selectedProjectRow) : null
+    await tx
+      .update(agentWorkReports)
+      .set({
+        visibility: shared ? 'shared' : 'private',
+        sharedProjectId,
+        revision: report.revision + 2,
+        updatedAt: now,
+      })
+      .where(eq(agentWorkReports.id, report.id))
     await persistReportedFutureItems({
       tx,
       report,
       correlationId: createdCorrelation.id,
       projectId: project?.id ?? null,
       matched: correlation.kind === 'matched',
+      visibility: shared ? 'shared' : 'private',
+      sharedProjectId,
       now,
     })
     const rules = await loadEnabledAgentAutomationRules(report.ownerId, tx)

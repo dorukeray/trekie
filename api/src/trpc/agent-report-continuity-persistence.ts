@@ -11,6 +11,7 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 export type ContinuityProject = CorrelationProject & Readonly<{
   revision: number
+  sharedProjectId: string | null
 }>
 
 export function projectForCorrelation(row: typeof projects.$inferSelect): ContinuityProject {
@@ -23,6 +24,7 @@ export function projectForCorrelation(row: typeof projects.$inferSelect): Contin
     status: row.status,
     visibility: row.visibility,
     revision: row.revision,
+    sharedProjectId: row.sharedProjectId,
   }
 }
 
@@ -75,6 +77,8 @@ export async function insertInterpretation(
     outcome: AgentInterpretation
     proposalId: string | null
     activityId: string | null
+    visibility: 'private' | 'shared'
+    sharedProjectId: string | null
     now: Date
   }>,
 ): Promise<typeof agentReportInterpretations.$inferSelect> {
@@ -83,6 +87,8 @@ export async function insertInterpretation(
     .values({
       reportId: input.reportId,
       ownerId: input.ownerId,
+      visibility: input.visibility,
+      sharedProjectId: input.sharedProjectId,
       correlationId: input.correlationId,
       projectId: input.projectId,
       kind: input.outcome.kind,
