@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { trpcClient } from '../main.tsx'
 import type { AgentCenter } from './agent-mcp.tsx'
 import { formatCommercialDate } from './commercial.tsx'
+import { AgentFutureItemCard } from './agent-future-items.tsx'
 
 const buttonClass = 'min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium'
 const primaryButtonClass = 'min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)]'
@@ -46,7 +47,7 @@ function OriginalReport({ report }: { report: AgentCenter['reports'][number] }) 
           <div>
             <h5 className="font-medium">Changes</h5>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-[var(--color-text-secondary)]">
-              {report.body.changes.map((change, index) => <li key={`${change.kind}-${index}`}>{change.summary} · {change.affected_refs.join(', ') || 'No references'}</li>)}
+              {report.body.changes.map((change) => <li key={`${change.kind}-${change.summary}`}>{change.summary} · {change.affected_refs.join(', ') || 'No references'}</li>)}
             </ul>
           </div>
         ) : null}
@@ -54,7 +55,7 @@ function OriginalReport({ report }: { report: AgentCenter['reports'][number] }) 
           <div>
             <h5 className="font-medium">Verification</h5>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-[var(--color-text-secondary)]">
-              {report.body.verification.map((item, index) => <li key={`${item.method}-${index}`}>{item.method}: {item.result} · {item.summary}</li>)}
+              {report.body.verification.map((item) => <li key={`${item.method}-${item.summary}`}>{item.method}: {item.result} · {item.summary}</li>)}
             </ul>
           </div>
         ) : null}
@@ -158,6 +159,18 @@ function ReportInterpretation({ report, onRefresh, onMessage }: { report: Report
       <p className="mt-3 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Repository: {report.repositoryRoot} · Branch: {report.branch ?? 'unavailable'} · Commit: {report.commit ?? 'unavailable'}</p>
       <OriginalReport report={report} />
 
+      {report.futureItems.length > 0 ? (
+        <section aria-labelledby={`future-items-${report.reportId}`} className="mt-4 space-y-3">
+          <div>
+            <h5 id={`future-items-${report.reportId}`} className="font-medium">Reported future items</h5>
+            <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">These items are evidence from the agent. Trekie can preserve, draft, notify, or propose them; no consequential change is automatic.</p>
+          </div>
+          <ol className="space-y-3">
+            {report.futureItems.map((item) => <AgentFutureItemCard key={`${item.id}-${item.revision}`} item={item} availableProjects={report.availableProjects} onRefresh={onRefresh} onMessage={onMessage} />)}
+          </ol>
+        </section>
+      ) : null}
+
       <section aria-label="Trekie interpretation" className="mt-4 space-y-3 border-l-2 border-[var(--color-border-strong)] pl-4">
         <div>
           <h5 className="font-medium">Trekie interpretation</h5>
@@ -204,7 +217,7 @@ function ReportInterpretation({ report, onRefresh, onMessage }: { report: Report
 
 export function AgentInbox({ center, onRefresh, onMessage }: { center: AgentCenter; onRefresh: () => Promise<void>; onMessage: (message: string) => void }) {
   return (
-    <section aria-labelledby="agent-inbox-heading" className="space-y-5 rounded-[var(--radius-card)] border border-[var(--color-border)] p-5">
+    <section id="agent-inbox" aria-labelledby="agent-inbox-heading" className="space-y-5 rounded-[var(--radius-card)] border border-[var(--color-border)] p-5">
       <div>
         <h2 id="agent-inbox-heading" className="text-[length:var(--text-xl)] font-semibold">Agent Inbox</h2>
         <p className="mt-2 text-[var(--color-text-secondary)]">Inspect the immutable original Report beside Trekie’s private correlation and interpretation. No Inbox outcome is sent back to the submitting agent.</p>

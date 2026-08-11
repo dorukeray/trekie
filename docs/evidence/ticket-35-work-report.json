@@ -1,0 +1,219 @@
+{
+  "summary": "Implemented Ticket 35 end-to-end: durable private agent future-item evidence, governed ignore/draft/notification/proposal decisions, explicit approval and reversal, Agent Inbox controls, provenance, privacy integration, and real-browser verification.",
+  "work_kinds": [
+    "implementation",
+    "decision",
+    "review",
+    "documentation"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added a durable private ledger for every validated Work Report future item with the complete required evidence fields, lifecycle, resolution, revision, and links to its Report, draft, proposal, and notification.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0035_third_omega_sentinel.sql",
+        "api/src/trpc/agent-future-item-persistence.ts"
+      ],
+      "user_visible_effect": "Every agent-reported to-do, expectation, risk, opportunity, technical debt item, or investigation remains inspectable separately from the immutable Report input."
+    },
+    {
+      "summary": "Added owner-scoped governance operations for ignore-as-duplicate, ignore-as-irrelevant, editable draft, private notification, editable consequential proposal, rejection, human approval, and reversal with revision guards and append-only audit/proposal history.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/agent-future-items.ts",
+        "api/src/domain/agent-future-items.test.ts",
+        "api/src/trpc/agent-future-item-governance.ts",
+        "api/src/trpc/routers/agent-mcp.ts"
+      ],
+      "user_visible_effect": "Trekie can preserve evidence or prepare a decision, but no Project status or other consequential state changes until the owner approves the explicit proposal."
+    },
+    {
+      "summary": "Added Agent Inbox future-item cards with evidence-only priority labeling, project/status selection, proposal explanation and editing, actionable outcomes, error recovery, return navigation, and responsive controls.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/agent-future-items.tsx",
+        "web/src/components/agent-inbox.tsx",
+        "web/src/components/notifications.tsx",
+        "e2e/agent-future-items.spec.ts"
+      ],
+      "user_visible_effect": "Members can decide what to do with each reported future item from the real Agent Inbox while seeing the original Report and Trekie interpretation as distinct records."
+    },
+    {
+      "summary": "Integrated agent provenance and notifications into owner-scoped export and account-deletion paths, and excluded soft-deleted Reports from continuity reads and recovery.",
+      "kind": "security",
+      "affected_refs": [
+        "api/src/trpc/data-export-store.ts",
+        "api/src/trpc/account-deletion-store.ts",
+        "api/src/trpc/agent-report-continuity-operations.ts",
+        "api/src/trpc/agent-report-continuity-recovery.ts",
+        "api/src/trpc/agent-report-continuity-view.ts"
+      ],
+      "user_visible_effect": "Private agent evidence remains owner-scoped, exportable with its provenance, and included in the existing deletion/recovery controls without exporting connection credentials."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Agent priority is stored and displayed only as labeled evidence and is never copied into Trekie priority or used as automatic authority.",
+      "rationale": "M08 and M19 define agent priority as evidence about the submitting agent's view; consequential Trekie state remains owner-governed.",
+      "alternatives": [
+        "Map agent priority directly to Project or Task priority",
+        "Discard the priority field instead of preserving the evidence"
+      ],
+      "consequences": "Owners retain the agent's rationale and can weigh it during a manual decision without a hidden priority mutation.",
+      "reversal_conditions": "Revisit only if a later product Decision defines a new explicit priority-acceptance workflow."
+    },
+    {
+      "statement": "Ticket 35 proposals govern Project status changes only; every proposal is editable, revision-guarded, approval-bound, and reversible.",
+      "rationale": "The acceptance matrix requires human approval for consequential state and the ticket's E2E contract requires rejection plus accept-and-reverse behavior.",
+      "alternatives": [
+        "Automatically create or activate a Project from a future item",
+        "Apply a Project status based on the reported urgency or priority"
+      ],
+      "consequences": "The first implementation remains narrow and preserves a complete manual path while recording proposal provenance.",
+      "reversal_conditions": "Revisit when a later ticket defines governed Task or Project creation from future items."
+    },
+    {
+      "statement": "New agent provenance is included in the existing export and account-deletion mechanisms, while connection credentials remain excluded from export.",
+      "rationale": "Future-item evidence and its interpretations are private user data; the existing privacy controls must cover the new durable records without exposing authentication material.",
+      "alternatives": [
+        "Leave agent provenance outside the existing data controls",
+        "Export credential hashes and connection secrets with the report data"
+      ],
+      "consequences": "The owner can retrieve or delete the new private records through the established controls, and credentials remain protected.",
+      "reversal_conditions": "Revisit only with an explicit export-format version Decision."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/agent-future-items.test.ts api/src/domain/agent-work-report.test.ts api/src/domain/agent-report-continuity.test.ts",
+      "summary": "The focused domain seam passed 3 files and 16 tests, including evidence-only priority, malformed/no-op proposal rejection, and existing Report continuity behavior.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/focused-domain-tests.txt"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate; bun run db:migrate",
+      "summary": "Migration 0035 was generated and applied successfully; the durable agent_future_items schema exists in Postgres.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/db-generate.txt",
+        ".omo/evidence/ticket-35/db-migrate.txt",
+        "api/drizzle/0035_third_omega_sentinel.sql"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agent-future-items.spec.ts",
+      "summary": "The real local MCP and browser journey passed 1/1. It visibly verified all required future-item fields, evidence-only priority, ignore, editable draft, notification return, rejected proposal with unchanged Active Project, accepted proposal with Paused Project, and reversal back to Active.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/e2e-future-items-final.txt",
+        "e2e/agent-future-items.spec.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "The full API Vitest regression suite passed 34 files and 410 tests.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/full-vitest-final.txt"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final privacy guards and UI changes.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/typecheck-final.txt"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API bundle and web production build passed; the existing non-fatal web large-chunk warning remains.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/build-final.txt"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "The complete real-browser regression suite passed all 78 tests, with Ticket 35 first in the run.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/full-playwright-final.txt"
+      ]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Direct inspection of the Playwright full-page captures at 1280px and 375px viewport widths",
+      "summary": "The Agent Inbox evidence cards, proposal controls, notification return surface, status labels, and responsive stacked controls were legible with no inspected horizontal clipping.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/inbox-1280.png",
+        ".omo/evidence/ticket-35/inbox-375.png",
+        ".omo/evidence/ticket-35/visual-qa.md"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --cached --check; fixed-point Standards and Specification review against 0cc327a",
+      "summary": "The staged Ticket 35 diff has no blocking review findings. A non-blocking follow-up records the large governance module and the pre-existing React Doctor diagnostic outside this ticket.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-35/code-review.md",
+        ".omo/evidence/ticket-35/react-doctor-final.json"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 35 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0035_third_omega_sentinel.sql",
+      "summary": "Future-item enums, private ledger fields, links, indexes, and notification enum values."
+    },
+    {
+      "title": "Ticket 35 real-surface journey",
+      "type": "e2e",
+      "reference": "e2e/agent-future-items.spec.ts",
+      "summary": "One local MCP submission drives five owner-governed outcomes and records their browser-visible transitions."
+    },
+    {
+      "title": "Ticket 35 visual QA",
+      "type": "visual",
+      "reference": ".omo/evidence/ticket-35/visual-qa.md",
+      "summary": "Direct desktop and mobile inspection notes with non-empty PNG captures."
+    },
+    {
+      "title": "Ticket 35 fixed-point review",
+      "type": "review",
+      "reference": ".omo/evidence/ticket-35/code-review.md",
+      "summary": "Owner/revision/privacy/spec review against fixed point 0cc327a."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Resolve the pre-existing React Doctor render callback diagnostic",
+      "description": "Refactor the existing inbox route callback at web/src/routes/inbox.tsx:756 so the repository-wide React Doctor scan has no error; this was present outside Ticket 35.",
+      "agent_priority": 2,
+      "priority_rationale": "The diagnostic is a maintainability and render-purity risk, but it does not block the governed future-item flow or its passing browser tests.",
+      "expected_value": "The repository-wide React diagnostics can become clean and future UI changes can be reviewed with less unrelated noise.",
+      "consequence_if_ignored": "The existing diagnostic will continue to make the repository-wide React Doctor command exit nonzero.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high"
+    }
+  ]
+}

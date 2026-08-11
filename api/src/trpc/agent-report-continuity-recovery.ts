@@ -22,7 +22,7 @@ export async function recoverAgentReport(input: Readonly<{
     const [report] = await tx
       .select()
       .from(agentWorkReports)
-      .where(and(eq(agentWorkReports.id, input.reportId), eq(agentWorkReports.ownerId, input.ownerId)))
+      .where(and(eq(agentWorkReports.id, input.reportId), eq(agentWorkReports.ownerId, input.ownerId), isNull(agentWorkReports.deletedAt)))
       .limit(1)
     if (!report) throw new AgentContinuityError('not_found', 'That Work Report could not be found.')
 

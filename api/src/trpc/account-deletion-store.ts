@@ -6,6 +6,10 @@ import {
   aiAuditEvents,
   aiPermissionScopes,
   aiProposals,
+  agentAutomationSettings,
+  agentConnections,
+  agentFutureItems,
+  agentWorkReports,
   areas,
   artifacts,
   blockers,
@@ -23,6 +27,7 @@ import {
   goals,
   importRuns,
   notes,
+  notifications,
   onboardingStates,
   plans,
   projectMemberships,
@@ -57,6 +62,9 @@ const ACCOUNT_SOFT_DELETE_TABLES: readonly AccountTable[] = [
   { name: 'import_runs', table: importRuns },
   { name: 'capture_suggestions', table: captureSuggestions },
   { name: 'ai_proposals', table: aiProposals },
+  { name: 'agent_work_reports', table: agentWorkReports },
+  { name: 'agent_future_items', table: agentFutureItems },
+  { name: 'notifications', table: notifications },
   { name: 'source_records', table: sourceRecords },
   { name: 'areas', table: areas },
   { name: 'goals', table: goals },
@@ -203,6 +211,8 @@ async function hardDeletePrivateRows(tx: Transaction, ownerId: string): Promise<
   await tx.delete(checkoutSessions).where(eq(checkoutSessions.ownerId, ownerId))
   await tx.delete(aiPermissionScopes).where(eq(aiPermissionScopes.ownerId, ownerId))
   await tx.delete(aiAuditEvents).where(eq(aiAuditEvents.ownerId, ownerId))
+  await tx.delete(agentAutomationSettings).where(eq(agentAutomationSettings.ownerId, ownerId))
+  await tx.delete(agentConnections).where(eq(agentConnections.ownerId, ownerId))
 }
 
 async function restorePrivateRows(tx: Transaction, ownerId: string, requestId: string): Promise<number> {

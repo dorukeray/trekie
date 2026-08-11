@@ -6,6 +6,7 @@ export const NOTIFICATION_TYPES = [
   'plan_conflict',
   'impossible_plan',
   'low_priority',
+  'agent_future_item',
 ] as const
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number]
 
@@ -16,6 +17,7 @@ export const NOTIFICATION_ACTION_TYPES = [
   'open_today',
   'review_conflict',
   'rebuild_today',
+  'open_agent_inbox',
 ] as const
 export type NotificationActionType = (typeof NOTIFICATION_ACTION_TYPES)[number]
 

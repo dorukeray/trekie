@@ -180,6 +180,7 @@ export const agentAuditEventTypeEnum = pgEnum('agent_audit_event_type', [
   'interpretation_created',
   'low_risk_applied',
   'proposal_created',
+  'future_item_resolved',
   'automation_rule_changed',
   'unmatched_recovered',
 ])
@@ -209,6 +210,57 @@ export const agentInterpretationKindEnum = pgEnum('agent_interpretation_kind', [
 export const agentDraftStatusEnum = pgEnum('agent_draft_status', [
   'draft',
   'discarded',
+])
+
+export const agentFutureItemKindEnum = pgEnum('agent_future_item_kind', [
+  'todo',
+  'expectation',
+  'risk',
+  'opportunity',
+  'technical_debt',
+  'investigation',
+])
+
+export const agentFutureItemUrgencyEnum = pgEnum('agent_future_item_urgency', [
+  'now',
+  'next',
+  'soon',
+  'later',
+  'unspecified',
+])
+
+export const agentFutureItemEffortEnum = pgEnum('agent_future_item_effort', [
+  'minutes',
+  'hours',
+  'days',
+  'weeks',
+  'unknown',
+])
+
+export const agentFutureItemConfidenceEnum = pgEnum('agent_future_item_confidence', [
+  'low',
+  'medium',
+  'high',
+])
+
+export const agentFutureItemStatusEnum = pgEnum('agent_future_item_status', [
+  'reported',
+  'correlated',
+  'proposed',
+  'accepted',
+  'dismissed',
+])
+
+export const agentFutureItemResolutionEnum = pgEnum('agent_future_item_resolution', [
+  'none',
+  'ignored_duplicate',
+  'ignored_irrelevant',
+  'draft',
+  'notification',
+  'proposal',
+  'proposal_rejected',
+  'proposal_accepted',
+  'proposal_reversed',
 ])
 
 /** Persistent responsibility/domain lifecycle from Constitution §8.1. */
@@ -265,6 +317,7 @@ export const notificationTypeEnum = pgEnum('notification_type', [
   'plan_conflict',
   'impossible_plan',
   'low_priority',
+  'agent_future_item',
 ])
 
 export const notificationPriorityEnum = pgEnum('notification_priority', [
@@ -289,6 +342,7 @@ export const notificationActionTypeEnum = pgEnum('notification_action_type', [
   'open_today',
   'review_conflict',
   'rebuild_today',
+  'open_agent_inbox',
 ])
 
 export const notificationEventTypeEnum = pgEnum('notification_event_type', [
@@ -2358,6 +2412,63 @@ export const agentReportDrafts = pgTable(
   ],
 )
 
+/**
+ * A durable copy of each validated future item in an immutable Work Report.
+ * The copy is owner-private evidence; resolution and proposal links preserve
+ * every later interpretation without modifying the original Report body.
+ */
+export const agentFutureItems = pgTable(
+  'agent_future_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => agentWorkReports.id, { onDelete: 'cascade' }),
+    correlationId: uuid('correlation_id').references(() => agentReportCorrelations.id, { onDelete: 'set null' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('integration'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    kind: agentFutureItemKindEnum('kind').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull(),
+    agentPriority: integer('agent_priority').notNull(),
+    priorityRationale: text('priority_rationale').notNull(),
+    expectedValue: text('expected_value').notNull(),
+    consequenceIfIgnored: text('consequence_if_ignored').notNull(),
+    urgency: agentFutureItemUrgencyEnum('urgency').notNull(),
+    estimatedEffort: agentFutureItemEffortEnum('estimated_effort').notNull(),
+    confidence: agentFutureItemConfidenceEnum('confidence').notNull(),
+    status: agentFutureItemStatusEnum('status').notNull().default('reported'),
+    resolution: agentFutureItemResolutionEnum('resolution').notNull().default('none'),
+    resolutionReason: text('resolution_reason'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    draftId: uuid('draft_id').references(() => agentReportDrafts.id, { onDelete: 'set null' }),
+    proposalId: uuid('proposal_id').references(() => aiProposals.id, { onDelete: 'set null' }),
+    notificationId: uuid('notification_id').references(() => notifications.id, { onDelete: 'set null' }),
+  },
+  (table) => [
+    index('agent_future_items_report_idx').on(table.reportId, table.createdAt),
+    index('agent_future_items_owner_status_idx').on(table.ownerId, table.status, table.createdAt),
+    index('agent_future_items_project_idx').on(table.projectId),
+    index('agent_future_items_proposal_idx').on(table.proposalId),
+  ],
+)
+
 /** Question lifecycle from M06 §5.2 (Ticket 09). Only open → answered exists here. */
 export const questionStatusEnum = pgEnum('question_status', [
   'open',
@@ -3184,6 +3295,7 @@ export type AgentReportCorrelation = typeof agentReportCorrelations.$inferSelect
 export type AgentReportInterpretation = typeof agentReportInterpretations.$inferSelect
 export type AgentReportEvidenceLink = typeof agentReportEvidenceLinks.$inferSelect
 export type AgentReportDraft = typeof agentReportDrafts.$inferSelect
+export type AgentFutureItem = typeof agentFutureItems.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect
 export type Plan = typeof plans.$inferSelect

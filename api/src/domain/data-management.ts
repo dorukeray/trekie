@@ -25,6 +25,7 @@ export const EXPORT_OBJECT_TYPES = [
   'topics and context feedback',
   'progress, skills, and evidence',
   'commercial entitlement and checkout history',
+  'agent Work Reports and governed future items',
 ] as const
 
 export type ExportObjectType = (typeof EXPORT_OBJECT_TYPES)[number]

@@ -13,6 +13,7 @@ import {
 } from './agent-report-continuity-persistence.ts'
 import { persistReportInterpretations } from './agent-report-continuity-interpretations.ts'
 import { loadEnabledAgentAutomationRules } from './agent-report-continuity-automation.ts'
+import { persistReportedFutureItems } from './agent-future-item-persistence.ts'
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
@@ -49,6 +50,7 @@ async function processReport(report: typeof agentWorkReports.$inferSelect): Prom
       .where(and(
         eq(agentWorkReports.id, report.id),
         eq(agentWorkReports.ownerId, report.ownerId),
+        isNull(agentWorkReports.deletedAt),
         or(
           eq(agentWorkReports.status, 'pending_interpretation'),
           eq(agentWorkReports.status, 'accepted'),
@@ -101,6 +103,14 @@ async function processReport(report: typeof agentWorkReports.$inferSelect): Prom
       ? projectRows.find((project) => project.id === correlation.projectId) ?? null
       : null
     const project = selectedProjectRow ? projectForCorrelation(selectedProjectRow) : null
+    await persistReportedFutureItems({
+      tx,
+      report,
+      correlationId: createdCorrelation.id,
+      projectId: project?.id ?? null,
+      matched: correlation.kind === 'matched',
+      now,
+    })
     const rules = await loadEnabledAgentAutomationRules(report.ownerId, tx)
     await persistReportInterpretations({
       tx,
@@ -121,6 +131,7 @@ export async function interpretPendingAgentReports(ownerId: string): Promise<voi
     .from(agentWorkReports)
     .where(and(
       eq(agentWorkReports.ownerId, ownerId),
+      isNull(agentWorkReports.deletedAt),
       or(
         eq(agentWorkReports.status, 'pending_interpretation'),
         eq(agentWorkReports.status, 'accepted'),

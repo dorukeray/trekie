@@ -172,7 +172,7 @@ async function refreshNotifications(input: {
   readonly date: string
   readonly now: Date
 }): Promise<void> {
-  const [acceptedPlan, activeFocus, existingRows] = await Promise.all([
+  const [acceptedPlan, activeFocus, existingRowsRaw] = await Promise.all([
     db.query.plans.findFirst({
       where: (plan, { and, eq, isNull }) =>
         and(
@@ -200,6 +200,7 @@ async function refreshNotifications(input: {
         ),
     }),
   ])
+  const existingRows = existingRowsRaw.filter((row) => row.type !== 'agent_future_item')
 
   const candidates = acceptedPlan?.schedule
     ? buildNotificationCandidates({

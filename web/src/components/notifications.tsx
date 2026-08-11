@@ -30,6 +30,10 @@ async function navigateToNotificationAction(
     await navigate({ to: '/today', search: { rebuild: true } })
     return
   }
+  if (href.startsWith('/settings')) {
+    await navigate({ to: '/settings' })
+    return
+  }
   await navigate({ to: '/today' })
 }
 
@@ -138,7 +142,7 @@ export function NotificationsCenter() {
             <div>
               <h2 className="text-[length:var(--text-lg)] font-semibold">Notifications</h2>
               <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
-                Calendar and planning changes stay reviewable here. Nothing is changed without your action.
+                Calendar, planning, and Agent Inbox changes stay reviewable here. Nothing is changed without your action.
               </p>
             </div>
             <button

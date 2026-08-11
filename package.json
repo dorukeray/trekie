@@ -2,7 +2,10 @@
   "name": "trekie",
   "private": true,
   "type": "module",
-  "workspaces": ["api", "web"],
+  "workspaces": [
+    "api",
+    "web"
+  ],
   "scripts": {
     "dev": "bun run --filter @trekie/api dev & bun run --filter @trekie/web dev",
     "build": "bun run --filter @trekie/api build & bun run --filter @trekie/web build",
@@ -14,10 +17,12 @@
     "db:generate": "bun run --filter @trekie/api db:generate",
     "db:migrate": "bun run --filter @trekie/api db:migrate",
     "mcp": "bun run --filter @trekie/api mcp",
-    "generate-routes": "bun run --filter @trekie/web generate-routes"
+    "generate-routes": "bun run --filter @trekie/web generate-routes",
+    "doctor": "bunx react-doctor@latest"
   },
   "devDependencies": {
     "@playwright/test": "^1.50.0",
+    "react-doctor": "^0.9.11",
     "typescript": "^6.0.2"
   }
 }
