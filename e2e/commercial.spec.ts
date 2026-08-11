@@ -88,7 +88,7 @@ test('trial expiry, safe checkout retry, return, and cancellation preserve Focus
   await page.goto('/settings')
   await expect(page.getByRole('heading', { name: 'Account and subscription' })).toBeVisible()
   await expect(page.getByText(/renews/)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Receipts' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Receipts', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Cancel renewal' }).click()
   await expect(page.getByRole('status')).toContainText('will not renew')
   await expect(page.getByText(/access through .* will not renew/)).toBeVisible()

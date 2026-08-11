@@ -21,6 +21,7 @@ import { commercialRouter } from './routers/commercial.ts'
 import { aiActivityRouter } from './routers/ai-activity.ts'
 import { dataManagementRouter } from './routers/data-management.ts'
 import { notificationsRouter } from './routers/notifications.ts'
+import { agentMcpRouter } from './routers/agent-mcp.ts'
 
 export const appRouter = t.router({
   auth: authRouter,
@@ -45,6 +46,7 @@ export const appRouter = t.router({
   aiActivity: aiActivityRouter,
   dataManagement: dataManagementRouter,
   notifications: notificationsRouter,
+  agentMcp: agentMcpRouter,
 })
 
 export type AppRouter = typeof appRouter

@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 27 complete; ready to continue the next dependency-frontier tickets
+**Status:** Ticket 33 complete; ready to continue the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 28, 29, 30, 32, 33, 40, and 41 are unblocked after Ticket 27; Ticket 34 remains blocked by Ticket 33.
+**Current frontier:** Tickets 34, 40, and 41 are unblocked after Ticket 33.
 
 ## Agent starter prompt
 
@@ -800,3 +800,39 @@ review: `.scratch/ticket-32-code-review.md`; visual QA:
 ### Current frontier after 32
 
 Tickets 33, 40, and 41 are unblocked. Ticket 34 remains blocked by Ticket 33.
+
+## Ticket 33 completion record
+
+Ticket 33 is complete. Signed-in members can pair Codex, Claude, OpenCode, or
+another local client to explicit canonical repository roots with a bounded
+expiry and a one-time submission credential. The local MCP bridge exposes only
+`trekie_submit_work_report`; initialize and tools/list declare no Resources,
+Prompts, search, subscriptions, or read tools. Work Report v1 intake
+authenticates before validation, rejects unknown fields, Trekie identifiers,
+secrets, prompts, source blobs, and unsafe paths, persists private provenance,
+audits the boundary, and returns only accepted/report ID/duplicate receipt
+state. Duplicate submissions reuse the original receipt, and no interpretation
+or consequential Trekie state is exposed to the agent.
+
+### Gates
+
+- Focused domain/protocol coverage: 2 files and 12 tests passed; full API
+  Vitest: 32 files and 403 tests passed.
+- API/web typecheck and root API/web production build passed; the existing
+  non-fatal web large-chunk warning remains.
+- Fresh reset dropped both `public` and `drizzle`; migrations 0000→0033
+  applied and `bun run db:generate` reported no schema changes.
+- Focused real local-client MCP E2E: 1/1, including pairing, receipt-only
+  boundary, persistence, duplicate retry, owner isolation, keyboard dialog
+  recovery, and revocation. Final full Playwright E2E: 76/76.
+- Direct two-axis review against `e6718ac` found no blocking Standards or Spec
+  findings; `git diff --check` passed.
+
+Evidence: [`docs/evidence/ticket-33-work-report.json`](../../evidence/ticket-33-work-report.json);
+focused journey: [`e2e/agents-mcp.spec.ts`](../../../e2e/agents-mcp.spec.ts);
+review: `.scratch/ticket-33-code-review.md`.
+
+### Current frontier after 33
+
+Tickets 34, 40, and 41 are unblocked. Tickets 35, 36, 37, and 38 remain
+blocked by their other dependencies and/or Ticket 34.

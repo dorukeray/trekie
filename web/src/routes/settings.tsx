@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { AppShell } from '../components/app-shell.tsx'
+import { AgentsMcpSection, type AgentCenter } from '../components/agent-mcp.tsx'
 import { formatCommercialDate, type CommercialView } from '../components/commercial.tsx'
 import { queryClient, trpc, trpcClient } from '../main.tsx'
 
@@ -9,20 +10,21 @@ type AiSettings = Awaited<ReturnType<typeof trpcClient.aiActivity.getSettings.qu
 
 export const Route = createFileRoute('/settings')({
   loader: async () => {
-    const [user, entitlement, receipts, aiSettings] = await Promise.all([
+    const [user, entitlement, receipts, aiSettings, agentCenter] = await Promise.all([
       queryClient.fetchQuery(trpc.auth.getCurrentUser.queryOptions()),
       queryClient.fetchQuery(trpc.commercial.getEntitlement.queryOptions()),
       queryClient.fetchQuery(trpc.commercial.listReceipts.queryOptions()),
       queryClient.fetchQuery(trpc.aiActivity.getSettings.queryOptions()),
+      queryClient.fetchQuery(trpc.agentMcp.getCenter.queryOptions()),
     ])
     if (!user) throw new Error('Sign-in required')
-    return { user, entitlement: entitlement as CommercialView, receipts: receipts as Receipt[], aiSettings: aiSettings as AiSettings }
+    return { user, entitlement: entitlement as CommercialView, receipts: receipts as Receipt[], aiSettings: aiSettings as AiSettings, agentCenter: agentCenter as AgentCenter }
   },
   component: SettingsPage,
 })
 
 function SettingsPage() {
-  const { user, entitlement: initialEntitlement, receipts, aiSettings: initialAiSettings } = Route.useLoaderData()
+  const { user, entitlement: initialEntitlement, receipts, aiSettings: initialAiSettings, agentCenter } = Route.useLoaderData()
   const [entitlement, setEntitlement] = useState(initialEntitlement)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -126,6 +128,8 @@ function SettingsPage() {
           <p className="text-[var(--color-text-secondary)]">Review the complete Trekie JSON export before it starts, move private content to Recently deleted, restore it during the 30-day recovery window, or request explicit account deletion.</p>
           <a href="/export" className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 font-medium text-[var(--color-accent-contrast)]">Open data and privacy controls</a>
         </section>
+
+        <AgentsMcpSection ownerEmail={user.email} initialCenter={agentCenter} />
 
         <section aria-labelledby="ai-heading" className="space-y-5 rounded-[var(--radius-card)] border border-[var(--color-border)] p-5">
           <div>

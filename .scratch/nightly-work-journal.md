@@ -1278,3 +1278,42 @@ files green, one merged work report.
 
 - Frontier recalculated: Tickets 33, 40, and 41 are unblocked; Ticket 34
   remains blocked by Ticket 33.
+
+## 2026-08-11 — Ticket 33 — Pair agent and submit receipt-only Work Report
+
+### Delivered
+
+- Added owner-bound agent connections with client/device identity, canonical
+  repository-root grants, expiry/revision/status lifecycle, one-time hashed
+  submission credentials, and append-only security audits.
+- Added strict Work Report v1 validation and private durable intake with
+  bridge-supplied connection/owner/repository/workspace/worktree/branch/commit/
+  version/timestamp/idempotency metadata, secret and prompt screening, and
+  per-connection duplicate receipt handling.
+- Added a local line-delimited MCP bridge exposing only
+  `trekie_submit_work_report`, plus accessible Settings pairing, status,
+  revocation, one-time credential, receipt, denial, and keyboard dialog flows.
+- Added a real local-client browser journey proving persistence, duplicate
+  retry, owner isolation, unsupported reads, invalid Trekie identifiers, and
+  revocation.
+
+### Gates
+
+- Focused domain/protocol tests ✓ 12/12; full API Vitest ✓ 403/403.
+- API/web typecheck ✓; root API/web build ✓ with the existing non-fatal large
+  chunk warning.
+- Fresh public/drizzle reset and migrations ✓ 0000→0033; `db:generate` reports
+  no schema changes.
+- Focused MCP E2E ✓ 1/1; final full Playwright E2E ✓ 76/76.
+- Direct two-axis code review ✓ no blocking findings; `git diff --check` ✓.
+
+### Evidence
+
+- `docs/evidence/ticket-33-work-report.json`
+- `.scratch/ticket-33-code-review.md`
+- `e2e/agents-mcp.spec.ts`
+
+### Next
+
+- Frontier recalculated: Tickets 34, 40, and 41 are unblocked. Tickets 35–38
+  remain behind Ticket 34 and their other dependencies.

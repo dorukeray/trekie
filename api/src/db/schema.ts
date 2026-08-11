@@ -17,6 +17,10 @@ import type { OnboardingAnswers } from '../domain/onboarding.ts'
 import type { ExplainablePlanRecommendation } from '../domain/plan-explainability.ts'
 import type { AiAffectedObject } from '../domain/ai-activity.ts'
 import type { SharedCommitmentState } from '../domain/shared-commitments.ts'
+import type {
+  WorkReportBody,
+  WorkReportSourceMetadata,
+} from '../domain/agent-work-report.ts'
 
 /**
  * Shared vocabulary from M06 §5.1. Every Trekie object carries visibility and
@@ -140,6 +144,39 @@ export const sharedCommitmentAuditEventTypeEnum = pgEnum(
     'conflict_resolved_proposed',
   ],
 )
+
+/** Ticket 33: local coding-agent connection identity and lifecycle. */
+export const agentClientEnum = pgEnum('agent_client', [
+  'codex',
+  'claude',
+  'opencode',
+  'other',
+])
+
+export const agentConnectionStatusEnum = pgEnum('agent_connection_status', [
+  'active',
+  'disabled',
+  'revoked',
+  'expired',
+])
+
+export const workReportStatusEnum = pgEnum('work_report_status', [
+  'accepted',
+  'pending_interpretation',
+  'interpreted',
+  'archived',
+])
+
+export const agentAuditEventTypeEnum = pgEnum('agent_audit_event_type', [
+  'pairing_created',
+  'receipt_accepted',
+  'receipt_duplicate',
+  'submission_denied',
+  'connection_disabled',
+  'connection_enabled',
+  'connection_revoked',
+  'connection_expired',
+])
 
 /** Persistent responsibility/domain lifecycle from Constitution §8.1. */
 export const areaStatusEnum = pgEnum('area_status', ['active', 'archived'])
@@ -979,6 +1016,128 @@ export const projectMemberships = pgTable(
       table.memberId,
       table.status,
     ),
+  ],
+)
+
+/**
+ * A paired local coding agent. The raw credential is never stored; only its
+ * hash and a short fingerprint remain for inspection and revocation.
+ */
+export const agentConnections = pgTable(
+  'agent_connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    client: agentClientEnum('client').notNull(),
+    device: text('device').notNull(),
+    allowedRepositoryRoots: jsonb('allowed_repository_roots')
+      .$type<readonly string[]>()
+      .notNull(),
+    credentialHash: text('credential_hash').notNull(),
+    credentialFingerprint: text('credential_fingerprint').notNull(),
+    status: agentConnectionStatusEnum('status').notNull().default('active'),
+    revision: integer('revision').notNull().default(1),
+    issuedAt: timestamp('issued_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    lastReceiptAt: timestamp('last_receipt_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('agent_connections_owner_idx').on(table.ownerId),
+    index('agent_connections_status_idx').on(table.status),
+    index('agent_connections_expiry_idx').on(table.expiresAt),
+    uniqueIndex('agent_connections_credential_hash_unique').on(table.credentialHash),
+  ],
+)
+
+/** Immutable receipt-bearing Work Report provenance. */
+export const agentWorkReports = pgTable(
+  'agent_work_reports',
+  {
+    id: text('id').primaryKey(),
+    connectionId: uuid('connection_id')
+      .notNull()
+      .references(() => agentConnections.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // M06 §5.1 universal object fields.
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('integration'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    format: text('format').notNull(),
+    idempotencyKey: text('idempotency_key').notNull(),
+    sourceMetadata: jsonb('source_metadata')
+      .$type<WorkReportSourceMetadata>()
+      .notNull(),
+    body: jsonb('body').$type<WorkReportBody>().notNull(),
+    status: workReportStatusEnum('status')
+      .notNull()
+      .default('pending_interpretation'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('agent_work_reports_connection_idempotency_unique').on(
+      table.connectionId,
+      table.idempotencyKey,
+    ),
+    index('agent_work_reports_owner_submitted_idx').on(
+      table.ownerId,
+      table.submittedAt,
+    ),
+    index('agent_work_reports_connection_submitted_idx').on(
+      table.connectionId,
+      table.submittedAt,
+    ),
+  ],
+)
+
+/** Append-only trust and security events; credentials and hidden reasoning never enter it. */
+export const agentAuditEvents = pgTable(
+  'agent_audit_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id').references(() => user.id, { onDelete: 'cascade' }),
+    connectionId: uuid('connection_id').references(() => agentConnections.id, {
+      onDelete: 'cascade',
+    }),
+    reportId: text('report_id').references(() => agentWorkReports.id, {
+      onDelete: 'cascade',
+    }),
+    eventType: agentAuditEventTypeEnum('event_type').notNull(),
+    result: text('result').notNull(),
+    reason: text('reason'),
+    metadata: jsonb('metadata').$type<Readonly<Record<string, unknown>>>(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('agent_audit_owner_created_idx').on(table.ownerId, table.createdAt),
+    index('agent_audit_connection_created_idx').on(table.connectionId, table.createdAt),
+    index('agent_audit_report_idx').on(table.reportId),
   ],
 )
 
@@ -2809,6 +2968,9 @@ export type Area = typeof areas.$inferSelect
 export type Goal = typeof goals.$inferSelect
 export type Project = typeof projects.$inferSelect
 export type ProjectMembership = typeof projectMemberships.$inferSelect
+export type AgentConnection = typeof agentConnections.$inferSelect
+export type AgentWorkReport = typeof agentWorkReports.$inferSelect
+export type AgentAuditEvent = typeof agentAuditEvents.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect
 export type Plan = typeof plans.$inferSelect

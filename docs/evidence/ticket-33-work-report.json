@@ -1,0 +1,216 @@
+{
+  "summary": "Implemented Ticket 33 end-to-end: owner-bound coding-agent pairing, submission-only credentials, the receipt-only MCP surface, strict Work Report v1 intake with provenance and idempotency, private persistence and audit boundaries, accessible Settings controls, and a real local-client browser journey.",
+  "work_kinds": [
+    "implementation",
+    "bug_fix",
+    "decision",
+    "review",
+    "documentation"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added agent connection, Work Report, and audit persistence with owner, visibility, origin, lifecycle, revision, expiry, provenance, and per-connection idempotency fields.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0033_strange_gideon.sql",
+        "api/drizzle/meta/0033_snapshot.json",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Paired connections, private reports, receipts, expiry, revocation, and security events survive reloads and migration resets."
+    },
+    {
+      "summary": "Added framework-free Work Report v1 and pairing validation with strict fields, substantive-content rules, bounded references, duplicate work-kind rejection, secret/prompt/source screening, and explicit root checks.",
+      "kind": "security",
+      "affected_refs": [
+        "api/src/domain/agent-work-report.ts",
+        "api/src/domain/agent-work-report.test.ts"
+      ],
+      "user_visible_effect": "Invalid, unsafe, or Trekie-state-bearing submissions are refused atomically with field-specific errors."
+    },
+    {
+      "summary": "Added authenticated intake that derives bridge metadata from the paired connection and local repository, persists only private pending reports, audits denials and receipts, and reuses the original receipt for duplicate idempotency keys.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/mcp/intake.ts",
+        "api/src/trpc/routers/agent-mcp.ts",
+        "api/src/trpc/router.ts"
+      ],
+      "user_visible_effect": "An agent receives durable acceptance information without receiving Project, Task, member, permission, or interpretation state."
+    },
+    {
+      "summary": "Added a line-delimited local MCP server with initialize, tools/list, and exactly trekie_submit_work_report; no Resources, Prompts, search, subscriptions, or read methods are declared or implemented.",
+      "kind": "interface",
+      "affected_refs": [
+        "api/src/mcp/protocol.ts",
+        "api/src/mcp/stdio.ts",
+        "api/src/mcp/protocol.test.ts",
+        "api/package.json",
+        "package.json"
+      ],
+      "user_visible_effect": "Codex, Claude, OpenCode, or another local client can submit one structured report and receive only the three-field receipt."
+    },
+    {
+      "summary": "Added an owner-scoped Agents & MCP Settings surface for pairing, explicit repository roots, expiry, status, revocation, one-time credential handoff, receipts, denials, and keyboard-accessible dialog recovery.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/agent-mcp.tsx",
+        "web/src/routes/settings.tsx"
+      ],
+      "user_visible_effect": "Members can create and govern a submission-only connection while seeing only their own connection and receipt metadata."
+    },
+    {
+      "summary": "Added the real local-client MCP E2E journey and completed ticket, handoff, journal, and review evidence updates.",
+      "kind": "verification",
+      "affected_refs": [
+        "e2e/agents-mcp.spec.ts",
+        "e2e/commercial.spec.ts",
+        "docs/planning/trekie-v1/issues/33-pair-agent-submit-work-report.md",
+        "docs/planning/trekie-v1/HANDOFF.md",
+        ".scratch/ticket-33-code-review.md",
+        ".scratch/nightly-work-journal.md"
+      ],
+      "user_visible_effect": "Pairing, persistence, duplicate receipts, private isolation, unsupported reads, invalid Trekie identifiers, revocation, and dialog keyboard behavior are verified through the real product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V1 uses a small line-delimited JSON-RPC stdio bridge instead of adding an MCP SDK or a network gateway.",
+      "rationale": "The ticket requires a real local client and a receipt-only surface; a local bridge keeps the transport narrow, testable, and reversible while avoiding an unfrozen deployment decision.",
+      "alternatives": [
+        "Add an MCP SDK with broader protocol surface",
+        "Add an authenticated HTTP gateway"
+      ],
+      "consequences": "The local process exposes only the required initialize, listing, and submission behavior; a later transport can reuse the intake boundary without gaining authority.",
+      "reversal_conditions": "Revisit when a deployment and transport decision explicitly defines remote access, authentication, and the corresponding threat model."
+    },
+    {
+      "statement": "Pairing returns a high-entropy submission credential once, stores only its hash and fingerprint, and binds submissions to the signed-in owner and explicit canonical repository roots.",
+      "rationale": "The credential must authorize intake without becoming a read token or exposing another member's state; canonical roots also prevent lexical or symlink path escapes.",
+      "alternatives": [
+        "Store a reusable plaintext token",
+        "Accept a caller-supplied owner or repository identifier"
+      ],
+      "consequences": "The local client must place the one-time value in its operating-system credential store, while Trekie can disable, revoke, expire, and audit the connection without recovering the secret.",
+      "reversal_conditions": "Revisit only with an explicit credential-store and rotation decision; any replacement must preserve owner binding and submission-only scope."
+    },
+    {
+      "statement": "Accepted reports remain pending interpretation and the bridge returns a receipt before any correlation or AI work.",
+      "rationale": "Durable intake must be fast and must not expose interpretation or consequential Trekie state to an agent.",
+      "alternatives": [
+        "Wait for correlation before replying",
+        "Return a Project or Task match in the receipt"
+      ],
+      "consequences": "The agent learns only accepted, report ID, and duplicate state; future interpretation remains a private Trekie concern.",
+      "reversal_conditions": "Revisit only if a later version explicitly changes the receipt contract and privacy boundary."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/domain/agent-work-report.test.ts src/mcp/protocol.test.ts",
+      "summary": "Focused domain and MCP protocol coverage: 2 files and 12 tests passed, including strict body rules, duplicate controlled values, pairing roots, receipt shape, and the one-tool capability boundary.",
+      "evidence_refs": [
+        "api/src/domain/agent-work-report.test.ts",
+        "api/src/mcp/protocol.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agents-mcp.spec.ts --reporter=line",
+      "summary": "The focused real local-client journey passed 1/1, including pairing, keyboard dialog recovery, initialize/tools-list, sub-two-second intake, persistence, duplicate retry, owner privacy, unsupported reads, invalid identifiers, and revocation.",
+      "evidence_refs": [
+        "e2e/agents-mcp.spec.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest regression suite: 32 files and 403 tests passed.",
+      "evidence_refs": [
+        "api/src/domain/agent-work-report.test.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": [
+        "api/src/mcp/intake.ts",
+        "web/src/components/agent-mcp.tsx"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API bundle and web production build passed; the existing non-fatal web large-chunk warning remains.",
+      "evidence_refs": [
+        "api/src/mcp/protocol.ts",
+        "web/src/components/agent-mcp.tsx"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\"; bun run db:migrate; bun run db:generate",
+      "summary": "A fresh public and drizzle schema reset applied migrations 0000 through 0033, and db:generate reported no schema changes.",
+      "evidence_refs": [
+        "api/drizzle/0033_strange_gideon.sql",
+        "api/drizzle/meta/0033_snapshot.json"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Complete real-browser regression suite: 76 tests passed in 5.2 minutes.",
+      "evidence_refs": [
+        "e2e/agents-mcp.spec.ts"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --check e6718ac --; direct two-axis Standards and Spec review against e6718ac",
+      "summary": "Whitespace and direct standards/spec review passed with no blocking findings; the review included untracked Ticket 33 implementation files.",
+      "evidence_refs": [
+        ".scratch/ticket-33-code-review.md"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 33 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0033_strange_gideon.sql",
+      "summary": "Agent connections, private Work Reports, idempotency, and audit schema applied from a full reset."
+    },
+    {
+      "title": "Ticket 33 local MCP journey",
+      "type": "e2e",
+      "reference": "e2e/agents-mcp.spec.ts",
+      "summary": "Real local stdio client proof of pairing, receipt-only submission, duplicate handling, persistence, privacy, and revocation."
+    },
+    {
+      "title": "Ticket 33 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-33-code-review.md",
+      "summary": "Direct Standards and Spec review against the Ticket 32 completion fixed point with no blocking findings."
+    },
+    {
+      "title": "Ticket 33 validation evidence",
+      "type": "verification",
+      "reference": "docs/evidence/ticket-33-work-report.json",
+      "summary": "Focused/full tests, typecheck, build, migration reset/apply, full E2E, review, and ticket/frontier records."
+    }
+  ],
+  "future_items": []
+}

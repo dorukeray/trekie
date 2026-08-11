@@ -10,7 +10,8 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun src/db/migrate.ts"
+    "db:migrate": "bun src/db/migrate.ts",
+    "mcp": "bun src/mcp/stdio.ts"
   },
   "dependencies": {
     "@trpc/server": "^11.18.0",

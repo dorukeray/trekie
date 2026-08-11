@@ -13,6 +13,7 @@
     "db:down": "bun run --filter @trekie/api db:down",
     "db:generate": "bun run --filter @trekie/api db:generate",
     "db:migrate": "bun run --filter @trekie/api db:migrate",
+    "mcp": "bun run --filter @trekie/api mcp",
     "generate-routes": "bun run --filter @trekie/web generate-routes"
   },
   "devDependencies": {
