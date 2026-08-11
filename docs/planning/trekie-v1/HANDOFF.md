@@ -766,3 +766,37 @@ visual QA: `.omo/evidence/ticket-30/visual-qa.md`.
 
 Tickets 32, 33, 40, and 41 are unblocked. Ticket 34 remains blocked by Ticket
 33.
+
+## Ticket 32 completion record
+
+Ticket 32 is complete. Shared Project members can now coordinate shared Tasks,
+Questions, Decisions, Dependencies, assignments, commitments, deadlines,
+priorities, and protected state through explicit attributed proposals. Approval,
+rejection, withdrawal, stale conflict materialization, and Keep accepted / Apply
+proposed resolution are durable and auditable. Member views synchronize through
+the shared coordination surface without returning personal Today, capacity,
+Focus notes, Reviews, private Notes, behavioral patterns, or life context.
+Pending, revoked, permission-denied, private, empty, offline, loading, and
+synchronization-error states explain what remains available.
+
+### Gates
+
+- Shared commitment domain coverage: 5/5; full API Vitest: 391/391.
+- API/web typecheck and root API/web production build: pass; the existing
+  non-fatal web large-chunk warning remains.
+- Fresh reset dropped both `public` and `drizzle`; migrations 0000→0032
+  applied and `bun run db:generate` reported no schema changes.
+- Focused shared-commitment/shared-project E2E: 2/2; final full Playwright
+  E2E: 75/75.
+- Fresh Coordination screenshots were inspected at 1280/768/375; direct
+  two-axis review found no blocking Standards or Spec findings.
+- `git diff --check` passed.
+
+Evidence: [`docs/evidence/ticket-32-work-report.json`](../../evidence/ticket-32-work-report.json);
+focused journey: [`e2e/shared-commitments.spec.ts`](../../../e2e/shared-commitments.spec.ts);
+review: `.scratch/ticket-32-code-review.md`; visual QA:
+`.omo/evidence/ticket-32/visual-qa.md`.
+
+### Current frontier after 32
+
+Tickets 33, 40, and 41 are unblocked. Ticket 34 remains blocked by Ticket 33.

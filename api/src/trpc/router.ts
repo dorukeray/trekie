@@ -10,6 +10,7 @@ import { notesRouter } from './routers/notes.ts'
 import { plansRouter } from './routers/plans.ts'
 import { projectsRouter } from './routers/projects.ts'
 import { sharedProjectRouter } from './routers/shared-project.ts'
+import { sharedCommitmentsRouter } from './routers/shared-commitments.ts'
 import { progressRouter } from './routers/progress.ts'
 import { projectReviewRouter } from './routers/project-review.ts'
 import { questionsRouter } from './routers/questions.ts'
@@ -27,6 +28,7 @@ export const appRouter = t.router({
   inbox: inboxRouter,
   projects: projectsRouter,
   sharedProject: sharedProjectRouter,
+  sharedCommitments: sharedCommitmentsRouter,
   goalsAreas: goalsAreasRouter,
   progress: progressRouter,
   projectReview: projectReviewRouter,

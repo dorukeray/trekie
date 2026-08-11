@@ -66,6 +66,12 @@ export type TaskView = {
   action: string
   definitionOfDone: string
   status: string
+  revision: number
+  assigneeId: string | null
+  commitment: string | null
+  deadline: string | null
+  priority: number | null
+  isProtected: boolean
   workstreamId: string | null
   position: number
   sourceNoteId: string | null
@@ -562,6 +568,12 @@ export const projectsRouter = t.router({
           action: t.action,
           definitionOfDone: t.definitionOfDone,
           status: t.status,
+          revision: t.revision,
+          assigneeId: t.assigneeId,
+          commitment: t.commitment,
+          deadline: t.deadline?.toISOString().slice(0, 10) ?? null,
+          priority: t.priority,
+          isProtected: t.isProtected,
           workstreamId: t.workstreamId,
           position: t.position,
           sourceNoteId:
@@ -1034,6 +1046,7 @@ export const projectsRouter = t.router({
         action: z.string().optional(),
         definitionOfDone: z.string().optional(),
         status: z.string().optional(),
+        expectedTaskRevision: z.number().int().positive().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -1059,6 +1072,13 @@ export const projectsRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Task is not part of the shared Project.',
+        })
+      }
+
+      if (access.role === 'member' && input.status !== undefined) {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Shared Task status changes require an explicit coordination proposal.',
         })
       }
 
@@ -1098,9 +1118,30 @@ export const projectsRouter = t.router({
 
       const [updated] = await db
         .update(tasks)
-        .set(updateData)
-        .where(eq(tasks.id, task.id))
+        .set({
+          ...updateData,
+          revision: task.revision + 1,
+        })
+        .where(
+          and(
+            eq(tasks.id, task.id),
+            eq(tasks.revision, input.expectedTaskRevision ?? task.revision),
+          ),
+        )
         .returning()
+      if (!updated) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This Task changed. Reload before updating it.',
+        })
+      }
+
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: task.projectId,
+        type: 'status_change',
+        description: `Task planning details updated: ${updated.action}`,
+      })
 
       return {
         id: updated.id,
@@ -1147,6 +1188,12 @@ export const projectsRouter = t.router({
           message: 'That Task is not part of the shared Project.',
         })
       }
+      if (access.role === 'member') {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Shared Task completion requires an explicit coordination proposal.',
+        })
+      }
       const { project } = access
       if (project.status === 'completed' || project.status === 'abandoned') {
         throw new TRPCError({
@@ -1183,7 +1230,11 @@ export const projectsRouter = t.router({
       await db.transaction(async (tx) => {
         await tx
           .update(tasks)
-          .set({ status: 'completed', updatedAt: new Date() })
+          .set({
+            status: 'completed',
+            revision: task.revision + 1,
+            updatedAt: new Date(),
+          })
           .where(eq(tasks.id, task.id))
 
         await tx.insert(projectActivity).values({
@@ -1251,6 +1302,13 @@ export const projectsRouter = t.router({
     .mutation(async ({ ctx, input }) => {
       const access = await requireProjectAccess(input.projectId, ctx.auth.user.id)
       const { project } = access
+
+      if (access.role === 'member') {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: 'Shared Task ordering is coordinated by the Project owner.',
+        })
+      }
 
       await db.transaction(async (tx) => {
         for (let i = 0; i < input.orderedTaskIds.length; i++) {

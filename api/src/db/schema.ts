@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -15,6 +16,7 @@ import type { ImportProvenance } from '../domain/import.ts'
 import type { OnboardingAnswers } from '../domain/onboarding.ts'
 import type { ExplainablePlanRecommendation } from '../domain/plan-explainability.ts'
 import type { AiAffectedObject } from '../domain/ai-activity.ts'
+import type { SharedCommitmentState } from '../domain/shared-commitments.ts'
 
 /**
  * Shared vocabulary from M06 §5.1. Every Trekie object carries visibility and
@@ -106,6 +108,38 @@ export const projectMembershipRoleEnum = pgEnum('project_membership_role', [
   'owner',
   'member',
 ])
+
+/** Shared consequential Task planning changes (Ticket 32). */
+export const sharedCommitmentKindEnum = pgEnum('shared_commitment_kind', [
+  'assignment',
+  'commitment',
+  'deadline',
+  'priority',
+  'protected',
+])
+
+export const sharedCommitmentProposalStatusEnum = pgEnum(
+  'shared_commitment_proposal_status',
+  ['proposed', 'approved', 'rejected', 'withdrawn', 'conflict'],
+)
+
+export const sharedCommitmentConflictResolutionEnum = pgEnum(
+  'shared_commitment_conflict_resolution',
+  ['keep_current', 'apply_proposed'],
+)
+
+export const sharedCommitmentAuditEventTypeEnum = pgEnum(
+  'shared_commitment_audit_event_type',
+  [
+    'proposal_created',
+    'proposal_approved',
+    'proposal_rejected',
+    'proposal_withdrawn',
+    'proposal_conflict',
+    'conflict_resolved_current',
+    'conflict_resolved_proposed',
+  ],
+)
 
 /** Persistent responsibility/domain lifecycle from Constitution §8.1. */
 export const areaStatusEnum = pgEnum('area_status', ['active', 'archived'])
@@ -1668,6 +1702,12 @@ export const activityEntryTypeEnum = pgEnum('activity_entry_type', [
   'membership_invited',
   'membership_accepted',
   'membership_removed',
+  'shared_proposal_created',
+  'shared_proposal_approved',
+  'shared_proposal_rejected',
+  'shared_proposal_withdrawn',
+  'shared_proposal_conflict',
+  'shared_conflict_resolved',
 ])
 
 /**
@@ -1761,6 +1801,14 @@ export const tasks = pgTable(
     /** What done means for this task. */
     definitionOfDone: text('definition_of_done').notNull(),
     status: taskStatusEnum('status').notNull().default('planned'),
+    /** Shared coordination fields; personal Today and Focus data never live here. */
+    assigneeId: text('assignee_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    commitment: text('commitment'),
+    deadline: timestamp('deadline', { withTimezone: true }),
+    priority: integer('priority'),
+    isProtected: boolean('is_protected').notNull().default(false),
     /** Explicit sort position within its group (M05 §4.14). */
     position: integer('position').notNull().default(0),
     /** Provenance: the unchanged Capture this Task was created from (Ticket 13). */
@@ -1774,6 +1822,107 @@ export const tasks = pgTable(
     index('tasks_project_idx').on(table.projectId),
     index('tasks_workstream_idx').on(table.workstreamId),
     index('tasks_owner_idx').on(table.ownerId),
+  ],
+)
+
+/**
+ * A pending, inspectable proposal for one shared Task planning field. The
+ * accepted Task remains unchanged until the affected member approves it.
+ */
+export const sharedCommitmentProposals = pgTable(
+  'shared_commitment_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+
+    // --- M06 §5.1 universal object fields ---
+    visibility: visibilityEnum('visibility').notNull().default('shared'),
+    sharedProjectId: uuid('shared_project_id').notNull(),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    targetType: text('target_type').notNull().default('task'),
+    targetId: uuid('target_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    kind: sharedCommitmentKindEnum('kind').notNull(),
+    proposerId: text('proposer_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    affectedMemberId: text('affected_member_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    approverId: text('approver_id').references(() => user.id, {
+      onDelete: 'set null',
+    }),
+    baseProjectRevision: integer('base_project_revision').notNull(),
+    baseTargetRevision: integer('base_target_revision').notNull(),
+    currentState: jsonb('current_state').$type<SharedCommitmentState>().notNull(),
+    proposedState: jsonb('proposed_state').$type<SharedCommitmentState>().notNull(),
+    conflictState: jsonb('conflict_state').$type<SharedCommitmentState>(),
+    conflictRevision: integer('conflict_revision'),
+    status: sharedCommitmentProposalStatusEnum('status')
+      .notNull()
+      .default('proposed'),
+    conflictResolution: sharedCommitmentConflictResolutionEnum(
+      'conflict_resolution',
+    ),
+    recommendation: text('recommendation').notNull(),
+    reason: text('reason').notNull(),
+    effect: text('effect').notNull(),
+    reversal: text('reversal').notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('shared_commitment_proposals_project_idx').on(table.projectId),
+    index('shared_commitment_proposals_target_idx').on(table.targetId),
+    index('shared_commitment_proposals_status_idx').on(table.projectId, table.status),
+  ],
+)
+
+/** Append-only actor-attributed history for every proposal transition. */
+export const sharedCommitmentAuditEvents = pgTable(
+  'shared_commitment_audit_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    proposalId: uuid('proposal_id').references(() => sharedCommitmentProposals.id, {
+      onDelete: 'cascade',
+    }),
+    eventType: sharedCommitmentAuditEventTypeEnum('event_type').notNull(),
+    targetType: text('target_type').notNull().default('task'),
+    targetId: uuid('target_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    fromState: jsonb('from_state').$type<SharedCommitmentState>(),
+    toState: jsonb('to_state').$type<SharedCommitmentState>(),
+    summary: text('summary').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('shared_commitment_audit_project_idx').on(table.projectId, table.createdAt),
+    index('shared_commitment_audit_proposal_idx').on(table.proposalId),
   ],
 )
 
@@ -2676,6 +2825,8 @@ export type ProjectReview = typeof projectReviews.$inferSelect
 export type Blocker = typeof blockers.$inferSelect
 export type Workstream = typeof workstreams.$inferSelect
 export type Task = typeof tasks.$inferSelect
+export type SharedCommitmentProposal = typeof sharedCommitmentProposals.$inferSelect
+export type SharedCommitmentAuditEvent = typeof sharedCommitmentAuditEvents.$inferSelect
 export type ProjectTaskDisposition = typeof projectTaskDispositions.$inferSelect
 export type ProjectActivity = typeof projectActivity.$inferSelect
 export type Dependency = typeof dependencies.$inferSelect

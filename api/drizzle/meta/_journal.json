@@ -225,6 +225,13 @@
       "when": 1786397238557,
       "tag": "0031_closed_blackheart",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1786406611299,
+      "tag": "0032_quiet_johnny_storm",
+      "breakpoints": true
     }
   ]
 }

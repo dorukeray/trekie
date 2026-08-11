@@ -6,6 +6,7 @@ import {
   dependencies,
   dependencyAffectedTasks,
   dependencyUnblockProposals,
+  projectActivity,
   tasks,
 } from '../../db/schema.ts'
 import {
@@ -276,6 +277,13 @@ export const dependenciesRouter = t.router({
         return inserted
       })
 
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: project.id,
+        type: 'status_change',
+        description: `Dependency recorded: ${validation.draft.whatIsRequired}`,
+      })
+
       return { ok: true, dependencyId: created.id }
     }),
 
@@ -361,6 +369,13 @@ export const dependenciesRouter = t.router({
             })),
           )
         }
+      })
+
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: dependency.projectId,
+        type: 'status_change',
+        description: `Dependency resolved: ${dependency.whatIsRequired}`,
       })
 
       return { ok: true, dependencyId: dependency.id }
@@ -460,6 +475,12 @@ export const dependenciesRouter = t.router({
               .where(eq(tasks.id, task.id))
           })
 
+          await db.insert(projectActivity).values({
+            ownerId: ctx.auth.user.id,
+            projectId: proposal.projectId,
+            type: 'status_change',
+            description: 'Unblock proposal accepted for shared Task.',
+          })
           return { ok: true, taskId: task.id, taskStatus: proposal.toStatus }
         }
 
@@ -473,6 +494,12 @@ export const dependenciesRouter = t.router({
 
         const task = await db.query.tasks.findFirst({
           where: (row, { eq }) => eq(row.id, proposal.taskId),
+        })
+        await db.insert(projectActivity).values({
+          ownerId: ctx.auth.user.id,
+          projectId: proposal.projectId,
+          type: 'status_change',
+          description: 'Unblock proposal rejected; Task status unchanged.',
         })
         return {
           ok: true,
@@ -505,6 +532,13 @@ export const dependenciesRouter = t.router({
           updatedAt: new Date(),
         })
         .where(eq(dependencies.id, dependency.id))
+
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: dependency.projectId,
+        type: 'status_change',
+        description: `Dependency cancelled: ${dependency.whatIsRequired}`,
+      })
 
       return { ok: true, dependencyId: dependency.id }
     }),
@@ -575,6 +609,13 @@ export const dependenciesRouter = t.router({
               .where(eq(tasks.id, task.id))
           }
         }
+      })
+
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: dependency.projectId,
+        type: 'status_change',
+        description: `Dependency reopened: ${dependency.whatIsRequired}`,
       })
 
       return { ok: true, dependencyId: dependency.id }

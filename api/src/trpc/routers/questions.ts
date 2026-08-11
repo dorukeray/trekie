@@ -2,7 +2,7 @@ import { TRPCError } from '@trpc/server'
 import { and, desc, eq, isNull, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
-import { decisions, questions } from '../../db/schema.ts'
+import { decisions, projectActivity, questions } from '../../db/schema.ts'
 import {
   resolveQuestionRules,
   resolvedPriorStatus,
@@ -138,6 +138,13 @@ export const questionsRouter = t.router({
         })
         .returning({ id: questions.id })
 
+      await db.insert(projectActivity).values({
+        ownerId: ctx.auth.user.id,
+        projectId: project.id,
+        type: 'status_change',
+        description: `Question recorded: ${validation.draft.text}`,
+      })
+
       return { ok: true, questionId: created.id }
     }),
 
@@ -258,6 +265,13 @@ export const questionsRouter = t.router({
             .where(eq(questions.id, question.id))
         }
 
+        await tx.insert(projectActivity).values({
+          ownerId: ctx.auth.user.id,
+          projectId: project.id,
+          type: 'status_change',
+          description: `Decision recorded: ${validation.draft.statement}`,
+        })
+
         await recordProgressEvent(tx, {
           ownerId: ctx.auth.user.id,
           eventType: 'decision',
@@ -359,6 +373,13 @@ export const questionsRouter = t.router({
             updatedAt: new Date(),
           })
           .where(eq(decisions.id, prior.id))
+
+        await tx.insert(projectActivity).values({
+          ownerId: ctx.auth.user.id,
+          projectId: prior.projectId,
+          type: 'status_change',
+          description: `Decision correction recorded: ${validation.draft.statement}`,
+        })
 
         await recordProgressEvent(tx, {
           ownerId: ctx.auth.user.id,

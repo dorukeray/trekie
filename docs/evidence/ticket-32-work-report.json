@@ -1,0 +1,223 @@
+{
+  "summary": "Implemented Ticket 32 end-to-end: shared Project coordination for Tasks, assignments, commitments, deadlines, priorities, protected state, Questions, Decisions, Dependencies, proposals, conflicts, activity, audit history, synchronized member views, and explicit privacy boundaries.",
+  "work_kinds": [
+    "implementation",
+    "bug_fix",
+    "decision",
+    "review",
+    "documentation"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added durable shared commitment proposal and append-only audit tables with M06 universal fields, project/task/proposal revisions, affected-member approval, conflict versions, and lifecycle status.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0032_quiet_johnny_storm.sql",
+        "api/drizzle/meta/0032_snapshot.json",
+        "api/drizzle/meta/_journal.json"
+      ],
+      "user_visible_effect": "Shared consequential state, proposals, conflicts, and attribution survive reloads and remain inspectable without creating a private-state channel."
+    },
+    {
+      "summary": "Added framework-free validation and transition rules for assignment, commitment, deadline, priority, protected state, approval, rejection, withdrawal, and explicit conflict resolution.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/shared-commitments.ts",
+        "api/src/domain/shared-commitments.test.ts"
+      ],
+      "user_visible_effect": "Invalid, no-op, unauthorized, and stale consequential changes are refused clearly instead of silently changing shared state."
+    },
+    {
+      "summary": "Added protected coordination reads and mutations with shared Project membership checks, expected-revision guards, affected-member approval, project activity, audit history, conflict materialization, and synchronized active-member views.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/trpc/routers/shared-commitments.ts",
+        "api/src/trpc/router.ts",
+        "api/src/trpc/routers/projects.ts",
+        "api/src/trpc/routers/questions.ts",
+        "api/src/trpc/routers/dependencies.ts"
+      ],
+      "user_visible_effect": "Shared members coordinate shared commitments, decisions, dependencies, assignments, proposals, and conflicts with actor provenance while personal planning remains private."
+    },
+    {
+      "summary": "Added an accessible responsive Coordination tab with explicit proposal, approve, reject, withdraw, and conflict-resolution controls plus loading, empty, pending, revoked, permission-denied, offline, synchronization-error, and private-boundary states.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/project-coordination-panel.tsx",
+        "web/src/routes/projects/$projectId.tsx"
+      ],
+      "user_visible_effect": "Members can see what shared state is available and choose every consequential change explicitly without seeing another member's Today, capacity, Focus, Review, private Note, behavioral, or life-context data."
+    },
+    {
+      "summary": "Added the real two-account Ticket 32 browser journey and visual captures proving assignment approval, rejection, synchronized views, concurrent conflict resolution, and private isolation.",
+      "kind": "verification",
+      "affected_refs": [
+        "e2e/shared-commitments.spec.ts",
+        ".scratch/ticket-32-visual/",
+        ".omo/evidence/ticket-32/visual-qa.md"
+      ],
+      "user_visible_effect": "The collaboration and privacy contract is verified through the real browser surface rather than mocked component states."
+    },
+    {
+      "summary": "Recorded the completed ticket, recalculated frontier, direct code review, visual QA, and structured Work Report.",
+      "kind": "documentation",
+      "affected_refs": [
+        "docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md",
+        "docs/planning/trekie-v1/HANDOFF.md",
+        ".scratch/ticket-32-code-review.md",
+        ".scratch/nightly-work-journal.md",
+        "docs/evidence/ticket-32-work-report.json"
+      ],
+      "user_visible_effect": "Ticket acceptance evidence and the next unblocked frontier are durable and reviewable."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V1 models shared assignment, commitment, deadline, priority, and protected state as explicit proposal kinds against a shared Task, with approval required from the affected member when the proposal changes that member's assignment or protected commitment.",
+      "rationale": "The ticket requires shared coordination without exposing personal capacity or ranking; proposal records preserve an explicit, attributable decision point while keeping the model narrow.",
+      "alternatives": [
+        "Allow members to edit shared commitments directly",
+        "Infer approval from a member viewing or receiving a proposal"
+      ],
+      "consequences": "Shared changes remain pending until an explicit action, and the API can explain who must act without exposing private planning evidence.",
+      "reversal_conditions": "Revisit when a later ticket defines a broader shared governance or multi-approver policy."
+    },
+    {
+      "statement": "A stale proposal approval materializes a conflict containing the accepted and proposed shared-state versions; resolution is an explicit Keep accepted or Apply proposed action.",
+      "rationale": "Concurrent consequential edits must not become last-write-wins mutations, and both versions must remain available for an informed choice.",
+      "alternatives": [
+        "Automatically apply the newest proposal",
+        "Silently discard stale proposals"
+      ],
+      "consequences": "The accepted state remains unchanged until a member resolves the conflict, with both versions and audit history retained.",
+      "reversal_conditions": "Revisit only if a future product decision specifies a different conflict policy."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx --bun vitest run api/src/domain/shared-commitments.test.ts",
+      "summary": "Shared commitment domain rules: 1 file and 5 tests passed, covering assignment, bounds, no-op rejection, affected-member approval, and lifecycle transitions.",
+      "evidence_refs": [
+        "api/src/domain/shared-commitments.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx --bun playwright test e2e/shared-commitments.spec.ts e2e/shared-project.spec.ts --project=chromium",
+      "summary": "Focused real-browser coverage: 2 tests passed, including the two-account Ticket 32 journey and the existing shared-project privacy/revocation journey.",
+      "evidence_refs": [
+        "e2e/shared-commitments.spec.ts",
+        "e2e/shared-project.spec.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest regression suite: 30 files and 391 tests passed.",
+      "evidence_refs": [
+        "api/src/domain/shared-commitments.test.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": [
+        "api/src/trpc/routers/shared-commitments.ts",
+        "web/src/components/project-coordination-panel.tsx"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API bundle and web production build passed; the existing non-fatal web large-chunk warning remains.",
+      "evidence_refs": [
+        "api/src/trpc/routers/shared-commitments.ts",
+        "web/src/components/project-coordination-panel.tsx"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\"; bun run db:migrate; bun run db:generate",
+      "summary": "Fresh public and drizzle schema reset applied migrations 0000 through 0032; shared commitment tables were present, and db:generate reported no schema changes.",
+      "evidence_refs": [
+        "api/drizzle/0032_quiet_johnny_storm.sql",
+        "api/drizzle/meta/0032_snapshot.json"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Complete real-browser regression suite: 75 tests passed in 7.7 minutes after the final Ticket 32 revision hardening.",
+      "evidence_refs": [
+        "e2e/shared-commitments.spec.ts"
+      ]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "bunx --bun playwright test e2e/shared-commitments.spec.ts --project=chromium",
+      "summary": "Fresh Coordination captures at 1280, 768, and 375 px were inspected; the active shared view and conflict view remain readable, privacy copy is visible, and no debug overlay is present.",
+      "evidence_refs": [
+        ".omo/evidence/ticket-32/visual-qa.md",
+        ".scratch/ticket-32-visual/owner-assignment-1280.png",
+        ".scratch/ticket-32-visual/owner-assignment-768.png",
+        ".scratch/ticket-32-visual/member-conflict-375.png"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --check e15f9199ea295af2b71b3a8beabcd80f78c929c7; direct two-axis review against e15f9199ea295af2b71b3a8beabcd80f78c929c7",
+      "summary": "Whitespace and standards/spec review passed with no blocking findings; the scoped review included untracked implementation files.",
+      "evidence_refs": [
+        ".scratch/ticket-32-code-review.md"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 32 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0032_quiet_johnny_storm.sql",
+      "summary": "Shared commitment proposal and audit schema applied from a full public/drizzle reset."
+    },
+    {
+      "title": "Ticket 32 browser journey",
+      "type": "e2e",
+      "reference": "e2e/shared-commitments.spec.ts",
+      "summary": "Two-account proof of assignment approval, rejection, synchronized shared state, conflict resolution, and private isolation."
+    },
+    {
+      "title": "Ticket 32 visual evidence",
+      "type": "visual-evidence",
+      "reference": ".omo/evidence/ticket-32/visual-qa.md",
+      "summary": "Fresh Coordination captures at desktop, compact, and mobile conflict widths."
+    },
+    {
+      "title": "Ticket 32 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-32-code-review.md",
+      "summary": "Direct Standards and Spec review against the Ticket 30 completion fixed point with no blocking findings."
+    },
+    {
+      "title": "Ticket 32 validation evidence",
+      "type": "verification",
+      "reference": "docs/evidence/ticket-32-work-report.json",
+      "summary": "Focused/full tests, typecheck, build, migration reset/apply, E2E, visual QA, and diff review."
+    }
+  ],
+  "future_items": []
+}

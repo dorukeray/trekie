@@ -1246,3 +1246,35 @@ files green, one merged work report.
 
 - Frontier recalculated: Tickets 30, 32, 33, 40, and 41 are unblocked.
 - Ticket 34 remains blocked by Ticket 33.
+## 2026-08-11 — Ticket 32 — Shared commitments and private boundary
+
+### Delivered
+
+- Added durable shared commitment proposals, conflict versions, append-only
+  audit events, actor attribution, revision guards, and project activity.
+- Added protected shared coordination reads and explicit proposal lifecycle
+  actions for assignment, commitment, deadline, priority, and protected state.
+- Added accessible responsive Coordination UI with synchronized member views,
+  privacy-boundary copy, conflict resolution, and honest pending/revoked/
+  permission/offline/error/empty states.
+- Added a two-account real-browser journey proving approval, rejection, stale
+  conflict resolution, and private isolation.
+
+### Gates
+
+- Focused domain 5/5; full API Vitest 391/391; typecheck and build pass.
+- Fresh migration reset/apply 0000→0032; `db:generate` reports no changes.
+- Focused shared E2E 2/2; final full Playwright 75/75.
+- Visual QA and direct two-axis code review pass with no blocking findings.
+
+### Evidence
+
+- `docs/evidence/ticket-32-work-report.json`
+- `.scratch/ticket-32-code-review.md`
+- `.omo/evidence/ticket-32/visual-qa.md`
+- `e2e/shared-commitments.spec.ts`
+
+### Next
+
+- Frontier recalculated: Tickets 33, 40, and 41 are unblocked; Ticket 34
+  remains blocked by Ticket 33.

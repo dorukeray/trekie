@@ -13,6 +13,7 @@ import { ContextualNotes } from '../../components/contextual-notes.tsx'
 import { ProjectCompletionDialog } from '../../components/project-completion-dialog.tsx'
 import { ProjectReviewDialog } from '../../components/project-review-dialog.tsx'
 import { ProjectHierarchyPanel } from '../../components/project-hierarchy-panel.tsx'
+import { ProjectCoordinationPanel } from '../../components/project-coordination-panel.tsx'
 import { trpcClient, queryClient, trpc } from '../../main.tsx'
 
 const CAPTURE_TYPE_LABELS: Record<string, string> = {
@@ -114,6 +115,7 @@ type TabId =
   | 'decisions'
   | 'notesFiles'
   | 'dependencies'
+  | 'coordination'
   | 'activity'
 
 const TABS: Array<{ id: TabId; label: string }> = [
@@ -123,10 +125,12 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'decisions', label: 'Decisions' },
   { id: 'notesFiles', label: 'Notes & files' },
   { id: 'dependencies', label: 'Dependencies' },
+  { id: 'coordination', label: 'Coordination' },
   { id: 'activity', label: 'Activity' },
 ]
 
 function ProjectPage() {
+  const { projectId } = Route.useParams()
   const { user, project, accessState, goals, areas } = Route.useLoaderData()
   const [activeTab, setActiveTab] = useState<TabId>('work')
   const [showCompletion, setShowCompletion] = useState(false)
@@ -160,9 +164,8 @@ function ProjectPage() {
           : 'This project could not be found.'
     return (
       <AppShell email={user.email} inboxCount={0}>
-        <p className="text-[length:var(--text-base)] text-[var(--color-text-secondary)]">
-          {message}
-        </p>
+        <p className="text-[length:var(--text-base)] text-[var(--color-text-secondary)]">{message}</p>
+        <ProjectCoordinationPanel projectId={projectId} />
       </AppShell>
     )
   }
@@ -504,6 +507,9 @@ function ProjectPage() {
         )}
         {activeTab === 'dependencies' && (
           <DependenciesTab projectId={project.id} tasks={project.tasks} />
+        )}
+        {activeTab === 'coordination' && (
+          <ProjectCoordinationPanel projectId={project.id} />
         )}
         {activeTab === 'activity' && (
           <ActivityTab activity={project.activity} />
