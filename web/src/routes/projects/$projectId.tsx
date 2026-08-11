@@ -291,6 +291,22 @@ function ProjectPage() {
               </dd>
             </div>
           ) : null}
+
+          {project.lastProgressSummary ? (
+            <div>
+              <dt className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
+                Last progress
+              </dt>
+              <dd className="mt-1 text-[length:var(--text-base)] leading-[var(--leading-reading)]">
+                {project.lastProgressSummary}
+              </dd>
+              {project.lastProgressAt ? (
+                <time dateTime={project.lastProgressAt} className="mt-1 block text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
+                  Recorded {new Date(project.lastProgressAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                </time>
+              ) : null}
+            </div>
+          ) : null}
         </dl>
 
         {/* Provenance: origin capture */}

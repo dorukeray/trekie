@@ -7,9 +7,17 @@ import {
 import {
   AgentConnectionError,
   createAgentConnection,
-  loadAgentCenter,
   setAgentConnectionStatus,
 } from '../../mcp/intake.ts'
+import {
+  AGENT_AUTOMATION_RULES,
+} from '../../domain/agent-report-continuity.ts'
+import {
+  AgentContinuityError,
+} from '../agent-report-continuity-errors.ts'
+import { setAgentAutomationRule } from '../agent-report-continuity-automation.ts'
+import { recoverAgentReport } from '../agent-report-continuity-recovery.ts'
+import { loadAgentCenter } from '../agent-report-continuity-view.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 
 const connectionId = z.string().uuid()
@@ -50,8 +58,52 @@ function connectionError(cause: unknown): never {
   throw cause
 }
 
+function continuityError(cause: unknown): never {
+  if (cause instanceof AgentContinuityError) {
+    throw new TRPCError({
+      code: cause.code === 'not_found' ? 'NOT_FOUND' : cause.code === 'conflict' ? 'CONFLICT' : 'BAD_REQUEST',
+      message: cause.message,
+    })
+  }
+  throw cause
+}
+
 export const agentMcpRouter = t.router({
   getCenter: protectedProcedure.query(({ ctx }) => loadAgentCenter(ctx.auth.user.id)),
+
+  setAutomationRule: protectedProcedure
+    .input(z.object({
+      rule: z.enum(AGENT_AUTOMATION_RULES),
+      enabled: z.boolean(),
+      expectedRevision: z.number().int().positive(),
+    }).strict())
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await setAgentAutomationRule({
+          ownerId: ctx.auth.user.id,
+          rule: input.rule,
+          enabled: input.enabled,
+          expectedRevision: input.expectedRevision,
+        })
+      } catch (cause) {
+        return continuityError(cause)
+      }
+    }),
+
+  recoverReport: protectedProcedure
+    .input(z.object({
+      reportId: z.string().min(1).max(200),
+      projectId: z.string().uuid(),
+      expectedCorrelationRevision: z.number().int().positive(),
+      expectedProjectRevision: z.number().int().positive(),
+    }).strict())
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await recoverAgentReport({ ownerId: ctx.auth.user.id, ...input })
+      } catch (cause) {
+        return continuityError(cause)
+      }
+    }),
 
   pair: protectedProcedure.input(pairInput).mutation(async ({ ctx, input }) => {
     try {

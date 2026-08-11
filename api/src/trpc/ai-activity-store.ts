@@ -18,6 +18,7 @@ export type AiProposalInsert = {
   evidence: string
   effect: string
   reversal: string
+  sourceReportId?: string | null
   diff?: Record<string, unknown> | null
   inputFingerprint?: string | null
   status?: 'draft' | 'presented'
@@ -45,6 +46,7 @@ export async function insertAiProposal(
       evidence: input.evidence,
       effect: input.effect,
       reversal: input.reversal,
+      sourceReportId: input.sourceReportId ?? null,
       diff: input.diff ?? null,
       inputFingerprint: input.inputFingerprint ?? null,
       status: input.status ?? 'presented',

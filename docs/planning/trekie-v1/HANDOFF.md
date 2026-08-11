@@ -836,3 +836,46 @@ review: `.scratch/ticket-33-code-review.md`.
 
 Tickets 34, 40, and 41 are unblocked. Tickets 35, 36, 37, and 38 remain
 blocked by their other dependencies and/or Ticket 34.
+
+## Ticket 34 completion record
+
+Ticket 34 is complete. Accepted Work Reports retain their original body and
+source provenance while Trekie appends private correlation, interpretation,
+evidence-link, draft, proposal, and audit records. Matching is deterministic
+and local to Trekie: a Report can match one eligible private Project, retain
+several close candidates for owner review, or enter Unmatched. Recovery is an
+explicit owner mutation with correlation and Project revision guards.
+
+Agent Inbox now places the immutable original beside the private correlation,
+pending/Unmatched state, low-risk applied outcomes, uncommitted drafts, and
+consequential proposals. Four low-risk rules are disabled by default and can
+be enabled independently; they never change status, Tasks, priority,
+deadlines, visibility, or Decisions. The MCP bridge remains receipt-only and
+returns no correlation, interpretation, notification, priority, approval, or
+Project-change outcome.
+
+### Gates
+
+- Ticket 34 domain coverage: 5/5; full API Vitest: 33 files and 408/408 tests.
+- API/web typecheck and root API/web production build passed; the existing
+  non-fatal web large-chunk warning remains.
+- Fresh reset dropped both `public` and `drizzle`; migrations 0000→0034
+  applied, and `bun run db:generate` reported no schema changes.
+- Focused continuity/receipt-only E2E: 2/2; final full Playwright E2E: 77/77.
+- Visual QA inspected the Agent Inbox at desktop and 375px layouts; original
+  Report, interpretation, controls, recovery, and responsive flow remained
+  legible and keyboard-addressable.
+- Direct two-axis Standards and Spec review found no blocking findings;
+  `git diff --check` passed.
+
+Evidence: [`docs/evidence/ticket-34-work-report.json`](../../evidence/ticket-34-work-report.json);
+focused journey: [`e2e/agent-report-continuity.spec.ts`](../../../e2e/agent-report-continuity.spec.ts);
+receipt boundary: [`e2e/agents-mcp.spec.ts`](../../../e2e/agents-mcp.spec.ts);
+review: `.scratch/ticket-34-code-review.md`; visual QA:
+`.scratch/ticket-34-visual/inbox-1280.png` and
+`.scratch/ticket-34-visual/inbox-375.png`.
+
+### Current frontier after 34
+
+Tickets 35, 36, 37, 38, 40, and 41 are unblocked. Ticket 39 remains blocked
+by Ticket 35; Ticket 42 remains blocked by its listed predecessor tickets.

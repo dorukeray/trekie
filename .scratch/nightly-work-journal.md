@@ -1317,3 +1317,54 @@ files green, one merged work report.
 
 - Frontier recalculated: Tickets 34, 40, and 41 are unblocked. Tickets 35–38
   remain behind Ticket 34 and their other dependencies.
+
+## 2026-08-11 — Ticket 34 — Turn a private Work Report into Project continuity
+
+### Delivered
+
+- Added framework-free private correlation rules for one Project, close
+  candidates, and Unmatched reports, plus separate interpretation rules for
+  pending, applied low-risk, draft, preserved, and consequential proposed
+  outcomes.
+- Added migration 0034 with owner-scoped automation settings, append-only
+  correlations and interpretations, evidence links, uncommitted drafts,
+  source-linked Project Activity, last-progress fields, proposal provenance,
+  and audit event types.
+- Added guarded processing and owner-only Unmatched recovery. Report body and
+  source provenance are never rewritten; recovery supersedes correlation rows
+  and keeps prior records for audit.
+- Added Agent Inbox rendering of original Report, private correlation,
+  candidates/Unmatched/pending state, low-risk controls, proposals, drafts,
+  evidence, and stale/conflict recovery messages. All low-risk rules are off
+  until explicitly enabled.
+- Added a real local-client continuity journey proving receipt-only
+  non-disclosure, private matching, source-linked Activity, Unmatched recovery,
+  owner isolation through the existing MCP journey, and responsive visual
+  evidence.
+
+### Gates
+
+- Focused continuity domain tests ✓ 5/5; full API Vitest ✓ 408/408.
+- API/web typecheck ✓; root API/web build ✓ with the existing non-fatal large
+  chunk warning.
+- Fresh public/drizzle reset and migrations ✓ 0000→0034; `db:generate`
+  reports no schema changes.
+- Focused continuity + receipt-only E2E ✓ 2/2; final full Playwright E2E ✓
+  77/77.
+- Direct two-axis code review ✓ no blocking findings; `git diff --check` ✓.
+- Visual QA inspected `.scratch/ticket-34-visual/inbox-1280.png` and
+  `inbox-375.png`.
+
+### Evidence
+
+- `docs/evidence/ticket-34-work-report.json`
+- `.scratch/ticket-34-code-review.md`
+- `e2e/agent-report-continuity.spec.ts`
+- `.scratch/ticket-34-visual/inbox-1280.png`
+- `.scratch/ticket-34-visual/inbox-375.png`
+
+### Next
+
+- Frontier recalculated: Tickets 35, 36, 37, 38, 40, and 41 are unblocked;
+  Ticket 39 remains behind Ticket 35 and Ticket 42 remains behind its listed
+  predecessors.

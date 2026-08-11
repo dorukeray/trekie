@@ -134,6 +134,8 @@ export type ProjectDetail = {
   name: string
   status: string
   statusReason: string | null
+  lastProgressAt: string | null
+  lastProgressSummary: string | null
   purpose: string
   desiredResult: string
   definitionOfDone: string
@@ -515,6 +517,8 @@ export const projectsRouter = t.router({
         name: project.name,
         status: project.status,
         statusReason: project.statusReason,
+        lastProgressAt: project.lastProgressAt?.toISOString() ?? null,
+        lastProgressSummary: project.lastProgressSummary,
         purpose: project.purpose,
         desiredResult: project.desiredResult,
         definitionOfDone: project.definitionOfDone,

@@ -176,6 +176,39 @@ export const agentAuditEventTypeEnum = pgEnum('agent_audit_event_type', [
   'connection_enabled',
   'connection_revoked',
   'connection_expired',
+  'correlation_created',
+  'interpretation_created',
+  'low_risk_applied',
+  'proposal_created',
+  'automation_rule_changed',
+  'unmatched_recovered',
+])
+
+export const agentAutomationRuleEnum = pgEnum('agent_automation_rule', [
+  'append_activity',
+  'update_last_progress',
+  'link_evidence',
+  'create_draft',
+])
+
+export const agentCorrelationKindEnum = pgEnum('agent_correlation_kind', [
+  'matched',
+  'candidates',
+  'unmatched',
+])
+
+export const agentInterpretationKindEnum = pgEnum('agent_interpretation_kind', [
+  'pending',
+  'unmatched',
+  'applied',
+  'proposed',
+  'draft',
+  'preserved',
+])
+
+export const agentDraftStatusEnum = pgEnum('agent_draft_status', [
+  'draft',
+  'discarded',
 ])
 
 /** Persistent responsibility/domain lifecycle from Constitution §8.1. */
@@ -717,6 +750,8 @@ export const aiProposals = pgTable(
     evidence: text('evidence').notNull(),
     effect: text('effect').notNull(),
     reversal: text('reversal').notNull(),
+    /** Provenance: an agent Report can be reviewed in Agent Inbox. */
+    sourceReportId: text('source_report_id'),
     diff: jsonb('diff').$type<Record<string, unknown>>(),
     inputFingerprint: text('input_fingerprint'),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
@@ -728,6 +763,7 @@ export const aiProposals = pgTable(
     index('ai_proposals_owner_status_idx').on(table.ownerId, table.status),
     index('ai_proposals_owner_created_idx').on(table.ownerId, table.createdAt),
     index('ai_proposals_target_idx').on(table.targetType, table.targetId),
+    index('ai_proposals_source_report_idx').on(table.sourceReportId),
   ],
 )
 
@@ -945,6 +981,9 @@ export const projects = pgTable(
     status: projectStatusEnum('status').notNull().default('planned'),
     /** Human reason when Blocked, Waiting, or Paused (PROJECT-03). */
     statusReason: text('status_reason'),
+    /** Low-risk continuity signal; never changes Project status or priority. */
+    lastProgressAt: timestamp('last_progress_at', { withTimezone: true }),
+    lastProgressSummary: text('last_progress_summary'),
     /** Completion record (Ticket 12). These fields remain inspectable forever. */
     completionCheck: projectCompletionCheckEnum('completion_check'),
     completionResult: text('completion_result'),
@@ -1867,6 +1906,7 @@ export const activityEntryTypeEnum = pgEnum('activity_entry_type', [
   'shared_proposal_withdrawn',
   'shared_proposal_conflict',
   'shared_conflict_resolved',
+  'agent_report',
 ])
 
 /**
@@ -2140,6 +2180,10 @@ export const projectActivity = pgTable(
       () => focusSessions.id,
       { onDelete: 'set null' },
     ),
+    /** Provenance: low-risk agent Activity entries link back to the Report. */
+    sourceReportId: text('source_report_id').references(() => agentWorkReports.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -2147,6 +2191,170 @@ export const projectActivity = pgTable(
   (table) => [
     index('project_activity_project_idx').on(table.projectId),
     index('project_activity_owner_idx').on(table.ownerId),
+    index('project_activity_source_report_idx').on(table.sourceReportId),
+  ],
+)
+
+/** Owner-controlled low-risk agent automation. Missing rows mean disabled. */
+export const agentAutomationSettings = pgTable(
+  'agent_automation_settings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    rule: agentAutomationRuleEnum('rule').notNull(),
+    enabled: integer('enabled').notNull().default(0),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('agent_automation_settings_owner_rule_unique').on(table.ownerId, table.rule),
+    index('agent_automation_settings_owner_idx').on(table.ownerId),
+  ],
+)
+
+/** Append-only private correlation decisions; recovery supersedes, never edits. */
+export const agentReportCorrelations = pgTable(
+  'agent_report_correlations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => agentWorkReports.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('integration'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    kind: agentCorrelationKindEnum('kind').notNull(),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    candidateProjectIds: jsonb('candidate_project_ids')
+      .$type<readonly string[]>()
+      .notNull()
+      .default([]),
+    score: integer('score').notNull().default(0),
+    reason: text('reason').notNull(),
+    supersedesId: uuid('supersedes_id'),
+  },
+  (table) => [
+    index('agent_report_correlations_report_idx').on(table.reportId, table.createdAt),
+    index('agent_report_correlations_owner_idx').on(table.ownerId, table.createdAt),
+    index('agent_report_correlations_project_idx').on(table.projectId),
+  ],
+)
+
+/** Append-only private interpretations, separate from immutable report input. */
+export const agentReportInterpretations = pgTable(
+  'agent_report_interpretations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => agentWorkReports.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    correlationId: uuid('correlation_id').references(() => agentReportCorrelations.id, { onDelete: 'set null' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    kind: agentInterpretationKindEnum('kind').notNull(),
+    automationRule: agentAutomationRuleEnum('automation_rule'),
+    title: text('title').notNull(),
+    summary: text('summary').notNull(),
+    recommendation: text('recommendation').notNull(),
+    reason: text('reason').notNull(),
+    evidence: text('evidence').notNull(),
+    effect: text('effect').notNull(),
+    reversal: text('reversal').notNull(),
+    evidenceRefs: jsonb('evidence_refs')
+      .$type<readonly string[]>()
+      .notNull()
+      .default([]),
+    payload: jsonb('payload').$type<Readonly<Record<string, unknown>>>(),
+    proposalId: uuid('proposal_id').references(() => aiProposals.id, { onDelete: 'set null' }),
+    activityId: uuid('activity_id').references(() => projectActivity.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('agent_report_interpretations_report_idx').on(table.reportId, table.createdAt),
+    index('agent_report_interpretations_owner_idx').on(table.ownerId, table.createdAt),
+    index('agent_report_interpretations_project_idx').on(table.projectId),
+  ],
+)
+
+/** Evidence links are separate records so Report input remains immutable. */
+export const agentReportEvidenceLinks = pgTable(
+  'agent_report_evidence_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => agentWorkReports.id, { onDelete: 'cascade' }),
+    interpretationId: uuid('interpretation_id')
+      .notNull()
+      .references(() => agentReportInterpretations.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    reference: text('reference').notNull(),
+    evidenceType: text('evidence_type').notNull(),
+    summary: text('summary').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('agent_report_evidence_links_report_idx').on(table.reportId),
+    index('agent_report_evidence_links_project_idx').on(table.projectId),
+  ],
+)
+
+/** Editable but uncommitted continuity drafts created by an enabled rule. */
+export const agentReportDrafts = pgTable(
+  'agent_report_drafts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    reportId: text('report_id')
+      .notNull()
+      .references(() => agentWorkReports.id, { onDelete: 'cascade' }),
+    interpretationId: uuid('interpretation_id')
+      .notNull()
+      .references(() => agentReportInterpretations.id, { onDelete: 'cascade' }),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    content: text('content').notNull(),
+    status: agentDraftStatusEnum('status').notNull().default('draft'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index('agent_report_drafts_owner_idx').on(table.ownerId, table.createdAt),
+    index('agent_report_drafts_project_idx').on(table.projectId),
   ],
 )
 
@@ -2971,6 +3179,11 @@ export type ProjectMembership = typeof projectMemberships.$inferSelect
 export type AgentConnection = typeof agentConnections.$inferSelect
 export type AgentWorkReport = typeof agentWorkReports.$inferSelect
 export type AgentAuditEvent = typeof agentAuditEvents.$inferSelect
+export type AgentAutomationSetting = typeof agentAutomationSettings.$inferSelect
+export type AgentReportCorrelation = typeof agentReportCorrelations.$inferSelect
+export type AgentReportInterpretation = typeof agentReportInterpretations.$inferSelect
+export type AgentReportEvidenceLink = typeof agentReportEvidenceLinks.$inferSelect
+export type AgentReportDraft = typeof agentReportDrafts.$inferSelect
 export type Artifact = typeof artifacts.$inferSelect
 export type NextAction = typeof nextActions.$inferSelect
 export type Plan = typeof plans.$inferSelect

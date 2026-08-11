@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatCommercialDate } from './commercial.tsx'
 import { trpcClient } from '../main.tsx'
+import { AgentInbox } from './agent-inbox.tsx'
 
 export type AgentCenter = Awaited<ReturnType<typeof trpcClient.agentMcp.getCenter.query>>
 
@@ -165,6 +166,8 @@ export function AgentsMcpSection({
       </button>
 
       {message ? <p role="status" aria-live="polite" className="text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">{message}</p> : null}
+
+      <AgentInbox center={center} onRefresh={refresh} onMessage={setMessage} />
 
       <div className="space-y-3" aria-label="Connected coding agents">
         <h3 className="text-[length:var(--text-lg)] font-semibold">Connected agents</h3>

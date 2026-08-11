@@ -1,0 +1,229 @@
+{
+  "summary": "Implemented Ticket 34 end-to-end: private Work Report correlation, append-only interpretations and audit records, owner-controlled low-risk continuity, Unmatched recovery, Agent Inbox inspection, and receipt-only non-disclosure.",
+  "work_kinds": [
+    "implementation",
+    "decision",
+    "review",
+    "documentation"
+  ],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added deterministic private correlation and interpretation rules for one Project, close candidates, Unmatched reports, pending review, applied low-risk behavior, drafts, preserved outcomes, and consequential proposals.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/agent-report-continuity.ts",
+        "api/src/domain/agent-report-interpretation.ts",
+        "api/src/domain/agent-report-continuity.test.ts"
+      ],
+      "user_visible_effect": "A Work Report is correlated locally by Trekie without another agent call, and the owner can inspect why it matched, remained pending, or became Unmatched."
+    },
+    {
+      "summary": "Added append-only continuity persistence for correlations, interpretations, evidence links, uncommitted drafts, audit events, source-linked Project Activity, automation settings, Project last progress, and proposal provenance.",
+      "kind": "data",
+      "affected_refs": [
+        "api/src/db/schema.ts",
+        "api/drizzle/0034_illegal_hellfire_club.sql",
+        "api/drizzle/meta/0034_snapshot.json",
+        "api/drizzle/meta/_journal.json",
+        "api/src/trpc/agent-report-continuity-persistence.ts",
+        "api/src/trpc/agent-report-continuity-outcomes.ts"
+      ],
+      "user_visible_effect": "The accepted Report body and source provenance remain unchanged while every correlation, interpretation, low-risk effect, proposal, and recovery decision remains separately inspectable and auditable."
+    },
+    {
+      "summary": "Added owner-scoped processing and revision-guarded Unmatched recovery, with private Project authorization and stale Project/correlation conflict errors.",
+      "kind": "security",
+      "affected_refs": [
+        "api/src/trpc/agent-report-continuity-operations.ts",
+        "api/src/trpc/agent-report-continuity-recovery.ts",
+        "api/src/trpc/routers/agent-mcp.ts"
+      ],
+      "user_visible_effect": "An owner can recover an Unmatched or candidate Report into an eligible private Project explicitly; another account or stale browser cannot apply that recovery."
+    },
+    {
+      "summary": "Added disabled-by-default low-risk continuity controls and an Agent Inbox that separates the immutable original Report from correlation, interpretation, pending/Unmatched state, applied outcomes, drafts, evidence, and proposals.",
+      "kind": "interface",
+      "affected_refs": [
+        "api/src/trpc/agent-report-continuity-automation.ts",
+        "api/src/trpc/agent-report-continuity-view.ts",
+        "api/src/trpc/routers/projects.ts",
+        "web/src/components/agent-inbox.tsx",
+        "web/src/components/agent-mcp.tsx",
+        "web/src/routes/projects/$projectId.tsx"
+      ],
+      "user_visible_effect": "The owner can enable Activity, last-progress, evidence-link, or uncommitted-draft behavior independently; Project status, Task state, priority, deadlines, visibility, and Decisions remain unchanged."
+    },
+    {
+      "summary": "Kept the MCP bridge receipt-only and added a real browser continuity journey covering matched intake, Activity, Unmatched recovery, private isolation, and agent non-disclosure.",
+      "kind": "interface",
+      "affected_refs": [
+        "e2e/agent-report-continuity.spec.ts",
+        "e2e/agents-mcp.spec.ts",
+        "api/src/mcp/intake.ts"
+      ],
+      "user_visible_effect": "The submitting agent still receives only accepted/report_id/duplicate and never receives a correlation, interpretation, notification, priority, approval, or Project-change outcome."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Report body and source provenance are treated as immutable input; report lifecycle status may advance while every interpretation and correlation is appended separately.",
+      "rationale": "M06 and M08 require durable provenance and make later interpretation inspectable without rewriting what the agent submitted.",
+      "alternatives": [
+        "Rewrite the Report with the selected Project or interpretation",
+        "Store only the final Project Activity entry"
+      ],
+      "consequences": "The Inbox can show original input, later private reasoning, recovery history, and applied effects side by side.",
+      "reversal_conditions": "Revisit only if a future Work Report version explicitly changes the provenance contract; existing records must remain readable."
+    },
+    {
+      "statement": "Correlation runs synchronously when the owner opens Agent Inbox, using only owner-authorized private Project and Task data; it never calls the submitting agent.",
+      "rationale": "The receipt must return before interpretation, and correlation must not expand the MCP read or notification boundary.",
+      "alternatives": [
+        "Ask the agent to select a Project",
+        "Expose a Trekie read tool to the agent",
+        "Auto-assign a weak match"
+      ],
+      "consequences": "The owner sees deterministic matched, candidate, or Unmatched state while the agent sees no outcome.",
+      "reversal_conditions": "Revisit only with an explicit MCP privacy and authority decision."
+    },
+    {
+      "statement": "Each low-risk continuity behavior is a separate owner setting, disabled by default, and applied with revision-aware writes.",
+      "rationale": "M07 and M08 permit only explicitly enabled low-risk effects; conservative defaults preserve the complete manual path.",
+      "alternatives": [
+        "Enable all low-risk behaviors for every owner",
+        "Bundle all behaviors into one automation switch"
+      ],
+      "consequences": "Owners can permit Activity without permitting drafts or last-progress updates, and stale updates are preserved as non-applied interpretations.",
+      "reversal_conditions": "Revisit only when a later ticket defines a new automation permission model."
+    },
+    {
+      "statement": "Consequential Report consequences are stored as presented proposals in the existing reviews ledger and are never applied by the continuity processor.",
+      "rationale": "Consequential Project and Decision state requires explicit approval at the moment of change; Ticket 34 only needs proposal visibility and a safe manual boundary.",
+      "alternatives": [
+        "Apply agent-reported completion or future items automatically",
+        "Drop consequential evidence instead of preserving it"
+      ],
+      "consequences": "The owner can inspect and reject the proposal while accepted Project state remains unchanged.",
+      "reversal_conditions": "A later governed-proposal ticket can add an explicit approval path without changing the receipt boundary."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/agent-report-continuity.test.ts",
+      "summary": "Focused Ticket 34 domain coverage passed 5/5, including one-match, close candidates, Unmatched, disabled low-risk rules, and separate enabled outcomes plus proposal.",
+      "evidence_refs": [
+        "api/src/domain/agent-report-continuity.test.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest regression suite passed: 33 files and 408 tests.",
+      "evidence_refs": [
+        "api/src/domain/agent-report-continuity.test.ts",
+        "api/src/domain/agent-work-report.test.ts"
+      ]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the persistence and Inbox changes.",
+      "evidence_refs": [
+        "api/src/trpc/agent-report-continuity-view.ts",
+        "web/src/components/agent-inbox.tsx"
+      ]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API bundle and web production build passed; the existing non-fatal web large-chunk warning remains.",
+      "evidence_refs": [
+        "api/src/trpc/agent-report-continuity-operations.ts",
+        "web/src/components/agent-inbox.tsx"
+      ]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "docker exec trekie-postgres psql -U trekie -d trekie -c \"DROP SCHEMA public CASCADE; DROP SCHEMA drizzle CASCADE; CREATE SCHEMA public;\"; bun run db:migrate; bun run db:generate",
+      "summary": "A fresh public and drizzle schema reset applied migrations 0000 through 0034, and db:generate then reported no schema changes.",
+      "evidence_refs": [
+        "api/drizzle/0034_illegal_hellfire_club.sql",
+        "api/drizzle/meta/0034_snapshot.json"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agents-mcp.spec.ts e2e/agent-report-continuity.spec.ts --reporter=line",
+      "summary": "Focused receipt-only and continuity browser journeys passed 2/2, including private matching, source-linked Activity, Unmatched recovery, owner privacy, dialog controls, and agent non-disclosure.",
+      "evidence_refs": [
+        "e2e/agents-mcp.spec.ts",
+        "e2e/agent-report-continuity.spec.ts"
+      ]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Complete real-browser regression suite passed: 77 tests.",
+      "evidence_refs": [
+        "e2e/agent-report-continuity.spec.ts"
+      ]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --check 6cd94bf; direct two-axis Standards and Spec review against 6cd94bf",
+      "summary": "Whitespace and direct review against the Ticket 33 fixed point found no blocking Standards or Spec findings.",
+      "evidence_refs": [
+        ".scratch/ticket-34-code-review.md"
+      ]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Visual QA of Agent Inbox at desktop and 375px viewport",
+      "summary": "Original Report, private interpretation, low-risk controls, recovery form, status labels, and accessible controls remained legible and responsive.",
+      "evidence_refs": [
+        ".scratch/ticket-34-visual/inbox-1280.png",
+        ".scratch/ticket-34-visual/inbox-375.png"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 34 migration",
+      "type": "migration",
+      "reference": "api/drizzle/0034_illegal_hellfire_club.sql",
+      "summary": "Continuity automation settings, append-only correlation/interpretation records, evidence links, drafts, source-linked Activity, and proposal provenance."
+    },
+    {
+      "title": "Ticket 34 continuity journey",
+      "type": "e2e",
+      "reference": "e2e/agent-report-continuity.spec.ts",
+      "summary": "Real local client submits a matched and an Unmatched Report; owner sees private correlation, applies Activity, recovers Unmatched work, and the agent receives no outcome."
+    },
+    {
+      "title": "Ticket 34 code review",
+      "type": "review",
+      "reference": ".scratch/ticket-34-code-review.md",
+      "summary": "Direct Standards and Spec review against the Ticket 33 fixed point with no blocking findings."
+    },
+    {
+      "title": "Ticket 34 visual QA",
+      "type": "visual",
+      "reference": ".scratch/ticket-34-visual/inbox-1280.png",
+      "summary": "Desktop and narrow responsive Agent Inbox captures inspected after the real browser journey."
+    }
+  ],
+  "future_items": []
+}
