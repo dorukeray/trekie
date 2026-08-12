@@ -1,0 +1,21 @@
+$ bun run --filter @trekie/api db:migrate
+@trekie/api db:migrate: {
+@trekie/api db:migrate:   severity_local: "NOTICE",
+@trekie/api db:migrate:   severity: "NOTICE",
+@trekie/api db:migrate:   code: "42P06",
+@trekie/api db:migrate:   message: "schema \"drizzle\" already exists, skipping",
+@trekie/api db:migrate:   file: "schemacmds.c",
+@trekie/api db:migrate:   line: "132",
+@trekie/api db:migrate:   routine: "CreateSchemaCommand",
+@trekie/api db:migrate: }
+@trekie/api db:migrate: {
+@trekie/api db:migrate:   severity_local: "NOTICE",
+@trekie/api db:migrate:   severity: "NOTICE",
+@trekie/api db:migrate:   code: "42P07",
+@trekie/api db:migrate:   message: "relation \"__drizzle_migrations\" already exists, skipping",
+@trekie/api db:migrate:   file: "parse_utilcmd.c",
+@trekie/api db:migrate:   line: "207",
+@trekie/api db:migrate:   routine: "transformCreateStmt",
+@trekie/api db:migrate: }
+@trekie/api db:migrate: Migrations applied.
+@trekie/api db:migrate: Exited with code 0

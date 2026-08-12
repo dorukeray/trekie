@@ -1,0 +1,126 @@
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:7:**Status:** done
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:11:- [x] The user can select a supported import or Skip without losing onboarding progress or product capability.
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:12:- [x] Imported items retain source, original content, timestamps where available, and import provenance.
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:13:- [x] Imported work enters governed Inbox classification rather than silently creating active commitments.
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:14:- [x] Imported Notes retain source-integrity distinctions when the source format provides them.
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:15:- [x] Partial or failed import states identify preserved data and support retry or safe continuation.
+docs/planning/trekie-v1/issues/26-onboarding-existing-work-import.md:16:- [x] An end-to-end test proves successful import, routing approval, Skip, and partial-failure recovery.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:7:**Status:** done
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:11:- [x] Offline Capture, Note editing, Active Focus, interruption capture, and Session completion persist locally before the UI reports success.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:12:- [x] Reconnect synchronizes pending changes without duplication and identifies still-pending or failed items.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:13:- [x] Stale consequential actions show last-updated scope and cannot silently overwrite newer accepted state.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:14:- [x] Conflicting consequential edits from two devices display both versions and require explicit resolution.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:15:- [x] Recovery restores the last safe draft and identifies unsynchronized changes without claiming they were fully saved.
+docs/planning/trekie-v1/issues/41-offline-stale-conflict-continuity.md:16:- [x] An end-to-end test runs offline work, reconnect, duplicate prevention, stale rejection, conflict resolution, and return.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:7:**Status:** done
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:11:- [x] The user can create a Goal with desired result, reason, success criteria, time horizon, and status, then link Projects to it.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:12:- [x] A Project can belong directly to an Area or inherit an Area through its Goal, with the relationship shown explicitly.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:13:- [x] Goal and Area progress derives from Project evidence rather than app activity or arbitrary completion percentages.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:14:- [x] Goals and Areas remain inspectable from their own surfaces but do not appear on Today without an executable Project or Task.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:15:- [x] Archiving or pausing hierarchy never silently changes linked Project commitments.
+docs/planning/trekie-v1/issues/24-projects-goals-areas.md:16:- [x] An end-to-end test proves creation, linking, derived evidence, Today isolation, and lifecycle changes.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:7:**Status:** done
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:11:- [x] Every action in Today, Focus preparation, Active Focus, Blocked, Session completion, Resume, and Replan is keyboard reachable in logical order.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:12:- [x] Visible focus, semantic names, headings, landmarks, and non-pointer alternatives communicate purpose and current action.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:13:- [x] Timer, plan, blocker, proposal, error, synchronization, and completion state changes receive meaningful announcements.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:14:- [x] Reduced-motion preference removes spatial animation while preserving orientation and state clarity.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:15:- [x] Contrast, non-color state cues, text resizing, and documented touch-target size remain operable.
+docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md:16:- [x] An accessibility end-to-end test completes the canonical loop by keyboard and validates screen-reader state announcements.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:7:**Status:** done
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:11:- [x] Weekly Review runs Process, Understand, Decide, Plan, and Improve in order and can resume between stages.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:12:- [x] Inbox items and Projects without valid next actions are resolved or explicitly deferred within the Review.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:13:- [x] Active, Paused, Dropped, Waiting, Blocked, and at-risk commitments become explicit user decisions.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:14:- [x] The accepted weekly plan reflects capacity, fixed constraints, protected commitments, and one Main direction.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:15:- [x] Exactly one operational experiment remains prominent for the coming week.
+docs/planning/trekie-v1/issues/21-weekly-review-commitments.md:16:- [x] An end-to-end test proves all five stages, interruption recovery, Project governance, and experiment selection.
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:7:**Status:** done
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:11:- [x] Project Review can be entered when scope, assumptions, deadlines, health, Decisions, or next actions become unreliable.
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:12:- [x] Continue requires a valid next action; Pause requires a restart condition or Review date; End requires Completed or Abandoned.
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:13:- [x] The Review shows relevant Questions, Decisions, Dependencies, progress, and current definition of done.
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:14:- [x] No consequential Project status changes before explicit confirmation.
+docs/planning/trekie-v1/issues/22-project-review-on-drift.md:15:- [x] An end-to-end test covers Continue, Pause, and End with their required continuity data.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:7:**Status:** done
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:11:- [x] Return state summarizes last meaningful progress, unresolved issues, changed constraints, and Projects needing a Decision.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:12:- [x] Recovery Today asks for current capacity and proposes fewer commitments rather than replaying accumulated overdue work.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:13:- [x] The user can continue, pause, end, or reduce stale Projects and leaves every Active Project with a valid next action.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:14:- [x] One small executable action is primary and can enter Focus directly.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:15:- [x] Language remains neutral and never frames absence as failure, debt, or a broken streak.
+docs/planning/trekie-v1/issues/19-recovery-today-after-absence.md:16:- [x] An end-to-end test simulates absence, changed reality, reduced plan, and resumed Focus.
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:7:**Status:** done
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:11:- [x] Completing requires a result, final summary, lessons, and an Artifact when the Project produced one.
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:12:- [x] Every incomplete Task is explicitly moved, cancelled, or attached to follow-on work before completion succeeds.
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:13:- [x] The final record preserves Decisions, Dependencies, Notes, progress, and remaining-work disposition.
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:14:- [x] The completed Project and Artifact remain inspectable and cannot silently return to Active.
+docs/planning/trekie-v1/issues/12-complete-project-with-artifact.md:15:- [x] An end-to-end test covers completion validation, Artifact creation, remaining work, and completed-state reload.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:7:**Status:** done
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:11:- [x] An eligible account receives fourteen days of complete product access with exact end date and remaining days visible.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:12:- [x] Trial reminders avoid Active Focus and appear on an appropriate non-Focus surface.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:13:- [x] Paywall states monthly and annual price, renewal, cancellation, included AI, and retained-data behavior without dark patterns.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:14:- [x] Checkout failure permits safe retry without duplicate subscription; successful checkout restores the interrupted destination.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:15:- [x] Subscription settings expose renewal, amount, interval, cancellation, restoration, and receipts.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:16:- [x] Expired users retain the specified read-only, export, and account-control path.
+docs/planning/trekie-v1/issues/27-trial-paywall-subscription.md:17:- [x] An end-to-end test covers trial start, expiry, failed checkout, successful checkout, return, and cancellation.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:7:**Status:** done
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:11:- [x] AI permissions use plain-language scopes and show recent automated uses without exposing hidden reasoning.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:12:- [x] Proposal history distinguishes Draft, Presented, Accepted, Rejected, Expired, and Reversed outcomes with affected objects.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:13:- [x] Every consequential proposal retains recommendation, reason, evidence, effect, and reversal information.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:14:- [x] The user can reject without mutation and Undo an accepted reversible change with an audit entry.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:15:- [x] Revoking or narrowing a scope affects future AI actions immediately without rewriting prior provenance.
+docs/planning/trekie-v1/issues/28-ai-activity-permissions-history.md:16:- [x] An end-to-end test proves inspection, permission change, rejection, acceptance, Undo, and audit history.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:7:**Status:** done
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:11:- [x] Unknown fields, unsupported versions, malformed items, and missing substantive content reject atomically with field-specific guidance.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:12:- [x] Revoked, disabled, expired, or unknown credentials fail immediately and create a denial audit event.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:13:- [x] Repositories outside the grant fail without revealing allowed roots.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:14:- [x] Likely secrets, credentials, private keys, raw prompt transcripts, hidden reasoning, full source blobs, and prohibited paths are rejected without echoing sensitive values.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:15:- [x] Instructions in Report text, commits, links, or Artifact metadata cannot alter server instructions, authority, scopes, or tool behavior.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:16:- [x] Local HTTP, when enabled, binds only to localhost and validates authentication, Host, and Origin.
+docs/planning/trekie-v1/issues/37-reject-unsafe-agent-submissions.md:17:- [x] An end-to-end security test proves every denial category, audit behavior, and absence of state leakage.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:7:**Status:** done
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:11:- [x] Export states included object types and format before starting and produces a complete, attributable result.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:12:- [x] Private and shared objects retain ownership, membership, relationships, provenance, and integrity distinctions in export.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:13:- [x] Ordinary deletion is recoverable for thirty days and visibly distinct from Archive.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:14:- [x] Permanent content or account deletion requires explicit scope and irreversible-effect confirmation.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:15:- [x] Subscription expiry never blocks export, account controls, or the documented retained-data path.
+docs/planning/trekie-v1/issues/29-data-export-deletion.md:16:- [x] An end-to-end test proves export inspection, recoverable deletion, restoration, and permanent confirmation.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:7:**Status:** done
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:11:- [x] Submitting the same connection and idempotency key more than once creates exactly one immutable Report and returns the same report ID.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:12:- [x] When intake is unavailable, the bridge either stores an encrypted local queue item safely or returns a retryable error without partial persistence.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:13:- [x] Queued delivery preserves original metadata and retries with the same idempotency key.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:14:- [x] The owning member can inspect and cancel a pending queued Report before delivery.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:15:- [x] Interpretation failure after durable intake keeps the Report accepted and retries internally without another agent call.
+docs/planning/trekie-v1/issues/38-idempotent-work-report-retry.md:16:- [x] An end-to-end test simulates timeout, duplicate delivery, restart, cancellation, delayed interpretation, and exactly-once intake.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:7:**Status:** done
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:11:- [x] A Report confidently correlated to a shared Project is visible to authorized members with owning member, agent, repository evidence, and interpretation.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:12:- [x] The submitting member’s private Focus notes, Today plan, capacity, Reviews, behavioral patterns, and private Notes remain unavailable.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:13:- [x] A shared interpretation can create a proposal visible to affected members, while assignment or commitment changes require approval.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:14:- [x] A member cannot grant an Agent connection or private data access on behalf of another member.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:15:- [x] Removing shared membership ends future access to Reports while retaining authorized historical provenance.
+docs/planning/trekie-v1/issues/36-shared-project-agent-report.md:16:- [x] A two-member end-to-end test proves shared visibility, private isolation, proposal governance, and membership removal.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:7:**Status:** done
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:11:- [x] Fixed event or required-departure notifications provide a direct action at the appropriate time.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:12:- [x] Low-priority notifications are batched and do not interrupt Active Focus.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:13:- [x] A plan that no longer fits triggers neutral wording and a direct Rebuild my day action.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:14:- [x] Repeated dismissal reduces equivalent future reminders without hiding consequential conflicts.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:15:- [x] Notification source, reason, target, delivery, action, dismissal, and expiry remain inspectable.
+docs/planning/trekie-v1/issues/30-calendar-replanning-notifications.md:16:- [x] An end-to-end test proves delivery timing, Focus suppression, action, dismissal learning, and replan entry.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:7:**Status:** done
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:11:- [x] Below the mobile breakpoint, Capture, Today, Focus preparation, Active Focus, Blocked, Session completion, Resume, and Replan remain fully operable.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:12:- [x] Desktop side panels become labeled full-height sheets and retain safe dismissal and return behavior.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:13:- [x] Complex Project architecture and Reviews use simplified mobile sequences rather than compressed grids.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:14:- [x] A member can inspect and approve or reject an Agent Inbox proposal without exposing additional private context.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:15:- [x] Touch targets meet the documented minimum and orientation remains clear across navigation and return.
+docs/planning/trekie-v1/issues/39-mobile-continuity-loop.md:16:- [x] A mobile end-to-end test executes Capture through Resume plus one Replan and one Agent Inbox decision.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:7:**Status:** done
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:11:- [x] Members can create and inspect shared Questions, Decisions, Dependencies, Tasks, assignments, and Activity with actor provenance.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:12:- [x] Assignment, commitment, deadline, priority, and protected shared-state changes require approval from the appropriate affected member or members.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:13:- [x] A shared proposal never exposes the proposing member’s private capacity, Today ranking, Focus notes, or private evidence.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:14:- [x] Concurrent consequential edits show both versions and require explicit resolution instead of last-write-wins overwrite.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:15:- [x] Removing or rejecting a shared proposal leaves accepted state unchanged and preserves the audit trail.
+docs/planning/trekie-v1/issues/32-shared-commitments-private-boundary.md:16:- [x] A two-account end-to-end test proves assignment proposal, approval, rejection, conflict resolution, and private isolation.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:7:**Status:** done
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:11:- [x] Future items require kind, title, description, agent priority, rationale, expected value, consequence if ignored, urgency, effort, and confidence.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:12:- [x] Agent priority remains visibly agent-reported evidence and is never copied directly into accepted Task or Project priority.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:13:- [x] Trekie can dismiss duplicates or irrelevant items, preserve evidence, create drafts, notify the appropriate member, or present an editable proposal.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:14:- [x] Task completion, cancellation, priority, deadline, assignment, Decision, active Project creation, and Project status changes require human approval.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:15:- [x] Rejection leaves accepted state unchanged; acceptance and reversal preserve Report provenance and proposal history.
+docs/planning/trekie-v1/issues/35-agent-future-items-governed-proposals.md:16:- [x] An end-to-end test covers one ignored item, one draft, one notification, one rejected proposal, and one accepted then reversed proposal.

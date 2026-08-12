@@ -1,0 +1,119 @@
+[WebServer] @trekie/api dev $ bun --watch src/index.ts
+[WebServer] │ Trekie API listening on http://localhost:3518
+[WebServer] └─ Running...
+[WebServer]
+
+[WebServer] (node:965089) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer]
+[WebServer]   VITE v7.3.6  ready in 813 ms
+[WebServer]
+
+[WebServer]   ➜  Local:   http://localhost:3517/
+[WebServer]   ➜  Network: use --host to expose
+
+
+Running 96 tests using 1 worker
+
+(node:965244) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/96] [chromium] › e2e/accessibility-continuity.spec.ts:115:1 › keyboard users can operate the continuity loop and receive state announcements
+[2/96] [chromium] › e2e/accessibility-continuity.spec.ts:182:1 › reduced motion removes transition duration while preserving the real surface
+[3/96] [chromium] › e2e/accessibility-continuity.spec.ts:208:1 › synchronization errors announce recovery without losing the draft
+[4/96] [chromium] › e2e/agent-future-items.spec.ts:167:1 › governs ignored, drafted, notified, rejected, accepted, and reversed future items
+[5/96] [chromium] › e2e/agent-report-continuity.spec.ts:156:1 › keeps agent intake receipt-only while privately correlating, appending Activity, and recovering Unmatched work
+[6/96] [chromium] › e2e/agents-mcp.spec.ts:144:1 › pairs a real local client, accepts one receipt-only Work Report, and revokes it
+[7/96] [chromium] › e2e/ai-activity.spec.ts:51:1 › inspects AI activity, governs a suggestion, reverses an accepted change, and narrows future scope
+[8/96] [chromium] › e2e/blocked.spec.ts:112:1 › blocked journey: report blocker, classify, use intervention, resume active
+[9/96] [chromium] › e2e/blocked.spec.ts:151:1 › blocked journey: end session as blocked opens closing with result preselected
+[10/96] [chromium] › e2e/blocked.spec.ts:180:1 › blocked session state persists across reload
+[11/96] [chromium] › e2e/calendar-constraints-routines.spec.ts:75:1 › manual calendar constraints and routines produce an honest movable plan
+[12/96] [chromium] › e2e/calendar-replanning-notifications.spec.ts:138:1 › calendar and replanning notifications deliver, suppress, act, and learn
+[13/96] [chromium] › e2e/capture-provenance.spec.ts:61:1 › all multiformat captures retain original provenance and extraction state
+[14/96] [chromium] › e2e/capture-provenance.spec.ts:115:1 › Project conversion keeps a visible link to the original media Capture
+[15/96] [chromium] › e2e/capture.spec.ts:58:1 › a new user reaches a purposeful Today empty state with Capture available
+[16/96] [chromium] › e2e/capture.spec.ts:75:1 › the root path sends a signed-out visitor to sign-up, not into the product
+[17/96] [chromium] › e2e/capture.spec.ts:86:1 › a captured thought persists verbatim across a reload, exactly once
+[18/96] [chromium] › e2e/capture.spec.ts:106:1 › capture preserves the original wording, including internal line breaks
+[19/96] [chromium] › e2e/capture.spec.ts:122:1 › an empty capture is refused with a recovery action and creates nothing
+[20/96] [chromium] › e2e/capture.spec.ts:141:1 › a failed save keeps the typed text and offers a retry that works
+[21/96] [chromium] › e2e/capture.spec.ts:178:1 › one workspace never discloses another workspace's captures
+[22/96] [chromium] › e2e/capture.spec.ts:204:1 › a signed-out visitor cannot open Today
+[23/96] [chromium] › e2e/commercial.spec.ts:27:1 › trial expiry, safe checkout retry, return, and cancellation preserve Focus
+[24/96] [chromium] › e2e/complete-real-workday.spec.ts:65:1 › onboarding to next Focus preserves a real workday across the continuity loop
+[25/96] [chromium] › e2e/completion.spec.ts:66:1 › validates, completes, and reloads a Project final record with an Artifact
+[26/96] [chromium] › e2e/daily-review.spec.ts:63:1 › Daily Review records decisions, resumes, and closes with an editable tomorrow proposal
+[27/96] [chromium] › e2e/data-management.spec.ts:51:1 › exports shared attribution without private leakage and keeps deletion recoverable
+[28/96] [chromium] › e2e/dependencies.spec.ts:144:1 › a Dependency marks affected work honestly, proposes unblocking on resolve, and acceptance persists
+[29/96] [chromium] › e2e/dependencies.spec.ts:232:1 › cancelling and reopening a Dependency preserves history and relationships
+[30/96] [chromium] › e2e/focus.spec.ts:106:1 › the full Focus continuity loop persists and resumes with the fixture
+[31/96] [chromium] › e2e/focus.spec.ts:197:1 › the Project current state reflects the accepted close without completing it
+[32/96] [chromium] › e2e/goals-areas.spec.ts:53:1 › creates hierarchy, links a Project, derives evidence, isolates Today, and preserves work on lifecycle changes
+[33/96] [chromium] › e2e/goals-areas.spec.ts:144:1 › keeps hierarchy empty, missing, and validation recovery states inspectable
+[34/96] [chromium] › e2e/inbox-processing.spec.ts:142:1 › governed Inbox processing: suggestion, override, promotion approval, batch, archive, and recoverable delete
+[35/96] [chromium] › e2e/inbox-processing.spec.ts:367:1 › a manual destination is available when the suggestion is ignored, and a batch with an activation needs its trade-off approval
+[36/96] [chromium] › e2e/inbox.spec.ts:45:1 › a Project suggestion shows its attention trade-off before activation
+[37/96] [chromium] › e2e/inbox.spec.ts:72:1 › a user can replace a suggestion before confirming it
+[38/96] [chromium] › e2e/inbox.spec.ts:95:1 › batch processing keeps edits explicit and archive remains recoverable
+[39/96] [chromium] › e2e/inbox.spec.ts:141:1 › soft-deleted captures can be restored without losing their wording
+[40/96] [chromium] › e2e/inbox.spec.ts:162:1 › a batch shows the attention trade-off for an untouched Project suggestion
+[41/96] [chromium] › e2e/mobile-continuity.spec.ts:98:1 › mobile navigation has five primary actions and safe full-height sheets
+[42/96] [chromium] › e2e/mobile-continuity.spec.ts:139:1 › mobile continuity carries a blocked Focus through close, Resume, and Replan
+[43/96] [chromium] › e2e/mobile-continuity.spec.ts:349:1 › mobile Agent Inbox keeps agent context private while recording a proposal rejection
+[44/96] [chromium] › e2e/notes-files.spec.ts:148:1 › linked Notes and files show source and origin, unlink never deletes them, and unavailable files stay recoverable
+[45/96] [chromium] › e2e/notes-files.spec.ts:240:1 › the Resume view shows linked Notes and files with source and origin
+[46/96] [chromium] › e2e/notes-integrity.spec.ts:27:1 › mixed-integrity Note content survives reload and conversions retain backlinks
+[47/96] [chromium] › e2e/onboarding-import.spec.ts:44:1 › imports existing Notes into Inbox, then preserves integrity through explicit routing
+[48/96] [chromium] › e2e/onboarding-import.spec.ts:91:1 › partial import preserves failed rows and allows safe continuation
+[49/96] [chromium] › e2e/onboarding.spec.ts:27:1 › real work becomes a realistic plan and an active ten-minute Focus
+[50/96] [chromium] › e2e/onboarding.spec.ts:99:1 › empty and error input can recover, then resume with saved work
+[51/96] [chromium] › e2e/onboarding.spec.ts:121:1 › skip keeps Today usable and onboarding can be resumed
+[52/96] [chromium] › e2e/onboarding.spec.ts:135:1 › onboarding answers stay private to their owning workspace
+[53/96] [chromium] › e2e/pause.spec.ts:110:1 › pause journey: write notes, pause, verify paused screen, resume, verify back to active
+[54/96] [chromium] › e2e/pause.spec.ts:155:1 › paused state persists across reload
+[55/96] [chromium] › e2e/pause.spec.ts:181:1 › capture interruption from Active Focus opens dialog without leaving the session
+[56/96] [chromium] › e2e/pause.spec.ts:215:1 › finish from paused screen opens closing
+[57/96] [chromium] › e2e/progress.spec.ts:82:1 › keeps Artifacts first, explains allowed XP, changes Momentum, and links Skill evidence
+[58/96] [chromium] › e2e/project-review.spec.ts:53:1 › Project Review explicitly continues, pauses, and ends with continuity data
+[59/96] [chromium] › e2e/projects.spec.ts:116:1 › a Capture becomes a Project with its original wording preserved, and survives a reload
+[60/96] [chromium] › e2e/projects.spec.ts:167:1 › the routed Capture leaves the Inbox and the Projects list shows the new Project
+[61/96] [chromium] › e2e/projects.spec.ts:197:1 › an Active Project without a next action is refused with an honest alternative
+[62/96] [chromium] › e2e/projects.spec.ts:244:1 › an unknown Project id shows a not-found state, never a foreign Project
+[63/96] [chromium] › e2e/questions.spec.ts:145:1 › an open Question is answered by a Decision that preserves both records, and both survive a reload
+[64/96] [chromium] › e2e/questions.spec.ts:211:1 › reversing a Decision creates a linked record and never rewrites the prior one
+[65/96] [chromium] › e2e/recovery-today.spec.ts:60:1 › return state reduces commitments and resumes one small Focus action
+[66/96] [chromium] › e2e/replan.spec.ts:250:1 › rebuild → accept revision supersedes prior plan and shows history
+[67/96] [chromium] › e2e/replan.spec.ts:310:1 › rebuild → keep previous plan leaves accepted plan unchanged
+[68/96] [chromium] › e2e/replan.spec.ts:351:1 › no silent mutation: accepted plan view shows old plan while proposal is pending
+[69/96] [chromium] › e2e/replan.spec.ts:385:1 › superseded plans persist as history after acceptance
+[70/96] [chromium] › e2e/replan.spec.ts:426:1 › rebuild with keep main outcome preserves the same project
+[71/96] [chromium] › e2e/replan.spec.ts:469:1 › manual fallback proposal remains accept-capable without claiming AI success
+[72/96] [chromium] › e2e/replan.spec.ts:504:1 › explainable plan supports overrides, rejection, stale prevention, acceptance, and Undo
+[73/96] [chromium] › e2e/shared-agent-report.spec.ts:207:1 › shares correlated agent work with provenance, private isolation, approval governance, and revocation
+[74/96] [chromium] › e2e/shared-commitments.spec.ts:106:1 › two-account shared commitment proposals preserve private state and resolve conflicts explicitly
+[75/96] [chromium] › e2e/shared-project.spec.ts:80:1 › two members accept, synchronize, isolate private work, and revoke a shared Project
+[76/96] [chromium] › e2e/tasks.spec.ts:124:1 › Task lifecycle with next-action invariant and activity log
+[77/96] [chromium] › e2e/tasks.spec.ts:223:1 › Tasks can be assigned to workstreams and appear grouped
+[78/96] [chromium] › e2e/tasks.spec.ts:254:1 › Work tab shows purposeful empty state when no tasks exist
+[79/96] [chromium] › e2e/tasks.spec.ts:276:1 › unknown project id shows not-found, never a foreign project
+[80/96] [chromium] › e2e/ticket-37-security.spec.ts:77:1 › rejects unsafe agent submissions, audits every denial, and keeps the real boundary receipt-only
+[81/96] [chromium] › e2e/ticket-38-idempotent-work-report-retry.spec.ts:118:1 › queues a timed-out report, cancels one owner-scoped item, and delivers the other exactly once after restart
+[82/96] [chromium] › e2e/ticket-39-visual.spec.ts:25:1 › Ticket 39 visual QA captures mobile sheets and responsive shell breakpoints
+[83/96] [chromium] › e2e/ticket-40-visual.spec.ts:57:1 › Ticket 40 visual QA captures the continuity surfaces at responsive widths
+[84/96] [chromium] › e2e/ticket-41-offline-continuity.spec.ts:92:1 › offline Focus, interruption Capture, and close reconnect once and return
+[85/96] [chromium] › e2e/ticket-41-offline-continuity.spec.ts:164:1 › a failed reconnect remains visible and recovers through an explicit retry
+[86/96] [chromium] › e2e/ticket-41-offline-continuity.spec.ts:191:1 › a stale offline Focus transition is rejected with scope and server version
+[87/96] [chromium] › e2e/ticket-41-offline-continuity.spec.ts:223:1 › two devices show both Note versions and require explicit conflict resolution
+[88/96] [chromium] › e2e/ticket-41-visual.spec.ts:41:1 › Ticket 41 visual QA captures offline recovery at responsive widths
+[89/96] [chromium] › e2e/ticket-41-visual.spec.ts:67:1 › Ticket 41 visual QA captures explicit conflict resolution
+[90/96] [chromium] › e2e/today-plan.spec.ts:94:1 › a realistic plan is proposed with a reason, accepted, and survives a reload
+[91/96] [chromium] › e2e/today-plan.spec.ts:144:1 › leaving without acceptance changes nothing — the accepted plan stays
+[92/96] [chromium] › e2e/today-plan.spec.ts:178:1 › accepting a new proposal supersedes the prior accepted plan
+[93/96] [chromium] › e2e/today-plan.spec.ts:213:1 › a pending proposal survives a reload as a proposal and can be discarded
+[94/96] [chromium] › e2e/today-plan.spec.ts:252:1 › build today is honest when no Project has an executable next action
+[95/96] [chromium] › e2e/topic-search.spec.ts:93:1 › search, Topics, contextual resurfacing, omission, and dismissal work through the UI
+[96/96] [chromium] › e2e/weekly-review.spec.ts:38:1 › Weekly Review processes work, resumes, governs Projects, plans, and commits one experiment
+  96 passed (9.6m)

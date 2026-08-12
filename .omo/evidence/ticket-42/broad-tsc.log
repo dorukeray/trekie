@@ -1,0 +1,38 @@
+e2e/agent-future-items.spec.ts(71,42): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agent-future-items.spec.ts(73,31): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agent-future-items.spec.ts(74,32): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agent-report-continuity.spec.ts(71,42): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agent-report-continuity.spec.ts(73,31): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agent-report-continuity.spec.ts(74,32): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agents-mcp.spec.ts(61,42): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agents-mcp.spec.ts(63,31): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/agents-mcp.spec.ts(64,32): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/mobile-continuity.spec.ts(253,42): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/mobile-continuity.spec.ts(255,31): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/mobile-continuity.spec.ts(256,32): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/shared-agent-report.spec.ts(117,42): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/shared-agent-report.spec.ts(119,29): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/shared-agent-report.spec.ts(120,30): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/ticket-37-security-support.ts(102,50): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/ticket-37-security-support.ts(104,29): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/ticket-37-security-support.ts(105,30): error TS2345: Argument of type 'string | number | null' is not assignable to parameter of type 'string | number'.
+  Type 'null' is not assignable to type 'string | number'.
+e2e/weekly-review.spec.ts(21,91): error TS2551: Property 'click' does not exist on type 'HTMLElement | SVGElement'. Did you mean 'onclick'?
+  Property 'click' does not exist on type 'SVGElement'.

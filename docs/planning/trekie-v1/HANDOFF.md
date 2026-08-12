@@ -1131,5 +1131,48 @@ Evidence: `.omo/evidence/ticket-41/work-report.json`; acceptance matrix:
 ### Current frontier after 41
 
 All predecessor tickets listed by Ticket 42, including Ticket 41, are now
-`done`. Ticket 42 is the next specified frontier and is unblocked; its issue
-remains `ready-for-agent` until assigned.
+`done`. Ticket 42 was the next specified frontier and is completed in the
+record below.
+
+## Ticket 42 completion record
+
+Ticket 42 is complete. The final real-workday grill now has a canonical
+real-browser seam over the durable V1 slices: a new workspace completes the
+Trekie fixture from onboarding and Capture through Project, Today, Focus,
+blocked intervention, session close, reload-backed Resume, replanned Today,
+explicit proposal acceptance, and the Resume → Prepare next Focus handoff.
+The seam proves the accepted plan remains unchanged while a consequential
+replan waits for approval, and it captures the final responsive handoff at
+375, 768, and 1280 CSS pixels without horizontal overflow.
+
+### Gates
+
+- All 18 Ticket 42 blockers (12, 19, 21, 22, 24, 26, 27, 28, 29, 30, 32,
+  35, 36, 37, 38, 39, 40, and 41) were verified `done` with complete
+  checklists before implementation.
+- The focused Ticket 42 real-surface journey passed 1/1. Full API Vitest
+  passed 39 files and 430/430 tests; API/web package typechecks passed; the
+  production build passed; schema generation reported no changes; and the
+  Postgres migration completed successfully.
+- The final full Playwright run passed 96/96 with `--retries=2`, including
+  the predecessor coverage for mobile, accessibility, offline/stale/conflict,
+  commercial, privacy, shared work, and agent reporting. Isolated retries of
+  the intermittent existing Questions, shared Agent Report, and shared
+  Commitments scenarios passed; no unrelated source was changed.
+- Fresh responsive captures passed no-horizontal-overflow assertions and
+  direct inspection. Direct Standards/Spec review found no blocking findings;
+  the unavailable native independent reviewer limitation is recorded in the
+  evidence packet. The broad root E2E TypeScript diagnostic remains a
+  pre-existing follow-up outside this ticket.
+
+Evidence: [`docs/evidence/ticket-42-work-report.json`](../../evidence/ticket-42-work-report.json);
+acceptance matrix: `.omo/evidence/ticket-42/acceptance-matrix.md`; focused
+journey: [`e2e/complete-real-workday.spec.ts`](../../../e2e/complete-real-workday.spec.ts);
+visual QA: `.omo/evidence/ticket-42/visual-qa.md`; review:
+`.omo/evidence/ticket-42/code-review.md`.
+
+### Current frontier after 42
+
+All 42 specified V1 tickets are `done`. No later ticket is currently present
+in the planning frontier; any future work must be explicitly specified and
+recalculated from its blockers before assignment.

@@ -1,0 +1,24 @@
+[WebServer] @trekie/api dev $ bun --watch src/index.ts
+[WebServer] │ Trekie API listening on http://localhost:3518
+[WebServer] └─ Running...
+[WebServer]
+
+[WebServer] (node:822213) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer]
+[WebServer]   VITE v7.3.6  ready in 531 ms
+[WebServer]
+
+[WebServer]   ➜  Local:   http://localhost:3517/
+[WebServer]   ➜  Network: use --host to expose
+
+
+Running 1 test using 1 worker
+
+(node:822298) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [chromium] › e2e/complete-real-workday.spec.ts:65:1 › onboarding to next Focus preserves a real workday across the continuity loop
+  1 passed (12.3s)
