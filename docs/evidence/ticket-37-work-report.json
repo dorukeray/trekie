@@ -43,50 +43,50 @@
       "method": "test",
       "result": "passed",
       "command": "bun run --filter @trekie/api test -- src/mcp/http.test.ts src/mcp/security.test.ts src/mcp/protocol.test.ts src/domain/agent-work-report.test.ts src/domain/agent-report-continuity.test.ts",
-      "summary": "The focused Ticket 37 domain, protocol, and transport suite passed 5 files and 26 tests; the follow-up localhost-Origin compatibility check passed 9 transport/protocol tests.",
-      "evidence_refs": [".omo/evidence/ticket-37/focused-final.txt", ".omo/evidence/ticket-37/focused-origin-fix.txt"]
+      "summary": "The final focused Ticket 37 domain, protocol, and transport suite passed 5 files and 27 tests; the follow-up localhost-Origin compatibility check passed 9 transport/protocol tests.",
+      "evidence_refs": [".omo/evidence/ticket-37/focused-final-response-data.txt", ".omo/evidence/ticket-37/focused-origin-fix.txt"]
     },
     {
       "method": "test",
       "result": "passed",
       "command": "bun run test:e2e -- e2e/ticket-37-security.spec.ts",
       "summary": "The final real paired Settings journey passed all unsafe-content, malformed-schema, version, credential, grant, adversarial, audit, localhost HTTP, receipt-only, and responsive capture assertions.",
-      "evidence_refs": [".omo/evidence/ticket-37/ticket-37-e2e-origin-fix.txt", ".omo/evidence/ticket-37/acceptance-matrix.md"]
+      "evidence_refs": [".omo/evidence/ticket-37/ticket-37-e2e-final-response-data.txt", ".omo/evidence/ticket-37/acceptance-matrix.md"]
     },
     {
       "method": "test",
       "result": "passed",
       "command": "bun run test",
-      "summary": "Full API Vitest regression passed: 36 files and 419 tests.",
-      "evidence_refs": [".omo/evidence/ticket-37/full-vitest.txt"]
+      "summary": "Final full API Vitest regression passed: 36 files and 420 tests.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-vitest-final.txt"]
     },
     {
       "method": "test",
       "result": "passed",
       "command": "bun run test:e2e",
       "summary": "Full real-browser regression passed: 80 Playwright tests, including Ticket 37.",
-      "evidence_refs": [".omo/evidence/ticket-37/full-playwright.txt"]
+      "evidence_refs": [".omo/evidence/ticket-37/full-playwright-final.txt"]
     },
     {
       "method": "typecheck",
       "result": "passed",
       "command": "bun run typecheck; bun run --filter @trekie/api typecheck",
       "summary": "API and web TypeScript checks passed, including the final transport-origin fix.",
-      "evidence_refs": [".omo/evidence/ticket-37/full-typecheck.txt", ".omo/evidence/ticket-37/typecheck-origin-fix.txt"]
+      "evidence_refs": [".omo/evidence/ticket-37/full-typecheck-final.txt", ".omo/evidence/ticket-37/typecheck-final-response-data.txt"]
     },
     {
       "method": "other",
       "result": "passed",
       "command": "bun run db:generate; bun run db:migrate",
       "summary": "Drizzle reported no schema changes and migrations applied successfully; Ticket 37 reused the durable audit/connection state from prior tickets.",
-      "evidence_refs": [".omo/evidence/ticket-37/db-generate.txt", ".omo/evidence/ticket-37/db-migrate.txt"]
+      "evidence_refs": [".omo/evidence/ticket-37/db-generate-final.txt", ".omo/evidence/ticket-37/db-migrate-final.txt"]
     },
     {
       "method": "build",
       "result": "passed",
       "command": "bun run build",
       "summary": "API and web production builds passed; the existing non-fatal Vite large-chunk warning remains.",
-      "evidence_refs": [".omo/evidence/ticket-37/full-build.txt"]
+      "evidence_refs": [".omo/evidence/ticket-37/full-build-final.txt"]
     },
     {
       "method": "manual",
@@ -100,7 +100,7 @@
       "result": "passed",
       "command": "Visual and DOM dual-oracle inspection after bun run test:e2e -- e2e/ticket-37-security.spec.ts",
       "summary": "Authenticated Agents & MCP Settings captures remained legible and responsive at 1280px and 375px; Playwright also verified accessible regions, statuses, denial records, and controls.",
-      "evidence_refs": [".omo/evidence/ticket-37/visual-qa.md", ".omo/evidence/ticket-37/agent-settings-1280.png", ".omo/evidence/ticket-37/agent-settings-375.png", ".omo/evidence/ticket-37/manual-verification.md", ".omo/evidence/ticket-37/ticket-37-e2e-origin-fix.txt"]
+      "evidence_refs": [".omo/evidence/ticket-37/visual-qa.md", ".omo/evidence/ticket-37/agent-settings-1280.png", ".omo/evidence/ticket-37/agent-settings-375.png", ".omo/evidence/ticket-37/manual-verification.md", ".omo/evidence/ticket-37/ticket-37-e2e-final-response-data.txt"]
     },
     {
       "method": "review",

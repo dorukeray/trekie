@@ -29,18 +29,21 @@ export class AgentSubmissionError extends Error {
   readonly code: 'unauthorized' | 'forbidden' | 'invalid_argument' | 'unavailable'
   readonly category: string
   readonly field: string | null
+  readonly supported: readonly string[] | null
 
   constructor(input: {
     code: AgentSubmissionError['code']
     category: string
     message: string
     field?: string | null
+    supported?: readonly string[]
   }) {
     super(input.message)
     this.name = 'AgentSubmissionError'
     this.code = input.code
     this.category = input.category
     this.field = input.field ?? null
+    this.supported = input.supported ?? null
   }
 }
 
@@ -182,6 +185,7 @@ export async function deny(input: {
   readonly field?: string | null
   readonly reason: string
   readonly metadata?: Readonly<Record<string, unknown>>
+  readonly supported?: readonly string[]
 }): Promise<never> {
   await recordAudit({
     ownerId: input.connection?.ownerId,
@@ -196,6 +200,7 @@ export async function deny(input: {
     category: input.category,
     message: input.message,
     field: input.field,
+    supported: input.supported,
   })
 }
 

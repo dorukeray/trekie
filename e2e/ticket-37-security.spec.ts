@@ -109,7 +109,7 @@ test('rejects unsafe agent submissions, audits every denial, and keeps the real 
 
     const unsupported = await call(client, reportBody(), { 'trekie/work-report-format': 'trekie.work-report/2' })
     expect(unsupported).toMatchObject({
-      error: { code: -32001, data: { category: 'version', field: 'format' } },
+      error: { code: -32001, data: { category: 'version', field: 'format', supported: ['trekie.work-report/1'] } },
     })
     expect(JSON.stringify(unsupported)).not.toContain('trekie.work-report/2')
     expect(JSON.stringify(unsupported)).toContain('trekie.work-report/1')

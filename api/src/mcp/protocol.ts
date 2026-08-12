@@ -339,6 +339,7 @@ export function createMcpSession(input: Readonly<{
             {
               category: cause.category,
               ...(cause.field ? { field: cause.field } : {}),
+              ...(cause.supported ? { supported: cause.supported } : {}),
             },
           )
         }

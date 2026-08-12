@@ -937,8 +937,8 @@ Tickets 33 and 34.
 
 ### Gates
 
-- Ticket 37 focused coverage: 5 API test files and 26/26 tests; full API
-  Vitest: 36 files and 419/419 tests.
+- Ticket 37 focused coverage: 5 API test files and 27/27 tests; full API
+  Vitest: 36 files and 420/420 tests.
 - Focused Ticket 37 real-surface E2E: 1/1; final full Playwright E2E: 80/80.
   The journey covers every denial category, audit reasons, no-state-leakage,
   stdio, optional HTTP, Settings status persistence, and responsive captures.

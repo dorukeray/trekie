@@ -54,6 +54,10 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isJsonRpcResponse(value: unknown): value is JsonRpcResponse {
+  return isRecord(value) && value.jsonrpc === '2.0' && 'id' in value
+}
+
 export function reportBody(): Record<string, unknown> {
   return {
     summary: 'Verified a local Work Report boundary without changing Trekie state.',
@@ -91,7 +95,9 @@ export class LocalMcpClient {
         const line = this.buffer.slice(0, newline).trim()
         this.buffer = this.buffer.slice(newline + 1)
         if (!line) continue
-        const response: JsonRpcResponse = JSON.parse(line)
+        const parsed: unknown = JSON.parse(line)
+        if (!isJsonRpcResponse(parsed)) throw new Error('Local MCP returned an invalid JSON-RPC response.')
+        const response = parsed
         const resolveResponse = this.pending.get(response.id)
         if (!resolveResponse) continue
         this.pending.delete(response.id)
