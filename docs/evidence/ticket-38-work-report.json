@@ -1,0 +1,162 @@
+{
+  "summary": "Implemented Ticket 38 idempotent Work Report retry with encrypted local queue persistence, owner cancellation, exactly-once delivery, and internal interpretation retry.",
+  "work_kinds": ["implementation", "bug_fix", "security", "review", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added an AES-256-GCM encrypted, restart-safe local Work Report queue with atomic files, stable key deduplication, claim/retry transitions, restrictive permissions, and path-safe queue identifiers.",
+      "kind": "security",
+      "affected_refs": ["api/src/mcp/queue-crypto.ts", "api/src/mcp/queue-model.ts", "api/src/mcp/queue.ts", "api/src/domain/agent-report-queue.ts"],
+      "user_visible_effect": "Temporary MCP intake failures retain a recoverable Work Report locally without exposing its body or credential in plaintext."
+    },
+    {
+      "summary": "Connected queued delivery to the receipt-only intake boundary and preserved the original key and source metadata while retaining the database unique constraint as the exactly-once boundary.",
+      "kind": "behavior",
+      "affected_refs": ["api/src/mcp/intake.ts", "api/src/db/schema.ts", "api/drizzle/0037_sleepy_rocket_raccoon.sql"],
+      "user_visible_effect": "Retrying a queued or duplicate submission returns the same durable Report ID and never creates a second Report."
+    },
+    {
+      "summary": "Added owner-scoped queue inspection/cancellation in Agents & MCP and per-report internal interpretation retry with append-only audit events.",
+      "kind": "interface",
+      "affected_refs": ["api/src/trpc/agent-report-queue-governance.ts", "api/src/trpc/routers/agent-mcp.ts", "api/src/trpc/agent-report-continuity-view.ts", "api/src/trpc/agent-report-continuity-operations.ts", "web/src/components/agent-report-queue.tsx", "web/src/components/agent-mcp.tsx", "web/src/components/agent-inbox.tsx"],
+      "user_visible_effect": "Owners can cancel pending queued Reports; accepted Reports remain inspectable while private interpretation retries."
+    },
+    {
+      "summary": "Added TDD seams, real stdio/browser E2E coverage, responsive captures, acceptance matrix, and review artifacts.",
+      "kind": "verification",
+      "affected_refs": ["api/src/mcp/queue.test.ts", "api/src/domain/agent-report-queue.test.ts", "e2e/ticket-38-idempotent-work-report-retry.spec.ts", ".omo/evidence/ticket-38/acceptance-matrix.md"],
+      "user_visible_effect": "The timeout, restart, duplicate, cancellation, privacy, delayed interpretation, and exactly-once paths are verified through the real surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "The local queue encrypts the complete retry payload with AES-256-GCM using the configured MCP queue key, while owner-facing views expose only safe metadata and never credentials.",
+      "rationale": "M08 requires temporary-unavailability recovery without leaking Work Report content or credentials at rest or across the privacy boundary.",
+      "alternatives": ["Return a retryable error without local persistence", "Persist plaintext queue files"],
+      "consequences": "A process restart can recover the original bridge operation, while the owning member can inspect only the safe queue summary through Trekie.",
+      "reversal_conditions": "Revisit only with an explicit storage/threat-model decision for a replacement secure queue."
+    },
+    {
+      "statement": "Queue delivery claims items with a revision transition, reuses the original idempotency key and source metadata, and relies on the existing connection/key unique index for exactly-once durable intake.",
+      "rationale": "Retries may race or repeat after a timeout; immutable durable state must win over transport-level assumptions.",
+      "alternatives": ["Delete the queue before database acceptance", "Create a new key for each retry"],
+      "consequences": "A successful delivery removes its queue file and a repeated call gets the original receipt; a failed claim returns to pending.",
+      "reversal_conditions": "Revisit only if the receipt protocol gains an explicit queue receipt state."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/agent-report-queue.test.ts api/src/mcp/queue.test.ts --reporter=verbose",
+      "summary": "Focused queue/domain tests passed: 2 files and 6 tests, including red-to-green transition behavior, encryption, restart, permissions, and path-safe IDs.",
+      "evidence_refs": [".omo/evidence/ticket-38/focused-queue-vitest.log", ".omo/evidence/ticket-38/focused-tests.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-38-idempotent-work-report-retry.spec.ts --reporter=list",
+      "summary": "The real Settings + stdio + database journey passed 1/1 and recorded timeout, duplicate, restart, cancellation, privacy, audit, delayed interpretation, and exactly-once observations.",
+      "evidence_refs": [".omo/evidence/ticket-38/e2e-idempotent-retry.json", ".omo/evidence/ticket-38/acceptance-matrix.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest regression passed: 38 files and 426 tests.",
+      "evidence_refs": [".omo/evidence/ticket-38/full-vitest.log"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full real-browser regression passed: 81 Playwright tests.",
+      "evidence_refs": [".omo/evidence/ticket-38/full-playwright.log"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after final queue hardening.",
+      "evidence_refs": [".omo/evidence/ticket-38/typecheck.log"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "Migration 0037 applied successfully for queue cancellation and interpretation-failure audit event types.",
+      "evidence_refs": ["api/drizzle/0037_sleepy_rocket_raccoon.sql", ".omo/evidence/ticket-38/db-generate.log", ".omo/evidence/ticket-38/db-migrate.log"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed. The existing non-fatal Vite large-chunk warning remains.",
+      "evidence_refs": [".omo/evidence/ticket-38/build.log"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Fresh Playwright captures at 1280, 768, and 375 CSS-pixel widths; file/identify checks; direct inspection",
+      "summary": "The live Agents & MCP queue UI is a token-driven DOM surface with readable status text and responsive queue cards at all required widths.",
+      "evidence_refs": [".omo/evidence/ticket-38/visual-qa.md", ".omo/evidence/ticket-38/visual/image-diff-1280.json", ".omo/evidence/ticket-38/visual/image-diff-768.json", ".omo/evidence/ticket-38/visual/image-diff-375.json", ".omo/evidence/ticket-38/visual/agents-mcp-1280.png", ".omo/evidence/ticket-38/visual/agents-mcp-768.png", ".omo/evidence/ticket-38/visual/agents-mcp-375.png"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --cached 190014e --check; standards/spec review against Ticket 38, M08, and M19",
+      "summary": "The staged Ticket 38 scope review found no blocking standards or specification findings; the unavailable native reviewer-subagent surface is recorded explicitly.",
+      "evidence_refs": [".omo/evidence/ticket-38/code-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 38 acceptance matrix",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-38/acceptance-matrix.md",
+      "summary": "Criterion-by-criterion scenario, invocation, observable, and artifact mapping."
+    },
+    {
+      "title": "Ticket 38 retry evidence",
+      "type": "e2e-json",
+      "reference": ".omo/evidence/ticket-38/e2e-idempotent-retry.json",
+      "summary": "Sanitized durable counts, receipt IDs, metadata-preservation result, owner isolation, audit counts, and interpretation statuses."
+    },
+    {
+      "title": "Ticket 38 responsive Agents & MCP captures",
+      "type": "screenshots",
+      "reference": ".omo/evidence/ticket-38/visual/agents-mcp-1280.png; .omo/evidence/ticket-38/visual/agents-mcp-768.png; .omo/evidence/ticket-38/visual/agents-mcp-375.png",
+      "summary": "Fresh real-surface queue captures at desktop, tablet, and narrow mobile widths."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the existing MCP intake module",
+      "description": "The pre-existing intake boundary was already above the strict module-size threshold; Ticket 38 added queue behavior without broad refactoring.",
+      "agent_priority": 2,
+      "priority_rationale": "Smaller intake modules will make later transport and retry changes easier to review.",
+      "expected_value": "Lower review complexity and more focused test seams.",
+      "consequence_if_ignored": "Future MCP changes continue to accumulate in a large boundary module.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "affected_refs": ["api/src/mcp/intake.ts"]
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Split the web production bundle",
+      "description": "Vite continues to report the main minified web chunk above 500 kB.",
+      "agent_priority": 2,
+      "priority_rationale": "This warning predates Ticket 38 and is non-blocking, but matters for constrained initial loads.",
+      "expected_value": "Smaller initial browser payloads.",
+      "consequence_if_ignored": "Initial load can become slower on constrained connections.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "affected_refs": ["web/vite.config.ts", "web/src/main.tsx"]
+    }
+  ]
+}

@@ -21,6 +21,10 @@ import { recoverAgentReport } from '../agent-report-continuity-recovery.ts'
 import { loadAgentCenter } from '../agent-report-continuity-view.ts'
 import { loadSharedProjectAgentReports } from '../agent-report-shared-view.ts'
 import {
+  AgentQueueGovernanceError,
+  cancelQueuedWorkReport,
+} from '../agent-report-queue-governance.ts'
+import {
   acceptFutureItemProposal,
   createFutureItemDraft,
   dismissFutureItem,
@@ -81,8 +85,31 @@ function continuityError(cause: unknown): never {
   throw cause
 }
 
+function queueGovernanceError(cause: unknown): never {
+  if (cause instanceof AgentQueueGovernanceError) {
+    throw new TRPCError({
+      code: cause.code === 'not_found' ? 'NOT_FOUND' : cause.code === 'conflict' ? 'CONFLICT' : 'SERVICE_UNAVAILABLE',
+      message: cause.message,
+    })
+  }
+  throw cause
+}
+
 export const agentMcpRouter = t.router({
   getCenter: protectedProcedure.query(({ ctx }) => loadAgentCenter(ctx.auth.user.id)),
+
+  cancelQueuedReport: protectedProcedure
+    .input(z.object({
+      queueId: z.string().min(1).max(200),
+      expectedRevision: z.number().int().positive(),
+    }).strict())
+    .mutation(async ({ ctx, input }) => {
+      try {
+        return await cancelQueuedWorkReport({ ownerId: ctx.auth.user.id, ...input })
+      } catch (cause) {
+        return queueGovernanceError(cause)
+      }
+    }),
 
   getProjectReports: protectedProcedure
     .input(z.string())

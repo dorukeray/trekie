@@ -959,3 +959,40 @@ visual QA: `.omo/evidence/ticket-37/visual-qa.md`; review:
 
 Tickets 38, 39, 40, and 41 are unblocked. Ticket 42 remains blocked by its
 listed predecessor tickets.
+
+### Ticket 38 completion record
+
+Ticket 38 is complete. Temporary MCP intake failures now persist the validated
+Work Report, original source metadata, credential, and stable idempotency key in
+an AES-256-GCM encrypted local queue with restrictive permissions and atomic
+updates. Queue delivery reuses the same key and the database uniqueness boundary
+returns the original receipt exactly once. Signed-in owners can inspect and
+cancel pending queue items from Agents & MCP; cancellation is owner- and
+revision-checked and audited. Durable Reports remain available when private
+interpretation fails; interpretation retries internally without another agent
+call.
+
+### Gates
+
+- Focused queue/domain coverage: 2 files and 6/6 tests; red-to-green evidence is
+  recorded in `.omo/evidence/ticket-38/focused-tests.md`.
+- Focused Ticket 38 real-surface E2E: 1/1; full Playwright E2E: 81/81. The
+  journey covers timeout, encrypted queue persistence, duplicate delivery,
+  process restart, owner cancellation, privacy isolation, cancellation audit,
+  delayed interpretation, internal retry, and exactly-once intake.
+- Full API Vitest: 38 files and 426/426 tests. API/web typecheck, migration
+  application, and API/web production build passed. The existing non-fatal Vite
+  large-chunk warning remains.
+- Fresh Agents & MCP captures were inspected at 1280/768/375. Evidence and the
+  unavailable native subagent-reviewer limitation are recorded in
+  `.omo/evidence/ticket-38/visual-qa.md` and `.omo/evidence/ticket-38/code-review.md`.
+
+Evidence: `.omo/evidence/ticket-38/acceptance-matrix.md`; focused journey:
+`e2e/ticket-38-idempotent-work-report-retry.spec.ts`; review:
+`.omo/evidence/ticket-38/code-review.md`; visual QA:
+`.omo/evidence/ticket-38/visual-qa.md`.
+
+### Current frontier after 38
+
+Tickets 39, 40, and 41 are unblocked. Ticket 42 remains blocked by its listed
+predecessor tickets.

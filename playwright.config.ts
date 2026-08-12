@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 // Deliberately not 3000/5432: those ports are commonly taken by other dev
 // servers, and reusing a stranger's server silently runs the suite against
@@ -10,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test'
 const WEB_PORT = Number(process.env.E2E_PORT ?? 3517)
 const API_PORT = 3518
 const BASE_URL = `http://localhost:${WEB_PORT}`
+process.env.TREKIE_MCP_QUEUE_DIR ??= join(tmpdir(), `trekie-mcp-e2e-queue-${process.pid}-${randomUUID()}`)
 
 export default defineConfig({
   testDir: './e2e',
@@ -27,7 +31,7 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `TREKIE_TEST_MODE=true bun run --filter @trekie/api dev`,
+      command: `TREKIE_TEST_MODE=true TREKIE_TEST_INTERPRETATION_FAILURE_ONCE=true bun run --filter @trekie/api dev`,
       // Port-based readiness: the API serves no document root, so an HTTP
       // URL check (which requires a 2xx/3xx status) would never pass.
       port: API_PORT,

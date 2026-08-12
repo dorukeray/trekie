@@ -78,11 +78,12 @@ export class LocalMcpClient {
   private buffer = ''
   private nextId = 1
 
-  constructor(credential: string, cwd = REPOSITORY_ROOT) {
+  constructor(credential: string, cwd = REPOSITORY_ROOT, extraEnv: Readonly<Record<string, string>> = {}) {
     this.process = spawn('bun', [STDIO_ENTRY], {
       cwd,
       env: {
         ...process.env,
+        ...extraEnv,
         TREKIE_MCP_CREDENTIAL: credential,
         TREKIE_MCP_CLIENT_VERSION: 'playwright-ticket-37/1',
       },

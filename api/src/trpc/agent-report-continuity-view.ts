@@ -17,6 +17,7 @@ import {
   AGENT_AUTOMATION_RULE_LABELS,
 } from '../domain/agent-report-continuity.ts'
 import type { WorkReportBody } from '../domain/agent-work-report.ts'
+import { WorkReportQueueError, workReportQueue, type QueuedWorkReportView } from '../mcp/queue.ts'
 import { interpretPendingAgentReports } from './agent-report-continuity-operations.ts'
 
 type ProjectView = Readonly<{ id: string; name: string; status: string; revision: number }>
@@ -93,6 +94,9 @@ export type AgentReportInboxItem = Readonly<{
 }>
 
 export type AgentCenterView = Readonly<{
+  queuedReports: readonly QueuedWorkReportView[]
+  queueState: 'available' | 'unavailable'
+  queueError: string | null
   connections: readonly Readonly<{
     id: string
     client: string
@@ -140,6 +144,16 @@ function numericPriority(payload: Readonly<Record<string, unknown>> | null): num
 
 export async function loadAgentCenter(ownerId: string): Promise<AgentCenterView> {
   await interpretPendingAgentReports(ownerId)
+  let queuedReports: readonly QueuedWorkReportView[] = []
+  let queueState: AgentCenterView['queueState'] = 'available'
+  let queueError: string | null = null
+  try {
+    queuedReports = await workReportQueue.listForOwner(ownerId)
+  } catch (cause) {
+    if (!(cause instanceof WorkReportQueueError)) throw cause
+    queueState = 'unavailable'
+    queueError = 'The encrypted local queue could not be inspected. Durable Work Reports remain available; retry the queue check.'
+  }
   const [connections, reports, projectRows, settings, denials] = await Promise.all([
     db.query.agentConnections.findMany({
       where: (row, { eq }) => eq(row.ownerId, ownerId),
@@ -273,6 +287,9 @@ export async function loadAgentCenter(ownerId: string): Promise<AgentCenterView>
     }
   })
   return {
+    queuedReports,
+    queueState,
+    queueError,
     connections: connections.map((connection) => ({ id: connection.id, client: connection.client, device: connection.device, allowedRoots: connection.allowedRepositoryRoots, status: connection.status, credentialFingerprint: connection.credentialFingerprint, issuedAt: connection.issuedAt.toISOString(), expiresAt: connection.expiresAt.toISOString(), revision: connection.revision, lastReceiptAt: iso(connection.lastReceiptAt) })),
     receipts: reportsView.map(({ reportId, status, submittedAt, client, device, repositoryRoot, workspaceRoot, worktree, branch, commit }) => ({ reportId, status, submittedAt, client, device, repositoryRoot, workspaceRoot, worktree, branch, commit })),
     reports: reportsView,

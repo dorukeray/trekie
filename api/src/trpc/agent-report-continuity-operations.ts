@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm'
 import { db } from '../db/client.ts'
 import {
   agentReportCorrelations,
+  agentAuditEvents,
   agentWorkReports,
   projectMemberships,
   projects,
@@ -17,6 +18,7 @@ import { loadEnabledAgentAutomationRules } from './agent-report-continuity-autom
 import { persistReportedFutureItems } from './agent-future-item-persistence.ts'
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
+const simulatedInterpretationFailures = new Set<string>()
 
 async function ownerProjects(tx: Transaction, ownerId: string) {
   const owned = await tx
@@ -80,6 +82,13 @@ async function ownerTasks(
 }
 
 async function processReport(report: typeof agentWorkReports.$inferSelect): Promise<boolean> {
+  const testFailure = process.env.TREKIE_TEST_MODE === 'true' &&
+    process.env.TREKIE_TEST_INTERPRETATION_FAILURE_ONCE === 'true' &&
+    report.body.summary.includes('[trekie-test:interpretation-failure-once]')
+  if (testFailure && !simulatedInterpretationFailures.has(report.id)) {
+    simulatedInterpretationFailures.add(report.id)
+    throw new Error('Simulated transient interpretation failure.')
+  }
   const now = new Date()
   return db.transaction(async (tx) => {
     const [locked] = await tx
@@ -178,6 +187,21 @@ async function processReport(report: typeof agentWorkReports.$inferSelect): Prom
   })
 }
 
+async function recordInterpretationRetry(report: typeof agentWorkReports.$inferSelect): Promise<void> {
+  try {
+    await db.insert(agentAuditEvents).values({
+      ownerId: report.ownerId,
+      reportId: report.id,
+      eventType: 'interpretation_failed',
+      result: 'retrying',
+      reason: 'temporary_interpretation_failure',
+      metadata: { reportRevision: report.revision },
+    })
+  } catch {
+    return
+  }
+}
+
 export async function interpretPendingAgentReports(ownerId: string): Promise<void> {
   const reports = await db
     .select()
@@ -192,5 +216,11 @@ export async function interpretPendingAgentReports(ownerId: string): Promise<voi
     ))
     .orderBy(desc(agentWorkReports.submittedAt), desc(agentWorkReports.id))
     .limit(50)
-  for (const report of reports) await processReport(report)
+  for (const report of reports) {
+    try {
+      await processReport(report)
+    } catch {
+      await recordInterpretationRetry(report)
+    }
+  }
 }

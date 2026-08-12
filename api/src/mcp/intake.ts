@@ -22,8 +22,25 @@ import {
   validateAgentPairing,
   validateWorkReportBody,
 } from '../domain/agent-work-report.ts'
+import {
+  workReportQueue,
+  type QueuedWorkReportRecord,
+  type WorkReportQueueInput,
+} from './queue.ts'
 
 const BRIDGE_VERSION = 'trekie-mcp/1'
+const TEMPORARY_DATABASE_CODES = new Set([
+  '08000',
+  '08001',
+  '08003',
+  '08006',
+  '57P01',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+])
+const simulatedIntakeFailures = new Set<string>()
 
 export class AgentSubmissionError extends Error {
   readonly code: 'unauthorized' | 'forbidden' | 'invalid_argument' | 'unavailable'
@@ -130,7 +147,7 @@ function bridgeMetadata(input: {
     suppliedKey && /^[A-Za-z0-9._:-]{1,200}$/.test(suppliedKey)
       ? suppliedKey
       : deriveWorkReportIdempotencyKey({
-          connectionId: input.connection.id,
+          connectionId: input.connection.credentialFingerprint,
           repositoryRoot: workspaceRoot,
           commit,
           body: input.body,
@@ -265,6 +282,225 @@ export async function authenticateCredential(
   return connection
 }
 
+function errorCode(cause: unknown): string | null {
+  if (!cause || typeof cause !== 'object' || !('code' in cause)) return null
+  const code = cause.code
+  return typeof code === 'string' ? code : null
+}
+
+function isTemporaryIntakeFailure(cause: unknown): boolean {
+  if (cause instanceof AgentSubmissionError) return cause.code === 'unavailable'
+  const code = errorCode(cause)
+  return code !== null && TEMPORARY_DATABASE_CODES.has(code)
+}
+
+async function maybeSimulateTemporaryIntakeFailure(idempotencyKey: string, body: WorkReportBody): Promise<void> {
+  if (process.env.TREKIE_TEST_MODE !== 'true') return
+  const enabled = body.summary.includes('[trekie-test:intake-timeout-once]') ||
+    process.env.TREKIE_TEST_MCP_INTAKE_TIMEOUT_ONCE === 'true' ||
+    process.env.TREKIE_TEST_MCP_INTAKE_UNAVAILABLE_ONCE === 'true'
+  if (!enabled || simulatedIntakeFailures.has(idempotencyKey)) return
+  simulatedIntakeFailures.add(idempotencyKey)
+  const delayMs = Number.parseInt(process.env.TREKIE_TEST_MCP_INTAKE_DELAY_MS ?? '0', 10)
+  if (Number.isFinite(delayMs) && delayMs > 0) await Bun.sleep(Math.min(delayMs, 10_000))
+  throw new AgentSubmissionError({
+    code: 'unavailable',
+    category: 'intake',
+    message: 'The Work Report intake timed out before durable acceptance. It was saved in Trekie’s encrypted local queue; retry with the same idempotency key.',
+  })
+}
+
+async function persistWorkReport(input: Readonly<{
+  connection: AgentConnection
+  body: WorkReportBody
+  metadata: WorkReportSourceMetadata
+  submittedAt: Date
+  now: Date
+}>): Promise<WorkReportReceipt> {
+  await maybeSimulateTemporaryIntakeFailure(input.metadata.idempotencyKey, input.body)
+  return db.transaction(async (tx) => {
+    const reportId = newReportId()
+    const [created] = await tx
+      .insert(agentWorkReports)
+      .values({
+        id: reportId,
+        connectionId: input.connection.id,
+        ownerId: input.connection.ownerId,
+        format: WORK_REPORT_FORMAT,
+        idempotencyKey: input.metadata.idempotencyKey,
+        sourceMetadata: input.metadata,
+        body: input.body,
+        status: 'pending_interpretation',
+        submittedAt: input.submittedAt,
+        createdAt: input.now,
+        updatedAt: input.now,
+      })
+      .onConflictDoNothing({
+        target: [agentWorkReports.connectionId, agentWorkReports.idempotencyKey],
+      })
+      .returning({ id: agentWorkReports.id })
+
+    if (created) {
+      await tx
+        .update(agentConnections)
+        .set({ lastReceiptAt: input.now, updatedAt: input.now })
+        .where(eq(agentConnections.id, input.connection.id))
+      await tx.insert(agentAuditEvents).values({
+        ownerId: input.connection.ownerId,
+        connectionId: input.connection.id,
+        reportId: created.id,
+        eventType: 'receipt_accepted',
+        result: 'accepted',
+        metadata: {
+          format: WORK_REPORT_FORMAT,
+          repositoryRoot: input.metadata.repositoryRoot,
+          branch: input.metadata.branch,
+          commit: input.metadata.commit,
+          timestamp: input.metadata.timestamp,
+          idempotencyKey: input.metadata.idempotencyKey,
+        },
+        createdAt: input.now,
+      })
+      return { accepted: true, report_id: created.id, duplicate: false }
+    }
+
+    const [existing] = await tx
+      .select({ id: agentWorkReports.id })
+      .from(agentWorkReports)
+      .where(
+        and(
+          eq(agentWorkReports.connectionId, input.connection.id),
+          eq(agentWorkReports.idempotencyKey, input.metadata.idempotencyKey),
+        ),
+      )
+      .limit(1)
+    if (!existing) {
+      throw new AgentSubmissionError({
+        code: 'unavailable',
+        category: 'intake',
+        message: 'The Work Report could not be durably accepted. Retry with the same bridge operation.',
+      })
+    }
+    await tx.insert(agentAuditEvents).values({
+      ownerId: input.connection.ownerId,
+      connectionId: input.connection.id,
+      reportId: existing.id,
+      eventType: 'receipt_duplicate',
+      result: 'duplicate',
+      metadata: { idempotencyKey: input.metadata.idempotencyKey },
+      createdAt: input.now,
+    })
+    return { accepted: true, report_id: existing.id, duplicate: true }
+  })
+}
+
+function metadataForQueuedReport(
+  item: QueuedWorkReportRecord,
+  connection: AgentConnection,
+  now: Date,
+): WorkReportSourceMetadata {
+  const fresh = bridgeMetadata({
+    connection,
+    body: item.body,
+    cwd: item.cwd,
+    now,
+    clientVersion: item.clientVersion,
+    idempotencyKey: item.idempotencyKey,
+  })
+  const original = item.sourceMetadata
+  if (
+    original &&
+    original.connectionId === connection.id &&
+    original.ownerId === connection.ownerId &&
+    original.idempotencyKey === item.idempotencyKey
+  ) return original
+  return fresh
+}
+
+async function deliverQueuedReports(input: Readonly<{
+  credential: string
+  connection: AgentConnection
+  currentIdempotencyKey: string
+  now: Date
+}>): Promise<WorkReportReceipt | null> {
+  const queued = await workReportQueue.listForCredential(input.credential)
+  const cancelled = queued.find((item) => item.idempotencyKey === input.currentIdempotencyKey && item.status === 'cancelled')
+  if (cancelled) {
+    throw new AgentSubmissionError({
+      code: 'unavailable',
+      category: 'queue',
+      message: 'This Work Report was cancelled from Trekie’s encrypted local queue. Submit it again with a new idempotency key.',
+    })
+  }
+
+  const claimed = await workReportQueue.claimForCredential(input.credential)
+  for (const item of claimed) {
+    try {
+      const metadata = metadataForQueuedReport(item, input.connection, input.now)
+      const receipt = await persistWorkReport({
+        connection: input.connection,
+        body: item.body,
+        metadata,
+        submittedAt: new Date(item.queuedAt),
+        now: input.now,
+      })
+      await workReportQueue.complete(item)
+      if (item.idempotencyKey === input.currentIdempotencyKey) return receipt
+    } catch (cause) {
+      await workReportQueue.retry(item)
+      if (item.idempotencyKey === input.currentIdempotencyKey) {
+        if (cause instanceof AgentSubmissionError && cause.code === 'unavailable') throw cause
+        throw new AgentSubmissionError({
+          code: 'unavailable',
+          category: 'queue',
+          message: 'A queued Work Report is still waiting for durable delivery. Retry with the same idempotency key.',
+        })
+      }
+    }
+  }
+  return null
+}
+
+async function queueUnavailableReport(input: Readonly<{
+  credential: string
+  connection: AgentConnection
+  body: WorkReportBody
+  cwd: string
+  clientVersion?: string | null
+  metadata: WorkReportSourceMetadata
+  now: Date
+}>): Promise<never> {
+  const queueInput: WorkReportQueueInput = {
+    credential: input.credential,
+    body: input.body,
+    format: WORK_REPORT_FORMAT,
+    cwd: input.cwd,
+    clientVersion: input.metadata.clientVersion ?? input.clientVersion ?? null,
+    idempotencyKey: input.metadata.idempotencyKey,
+    queuedAt: input.now,
+    ownerId: input.connection.ownerId,
+    connectionId: input.connection.id,
+    sourceMetadata: input.metadata,
+  }
+  try {
+    const queued = await workReportQueue.enqueue(queueInput)
+    throw new AgentSubmissionError({
+      code: 'unavailable',
+      category: 'queue',
+      message: queued.duplicate
+        ? 'Trekie is temporarily unavailable. This Work Report is already in the encrypted local queue; retry with the same idempotency key.'
+        : 'Trekie is temporarily unavailable. The Work Report was saved in the encrypted local queue; retry with the same idempotency key.',
+    })
+  } catch (cause) {
+    if (cause instanceof AgentSubmissionError) throw cause
+    throw new AgentSubmissionError({
+      code: 'unavailable',
+      category: 'queue',
+      message: 'Trekie is temporarily unavailable and could not save the Work Report locally. No partial Report was persisted; retry with the same idempotency key.',
+    })
+  }
+}
+
 export async function submitWorkReport(input: Readonly<{
   credential: string
   body: unknown
@@ -275,7 +511,6 @@ export async function submitWorkReport(input: Readonly<{
 }>): Promise<WorkReportReceipt> {
   const now = input.now ?? new Date()
   const connection = await authenticateCredential(input.credential, now)
-  let parsed: WorkReportBody
   const validation = validateWorkReportBody(input.body)
   if (!validation.ok) {
     return deny({
@@ -288,13 +523,12 @@ export async function submitWorkReport(input: Readonly<{
       metadata: { field: validation.field, category: validation.category },
     })
   }
-  parsed = validation.value
 
   let metadata: WorkReportSourceMetadata
   try {
     metadata = bridgeMetadata({
       connection,
-      body: parsed,
+      body: validation.value,
       cwd: input.cwd,
       now,
       clientVersion: input.clientVersion,
@@ -314,80 +548,44 @@ export async function submitWorkReport(input: Readonly<{
     throw cause
   }
 
-  return db.transaction(async (tx) => {
-    const reportId = newReportId()
-    const [created] = await tx
-      .insert(agentWorkReports)
-      .values({
-        id: reportId,
-        connectionId: connection.id,
-        ownerId: connection.ownerId,
-        format: WORK_REPORT_FORMAT,
-        idempotencyKey: metadata.idempotencyKey,
-        sourceMetadata: metadata,
-        body: parsed,
-        status: 'pending_interpretation',
-        submittedAt: now,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .onConflictDoNothing({
-        target: [agentWorkReports.connectionId, agentWorkReports.idempotencyKey],
-      })
-      .returning({ id: agentWorkReports.id })
-
-    if (created) {
-      await tx
-        .update(agentConnections)
-        .set({ lastReceiptAt: now, updatedAt: now })
-        .where(eq(agentConnections.id, connection.id))
-      await tx.insert(agentAuditEvents).values({
-        ownerId: connection.ownerId,
-        connectionId: connection.id,
-        reportId: created.id,
-        eventType: 'receipt_accepted',
-        result: 'accepted',
-        metadata: {
-          format: WORK_REPORT_FORMAT,
-          repositoryRoot: metadata.repositoryRoot,
-          branch: metadata.branch,
-          commit: metadata.commit,
-          timestamp: metadata.timestamp,
-          idempotencyKey: metadata.idempotencyKey,
-        },
-        createdAt: now,
-      })
-      return { accepted: true, report_id: created.id, duplicate: false }
-    }
-
-    const [existing] = await tx
-      .select({ id: agentWorkReports.id })
-      .from(agentWorkReports)
-      .where(
-        and(
-          eq(agentWorkReports.connectionId, connection.id),
-          eq(agentWorkReports.idempotencyKey, metadata.idempotencyKey),
-        ),
-      )
-      .limit(1)
-    if (!existing) {
-      throw new AgentSubmissionError({
-        code: 'unavailable',
-        category: 'intake',
-        message: 'The Work Report could not be durably accepted. Retry with the same bridge operation.',
-      })
-    }
-    await tx.insert(agentAuditEvents).values({
-      ownerId: connection.ownerId,
-      connectionId: connection.id,
-      reportId: existing.id,
-      eventType: 'receipt_duplicate',
-      result: 'duplicate',
-      metadata: { idempotencyKey: metadata.idempotencyKey },
-      createdAt: now,
+  let queuedReceipt: WorkReportReceipt | null
+  try {
+    queuedReceipt = await deliverQueuedReports({
+      credential: input.credential,
+      connection,
+      currentIdempotencyKey: metadata.idempotencyKey,
+      now,
     })
-    return { accepted: true, report_id: existing.id, duplicate: true }
-  })
+  } catch (cause) {
+    if (cause instanceof AgentSubmissionError) throw cause
+    throw new AgentSubmissionError({
+      code: 'unavailable',
+      category: 'queue',
+      message: 'A queued Work Report could not be inspected safely. Retry with the same idempotency key.',
+    })
+  }
+  if (queuedReceipt) return queuedReceipt
+
+  try {
+    return await persistWorkReport({
+      connection,
+      body: validation.value,
+      metadata,
+      submittedAt: now,
+      now,
+    })
+  } catch (cause) {
+    if (!isTemporaryIntakeFailure(cause)) throw cause
+    return queueUnavailableReport({
+      credential: input.credential,
+      connection,
+      body: validation.value,
+      cwd: input.cwd,
+      clientVersion: input.clientVersion,
+      metadata,
+      now,
+    })
+  }
 }
 
 export async function createAgentConnection(input: Readonly<{

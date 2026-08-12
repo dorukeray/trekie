@@ -179,7 +179,7 @@ function ReportInterpretation({ report, onRefresh, onMessage }: { report: Report
           {report.correlation.project ? <p className="mt-1 text-[length:var(--text-sm)]">Project: <strong>{report.correlation.project.name}</strong> · {report.correlation.project.status}</p> : null}
           {report.correlation.candidates.length ? <p className="mt-1 text-[length:var(--text-sm)]">Candidates: {report.correlation.candidates.map((candidate) => candidate.name).join(' · ')}</p> : null}
         </div>
-        {report.interpretations.length === 0 ? <p className="text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Pending interpretation. The accepted Report remains available while Trekie prepares a private record.</p> : (
+        {report.interpretations.length === 0 ? <p className="text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Pending interpretation. The accepted Report remains available while Trekie retries its private interpretation internally.</p> : (
           <ul className="space-y-3">
             {report.interpretations.map((interpretation) => (
               <li key={interpretation.id} className="rounded-[var(--radius-control)] bg-[var(--color-canvas)] p-3 text-[length:var(--text-sm)]">

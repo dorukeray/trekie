@@ -183,6 +183,8 @@ export const agentAuditEventTypeEnum = pgEnum('agent_audit_event_type', [
   'future_item_resolved',
   'automation_rule_changed',
   'unmatched_recovered',
+  'queue_cancelled',
+  'interpretation_failed',
 ])
 
 export const agentAutomationRuleEnum = pgEnum('agent_automation_rule', [
