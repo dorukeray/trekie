@@ -1,0 +1,2 @@
+Invocation: bun run db:generate && bun run db:migrate
+Result: db:generate reported no schema changes; db:migrate completed successfully against Postgres on port 5434. Existing schema/relation notices were non-fatal.

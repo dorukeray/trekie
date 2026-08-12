@@ -1,0 +1,2 @@
+Invocation: bun run test:e2e
+Result: 95/95 Playwright tests passed in the real API/web/Postgres seam.

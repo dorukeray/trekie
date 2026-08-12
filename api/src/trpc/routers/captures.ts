@@ -15,6 +15,8 @@ import { protectedProcedure, t } from '../procedures.ts'
 export type CaptureResult = { ok: true; id: string }
 
 const captureInput = z.object({
+  /** Stable browser identity used when an offline Capture is replayed. */
+  captureId: z.string().uuid().optional(),
   content: z.string(),
   captureType: z.enum(CAPTURE_TYPES).optional(),
   source: z.string().optional(),
@@ -68,9 +70,20 @@ export const capturesRouter = t.router({
         throw new TRPCError({ code: 'BAD_REQUEST', message: validation.message })
       }
 
+      const captureId = input.captureId
+      if (captureId) {
+        const existing = await db.query.captures.findFirst({
+          where: (row, { eq, and }) =>
+            and(eq(row.id, captureId), eq(row.ownerId, ctx.auth.user.id)),
+          columns: { id: true },
+        })
+        if (existing) return { ok: true, id: existing.id }
+      }
+
       const [created] = await db
         .insert(captures)
         .values({
+          id: captureId,
           ownerId: ctx.auth.user.id,
           content: validation.capture.content,
           captureType: validation.capture.captureType,

@@ -1,0 +1,2 @@
+Invocation: bunx playwright test e2e/ticket-41-visual.spec.ts --reporter=line
+Result: 2/2 passed; responsive offline recovery and conflict-resolution captures were written under visual/.

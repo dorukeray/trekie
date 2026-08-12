@@ -1,0 +1,150 @@
+{
+  "summary": "Implemented Ticket 41 as a local-first continuity slice for Capture, Notes, Active Focus, interruption capture, and Session close, with durable idempotent synchronization and explicit stale/conflict resolution.",
+  "work_kinds": ["implementation", "design", "verification", "review", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added owner-scoped continuity mutation and conflict persistence with generated Drizzle migration.",
+      "kind": "behavior",
+      "affected_refs": ["M05", "M06", "M18", "US-66", "US-67"],
+      "user_visible_effect": "Offline mutations can be synchronized idempotently, while stale and conflicting consequential changes remain visible for resolution."
+    },
+    {
+      "summary": "Added framework-free duplicate, stale, conflict, and recovery rules plus revision guards across Focus and Session close.",
+      "kind": "behavior",
+      "affected_refs": ["M06", "M09", "US-66", "US-67"],
+      "user_visible_effect": "The app does not silently overwrite newer accepted state and explains the affected scope and available resolution."
+    },
+    {
+      "summary": "Added browser IndexedDB/local snapshot recovery, shell synchronization status, offline Capture/Note/Focus/close paths, and explicit Keep server/Apply my version actions.",
+      "kind": "behavior",
+      "affected_refs": ["M05", "M06", "M09", "M18", "US-66", "US-67"],
+      "user_visible_effect": "Users can continue offline, see pending or failed synchronization, recover drafts, and return to safe Focus state."
+    },
+    {
+      "summary": "Added real-surface focused and responsive visual E2E coverage and recorded the acceptance, review, and visual evidence packet.",
+      "kind": "verification",
+      "affected_refs": ["M05", "M06", "M09", "M10", "M18"],
+      "user_visible_effect": "The offline, stale, conflict, recovery, and responsive contracts are verified through the running product surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Use a browser IndexedDB queue and local recovery snapshots backed by a server-owned mutation ledger.",
+      "rationale": "IndexedDB makes the pending work durable across reloads and the server ledger makes reconnect retries idempotent without requiring a service-worker-only architecture.",
+      "alternatives": ["service-worker-only queue", "in-memory queue", "last-write-wins synchronization"],
+      "consequences": "Pending, failed, and resolved records have explicit state; the browser can recover local work while the server remains the durable owner after synchronization.",
+      "reversal_conditions": "Replace the queue only if a later platform decision provides an equally durable, owner-scoped, idempotent transport with the same recovery contract."
+    },
+    {
+      "statement": "Treat stale and conflicting consequential mutations as explicit data outcomes and require a user choice between keeping server state and applying the local version.",
+      "rationale": "Last-write-wins would violate the product invariant that accepted consequential state cannot be silently overwritten.",
+      "alternatives": ["last-write-wins", "discard local changes automatically", "merge without approval"],
+      "consequences": "The user sees scope, revisions, timestamps, and both versions; applying a local version is rechecked against the current server revision.",
+      "reversal_conditions": "Only a reviewed product decision that changes the consequential-data approval rule could replace explicit resolution."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx vitest run api/src/domain/continuity.test.ts",
+      "summary": "4/4 focused domain tests passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/domain-final.log"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "39 files and 430/430 API Vitest tests passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/api-final.log"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-41-offline-continuity.spec.ts --reporter=line",
+      "summary": "4/4 focused real-surface scenarios passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/playwright-focused-final.log"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-41-visual.spec.ts --reporter=line",
+      "summary": "2/2 visual QA tests passed and five responsive/state screenshots were captured.",
+      "evidence_refs": [".omo/evidence/ticket-41/playwright-visual-final.log", ".omo/evidence/ticket-41/visual-qa.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "95/95 full Playwright tests passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/playwright-full-final.log"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web package typechecks passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/typecheck-final.log"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/build-final.log"]
+    },
+    {
+      "method": "migration",
+      "result": "passed",
+      "command": "bun run db:generate && bun run db:migrate",
+      "summary": "Generated schema is clean and migration completed successfully.",
+      "evidence_refs": [".omo/evidence/ticket-41/migration-final.log"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff --cached 5755324b1bc0c5ece41ebdf1561435b25497091a --check",
+      "summary": "Direct Standards and Spec review found no blocking findings; diff check passed.",
+      "evidence_refs": [".omo/evidence/ticket-41/code-review.md", ".omo/evidence/ticket-41/diff-check-final.log"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    ".omo/evidence/ticket-41/acceptance-matrix.md",
+    ".omo/evidence/ticket-41/visual-qa.md",
+    ".omo/evidence/ticket-41/code-review.md",
+    ".omo/evidence/ticket-41/visual/offline-375.png",
+    ".omo/evidence/ticket-41/visual/offline-768.png",
+    ".omo/evidence/ticket-41/visual/offline-1280.png",
+    ".omo/evidence/ticket-41/visual/offline-capture-375.png",
+    ".omo/evidence/ticket-41/visual/conflict-resolution-375.png"
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the production web bundle",
+      "description": "Vite continues to warn that the main web chunk is approximately 889.5 kB after minification.",
+      "agent_priority": 2,
+      "priority_rationale": "It does not fail the build or this desktop-first slice, but it can affect initial load performance.",
+      "expected_value": "Smaller initial payload and more predictable loading on constrained connections.",
+      "consequence_if_ignored": "The initial web load may remain heavier than necessary as later routes accumulate.",
+      "urgency": "later",
+      "estimated_effort": "1-2 days",
+      "confidence": "high"
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Repair unrelated repository-wide E2E TypeScript diagnostics",
+      "description": "The broad `bunx tsc --noEmit -p tsconfig.json` invocation still reports existing nullability and DOM typing errors in unrelated E2E files; package typechecks pass.",
+      "agent_priority": 2,
+      "priority_rationale": "The diagnostics reduce the signal of the repository-wide check but are outside Ticket 41 behavior and were not introduced here.",
+      "expected_value": "A clean repository-wide TypeScript gate and better editor feedback for future tickets.",
+      "consequence_if_ignored": "The broad E2E typecheck will continue to report unrelated failures.",
+      "urgency": "later",
+      "estimated_effort": "1 day",
+      "confidence": "high"
+    }
+  ]
+}

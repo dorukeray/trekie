@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { TRPCClientError } from '@trpc/client'
 import { ORIGIN_LABELS, SOURCE_INTEGRITY_LABELS } from './status-labels.ts'
 import { queryClient, trpc, trpcClient } from '../main.tsx'
+import {
+  queueContinuityChange,
+  syncContinuityChanges,
+  useContinuityRecords,
+  useOnlineStatus,
+} from '../lib/offline-continuity.ts'
 
 type NoteBlock = {
   id: string
@@ -25,6 +32,7 @@ type SourceRecord = {
 
 export type NoteEditorData = {
   id: string
+  revision: number
   title: string | null
   content: string
   sourceIntegrity: string | null
@@ -72,7 +80,14 @@ function readStoredDraft(key: string) {
   if (typeof window === 'undefined') return null
   try {
     const raw = window.localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as { title?: string; blocks?: Array<NoteBlock>; sources?: Array<SourceRecord> }) : null
+    return raw
+      ? (JSON.parse(raw) as {
+          localId?: string
+          title?: string
+          blocks?: Array<NoteBlock>
+          sources?: Array<SourceRecord>
+        })
+      : null
   } catch {
     return null
   }
@@ -115,6 +130,8 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
   const navigate = useNavigate()
   const key = storageKey(initial?.id)
   const rawStored = readStoredDraft(key)
+  const recoveredLocalId = typeof rawStored?.localId === 'string' ? rawStored.localId : null
+  const localNoteIdRef = useRef(initial?.id ?? recoveredLocalId ?? crypto.randomUUID())
   const stored = rawStored && (!initial || storedDraftDiffersFromInitial(rawStored, initial))
     ? rawStored
     : null
@@ -128,7 +145,7 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
       : initial?.sourceRecords.map(sourceFromInitial) ?? [],
   )
   const [dirty, setDirty] = useState(Boolean(stored))
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle')
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'local'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [conversionKind, setConversionKind] = useState<ConversionKind>('task')
   const [conversionMessage, setConversionMessage] = useState<string | null>(null)
@@ -144,6 +161,11 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
   const [decisionStatement, setDecisionStatement] = useState('')
   const [decisionContext, setDecisionContext] = useState('')
   const [decisionRationale, setDecisionRationale] = useState('')
+  const online = useOnlineStatus()
+  const continuityRecords = useContinuityRecords()
+  const localQueueKey = initial
+    ? `${initial.id}:note-update`
+    : `${localNoteIdRef.current}:note-create`
 
   const projectsQuery = useQuery(trpc.projects.listProjects.queryOptions())
   const projects = projectsQuery.data ?? []
@@ -159,8 +181,28 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
       window.localStorage.removeItem(key)
       return
     }
-    window.localStorage.setItem(key, JSON.stringify({ title, blocks, sources }))
+    window.localStorage.setItem(
+      key,
+      JSON.stringify({
+        localId: localNoteIdRef.current,
+        title,
+        blocks,
+        sources,
+      }),
+    )
   }, [dirty, key, title, blocks, sources])
+
+  useEffect(() => {
+    if (!initial && saveState === 'idle' && continuityRecords.some((record) => record.idempotencyKey === localQueueKey)) {
+      setSaveState('local')
+    }
+    if (saveState !== 'local' || !online) return
+    if (continuityRecords.some((record) => record.idempotencyKey === localQueueKey)) return
+    window.localStorage.removeItem(key)
+    setDirty(false)
+    setSaveState('saved')
+    onSaved(initial?.id ?? localNoteIdRef.current)
+  }, [continuityRecords, initial?.id, key, localQueueKey, onSaved, online, saveState])
 
   function markDirty() {
     setDirty(true)
@@ -188,30 +230,51 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
   async function save() {
     setError(null)
     setSaveState('saving')
+    const payload = {
+      title: title.trim() || undefined,
+      content: blocks.map((block) => block.text).join('\n\n'),
+      blocks: blocks.map((block) => ({
+        id: block.id,
+        text: block.text,
+        integrity: block.integrity ?? undefined,
+        sourceRecordId: block.sourceRecordId,
+      })),
+      sourceRecords: sources.map((source) => ({
+        id: source.id,
+        clientId: source.clientId,
+        reference: source.reference,
+        integrityType: source.integrityType ?? undefined,
+        author: source.author ?? undefined,
+        publicationDate: source.publicationDate ?? undefined,
+        accessDate: source.accessDate ?? undefined,
+        locator: source.locator ?? undefined,
+        excerpt: source.excerpt ?? undefined,
+      })),
+    }
     try {
-      const payload = {
-        title: title.trim() || undefined,
-        content: blocks.map((block) => block.text).join('\n\n'),
-        blocks: blocks.map((block) => ({
-          id: block.id,
-          text: block.text,
-          integrity: block.integrity ?? undefined,
-          sourceRecordId: block.sourceRecordId,
-        })),
-        sourceRecords: sources.map((source) => ({
-          id: source.id,
-          clientId: source.clientId,
-          reference: source.reference,
-          integrityType: source.integrityType ?? undefined,
-          author: source.author ?? undefined,
-          publicationDate: source.publicationDate ?? undefined,
-          accessDate: source.accessDate ?? undefined,
-          locator: source.locator ?? undefined,
-          excerpt: source.excerpt ?? undefined,
-        })),
+      if (!online) {
+        await queueContinuityChange(
+          initial
+            ? {
+                type: 'note_update',
+                idempotencyKey: `${initial.id}:note-update`,
+                entityId: initial.id,
+                baseRevision: initial.revision,
+                payload,
+              }
+            : {
+                type: 'note_create',
+                idempotencyKey: `${localNoteIdRef.current}:note-create`,
+                entityId: localNoteIdRef.current,
+                payload,
+              },
+        )
+        setSaveState('local')
+        setDirty(true)
+        return
       }
       const result = initial
-        ? await trpcClient.notes.updateNote.mutate({ noteId: initial.id, ...payload })
+        ? await trpcClient.notes.updateNote.mutate({ noteId: initial.id, expectedRevision: initial.revision, ...payload })
         : await trpcClient.notes.createNote.mutate(payload)
       window.localStorage.removeItem(key)
       setDirty(false)
@@ -222,6 +285,26 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
       await new Promise((resolve) => window.setTimeout(resolve, 400))
       onSaved(result.noteId)
     } catch (err) {
+      if (
+        online &&
+        initial &&
+        err instanceof TRPCClientError &&
+        err.data?.code === 'CONFLICT'
+      ) {
+        await queueContinuityChange({
+          type: 'note_update',
+          idempotencyKey: `${initial.id}:note-update`,
+          entityId: initial.id,
+          baseRevision: initial.revision,
+          payload,
+        })
+        await syncContinuityChanges(
+          (input) => trpcClient.continuity.syncChange.mutate(input),
+        )
+        setSaveState('local')
+        setError('This Note is stale. Review both versions in Synchronization status.')
+        return
+      }
       setSaveState('idle')
       setError(
         err instanceof Error
@@ -487,6 +570,7 @@ export function NoteEditor({ initial, onSaved }: NoteEditorProps) {
             {saveState === 'saving' ? 'Saving…' : initial ? 'Save Note' : 'Save Note'}
           </button>
           {saveState === 'saved' ? <span role="status" className="text-[length:var(--text-xs)] text-[var(--color-success)]">Saved</span> : null}
+          {saveState === 'local' ? <span role="status" className="text-[length:var(--text-xs)] text-[var(--color-text-secondary)]">Saved on this device. Not synchronized yet.</span> : null}
           <button type="button" onClick={() => void navigate({ to: '/notes' })} className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
             Back to Notes
           </button>

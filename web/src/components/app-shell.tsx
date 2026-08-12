@@ -3,6 +3,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { CaptureDialog } from './capture-dialog.tsx'
 import { MobileSheet } from './mobile-sheet.tsx'
 import { NotificationsCenter } from './notifications.tsx'
+import { ContinuityStatus } from './continuity-status.tsx'
 import { authClient } from '../lib/auth-client.ts'
 import { LiveAnnouncer } from './accessibility.tsx'
 
@@ -330,6 +331,7 @@ export function AppShell({
       <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-6 py-8 md:px-12">
         <div className="mx-auto w-full max-w-[1120px]">
           <LiveAnnouncer message={announcement} testId="continuity-announcer" />
+          <ContinuityStatus />
           {!hideNav ? <NotificationsCenter /> : null}
           {children}
         </div>

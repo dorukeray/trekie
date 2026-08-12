@@ -2,15 +2,23 @@ import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-ro
 import { AppShell } from '../../components/app-shell.tsx'
 import { NoteEditor } from '../../components/note-editor.tsx'
 import { queryClient, trpc } from '../../main.tsx'
+import { getCachedContinuityUser, getCachedNoteDraft } from '../../lib/offline-continuity.ts'
 
 export const Route = createFileRoute('/notes/$noteId')({
   loader: async ({ params }) => {
-    const user = await queryClient.fetchQuery(trpc.auth.getCurrentUser.queryOptions())
+    const user = await queryClient
+      .fetchQuery(trpc.auth.getCurrentUser.queryOptions())
+      .catch(() => getCachedContinuityUser())
     if (!user) throw redirect({ to: '/signin' })
     const [note, inboxCount] = await Promise.all([
-      queryClient.fetchQuery(trpc.notes.getNote.queryOptions(params.noteId)),
-      queryClient.fetchQuery(trpc.captures.countInboxCaptures.queryOptions()),
+      queryClient
+        .fetchQuery(trpc.notes.getNote.queryOptions(params.noteId))
+        .catch(() => getCachedNoteDraft(params.noteId)),
+      queryClient
+        .fetchQuery(trpc.captures.countInboxCaptures.queryOptions())
+        .catch(() => 0),
     ])
+    if (!note) throw new Error('That Note is not available on this device.')
     return { user, note, inboxCount }
   },
   component: NotePage,

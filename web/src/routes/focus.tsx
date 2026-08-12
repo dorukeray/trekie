@@ -12,9 +12,23 @@ import {
 } from '../components/status-labels.ts'
 import { LiveAnnouncer } from '../components/accessibility.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
+import {
+  cacheContinuityUser,
+  getCachedContinuityUser,
+  getFocusResumeSnapshot,
+  getFocusSessionSnapshot,
+  saveFocusResumeSnapshot,
+  saveFocusSessionSnapshot,
+  clearFocusSessionSnapshot,
+  queueContinuityChange,
+  syncContinuityChanges,
+  useOnlineStatus,
+} from '../lib/offline-continuity.ts'
 
 type ActiveFocusView = {
   id: string
+  revision: number
+  projectRevision: number
   projectId: string
   projectName: string
   intendedOutput: string
@@ -30,6 +44,7 @@ type ActiveFocusView = {
 
 type BlockedStateView = {
   sessionId: string
+  revision: number
   projectId: string
   projectName: string
   intendedOutput: string
@@ -98,39 +113,51 @@ const RESULT_OPTIONS = [
 
 export const Route = createFileRoute('/focus')({
   loader: async () => {
-    const user = await queryClient.fetchQuery(
-      trpc.auth.getCurrentUser.queryOptions(),
-    )
+    const cachedUser = getCachedContinuityUser()
+    const user = await queryClient
+      .fetchQuery(trpc.auth.getCurrentUser.queryOptions())
+      .catch(() => cachedUser)
     if (!user) throw redirect({ to: '/signin' })
+    cacheContinuityUser(user)
 
     const date = new Date().toLocaleDateString('en-CA')
-    const [activeSession, plan] = await Promise.all([
-      queryClient.fetchQuery(trpc.focus.getActiveFocus.queryOptions()),
-      queryClient.fetchQuery(trpc.plans.getTodayPlan.queryOptions({ date })),
-    ])
+    try {
+      const [activeSession, plan] = await Promise.all([
+        queryClient.fetchQuery(trpc.focus.getActiveFocus.queryOptions()),
+        queryClient.fetchQuery(trpc.plans.getTodayPlan.queryOptions({ date })),
+      ])
 
-    const blockedState =
-      activeSession?.state === 'blocked'
-        ? await queryClient.fetchQuery(
-            trpc.focus.getBlockedState.queryOptions(),
-          )
+      const blockedState =
+        activeSession?.state === 'blocked'
+          ? await queryClient.fetchQuery(
+              trpc.focus.getBlockedState.queryOptions(),
+            )
+          : null
+
+      // Resume must be read fresh when Today hands off after Recovery. The
+      // route may have been visited earlier in this browser session with a
+      // null close, so a cached query would hide the newly accepted close.
+      const resumeState = plan
+        ? await trpcClient.focus.getResumeState.query({
+            projectId: plan.mainProjectId,
+          })
         : null
 
-    // Resume must be read fresh when Today hands off after Recovery. The
-    // route may have been visited earlier in this browser session with a
-    // null close, so a cached query would hide the newly accepted close.
-    const resumeState = plan
-      ? await trpcClient.focus.getResumeState.query({
-          projectId: plan.mainProjectId,
-        })
-      : null
-
-    return {
-      user,
-      activeSession: activeSession as ActiveFocusView | null,
-      blockedState: (blockedState ?? null) as BlockedStateView | null,
-      plan: plan as PlanView | null,
-      resumeState: resumeState as ResumeState | null,
+      return {
+        user,
+        activeSession,
+        blockedState,
+        plan: plan as PlanView,
+        resumeState,
+      }
+    } catch {
+      return {
+        user,
+        activeSession: getFocusSessionSnapshot(),
+        blockedState: null,
+        plan: null,
+        resumeState: getFocusResumeSnapshot(),
+      }
     }
   },
   component: FocusPage,
@@ -167,6 +194,7 @@ function FocusPage() {
     initialBlocked,
   )
   const [resume, setResume] = useState<ResumeState | null>(resumeState)
+  const online = useOnlineStatus()
   const [prefillAction, setPrefillAction] = useState<string | null>(null)
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null)
   const [initialResult, setInitialResult] = useState<string | null>(null)
@@ -189,6 +217,18 @@ function FocusPage() {
     setAnnouncement(nextAnnouncementRef.current ?? MODE_ANNOUNCEMENTS[mode])
     nextAnnouncementRef.current = null
   }, [mode])
+
+  useEffect(() => {
+    if (session) {
+      saveFocusSessionSnapshot(session)
+    } else if (mode === 'resume') {
+      clearFocusSessionSnapshot()
+    }
+  }, [mode, session])
+
+  useEffect(() => {
+    if (resume) saveFocusResumeSnapshot(resume)
+  }, [resume])
 
   function transition(nextMode: Mode, nextAnnouncement?: string) {
     nextAnnouncementRef.current = nextAnnouncement ?? null
@@ -221,6 +261,11 @@ function FocusPage() {
             transition('closing')
           }}
           onBlocked={(blocked) => {
+            setSession((current) =>
+              current
+                ? { ...current, state: 'blocked', revision: current.revision + 1 }
+                : current,
+            )
             setBlockedState(blocked)
             transition('blocked')
           }}
@@ -228,13 +273,40 @@ function FocusPage() {
             setSession(paused)
             transition('paused')
           }}
+          onRevisionChange={(revision) => {
+            setSession((current) => (current ? { ...current, revision } : current))
+          }}
         />
       ) : mode === 'paused' && session ? (
         <PausedScreen
           session={session}
           onResume={async () => {
+            if (!online) {
+              const resumed: ActiveFocusView = {
+                ...session,
+                state: 'active',
+                pausedAt: null,
+                accumulatedPauseMs:
+                  session.accumulatedPauseMs +
+                  (session.pausedAt
+                    ? Math.max(0, Date.now() - new Date(session.pausedAt).getTime())
+                    : 0),
+                revision: session.revision + 1,
+              }
+              await queueContinuityChange({
+                type: 'focus_transition',
+                idempotencyKey: `${session.id}:resume:${session.revision}`,
+                entityId: session.id,
+                baseRevision: session.revision,
+                payload: { action: 'resume' },
+              })
+              setSession(resumed)
+              transition('active', 'Focus resumed locally. It is not synchronized yet.')
+              return
+            }
             const resumed = await trpcClient.focus.resumeSession.mutate({
               focusSessionId: session.id,
+              expectedRevision: session.revision,
             })
             setSession(resumed)
             transition('active')
@@ -260,10 +332,12 @@ function FocusPage() {
         />
       ) : mode === 'closing' && closingSessionId ? (
         <ClosingScreen
+          session={session}
           sessionId={closingSessionId}
           initialResult={initialResult}
           onSaved={(nextResume) => {
             setResume(nextResume)
+            setSession(null)
             setClosingSessionId(null)
             setInitialResult(null)
             transition('resume')
@@ -460,12 +534,15 @@ function ActiveScreen({
   onFinish,
   onBlocked,
   onPaused,
+  onRevisionChange,
 }: {
   session: ActiveFocusView
   onFinish: () => void
   onBlocked: (blocked: BlockedStateView) => void
   onPaused: (paused: ActiveFocusView) => void
+  onRevisionChange: (revision: number) => void
 }) {
+  const online = useOnlineStatus()
   const elapsed = useElapsed(session.startedAt, session.state, session.pausedAt, session.accumulatedPauseMs)
   const timeUp = elapsed >= session.durationMinutes * 60
   const elapsedMinute = Math.floor(elapsed / 60)
@@ -477,7 +554,11 @@ function ActiveScreen({
   const [error, setError] = useState<string | null>(null)
   const [notes, setNotes] = useState(session.notes)
   const [captureOpen, setCaptureOpen] = useState(false)
-  const [notesSync, setNotesSync] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const [notesSync, setNotesSync] = useState<'idle' | 'saving' | 'saved' | 'local' | 'error'>('idle')
+
+  useEffect(() => {
+    saveFocusSessionSnapshot({ ...session, notes })
+  }, [notes, session])
 
   useEffect(() => {
     if (timeUp && !announcedTimeUpRef.current) {
@@ -494,8 +575,28 @@ function ActiveScreen({
     setReporting(true)
     setError(null)
     try {
+      if (!online) {
+        await queueContinuityChange({
+          type: 'focus_transition',
+          idempotencyKey: `${session.id}:block:${session.revision}`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          payload: { action: 'block' },
+        })
+        onBlocked({
+          sessionId: session.id,
+          revision: session.revision + 1,
+          projectId: session.projectId,
+          projectName: session.projectName,
+          intendedOutput: session.intendedOutput,
+          currentAction: session.currentAction,
+          blocker: null,
+        })
+        return
+      }
       const blocked = await trpcClient.focus.blockSession.mutate({
         focusSessionId: session.id,
+        expectedRevision: session.revision,
       })
       onBlocked(blocked)
     } catch (caught) {
@@ -513,9 +614,28 @@ function ActiveScreen({
     setPausing(true)
     setError(null)
     try {
+      if (!online) {
+        const pausedAt = new Date().toISOString()
+        await queueContinuityChange({
+          type: 'focus_transition',
+          idempotencyKey: `${session.id}:pause:${session.revision}`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          payload: { action: 'pause', notes },
+        })
+        onPaused({
+          ...session,
+          state: 'paused',
+          pausedAt,
+          notes,
+          revision: session.revision + 1,
+        })
+        return
+      }
       const paused = await trpcClient.focus.pauseSession.mutate({
         focusSessionId: session.id,
         notes,
+        expectedRevision: session.revision,
       })
       onPaused(paused)
     } catch (caught) {
@@ -532,12 +652,44 @@ function ActiveScreen({
   async function saveNotes() {
     setNotesSync('saving')
     try {
-      await trpcClient.focus.updateNotes.mutate({
+      if (!online) {
+        await queueContinuityChange({
+          type: 'focus_update_notes',
+          idempotencyKey: `${session.id}:notes`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          payload: { notes },
+        })
+        setNotesSync('local')
+        onRevisionChange(session.revision + 1)
+        return
+      }
+      const updated = await trpcClient.focus.updateNotes.mutate({
         focusSessionId: session.id,
         notes,
+        expectedRevision: session.revision,
       })
+      onRevisionChange(updated.revision)
       setNotesSync('saved')
-    } catch {
+    } catch (caught) {
+      if (
+        online &&
+        caught instanceof TRPCClientError &&
+        caught.data?.code === 'CONFLICT'
+      ) {
+        await queueContinuityChange({
+          type: 'focus_update_notes',
+          idempotencyKey: `${session.id}:notes`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          payload: { notes },
+        })
+        await syncContinuityChanges(
+          (input) => trpcClient.continuity.syncChange.mutate(input),
+        )
+        setNotesSync('local')
+        return
+      }
       setNotesSync('error')
     }
   }
@@ -599,6 +751,8 @@ function ActiveScreen({
             ? 'Progress notes are synchronizing.'
             : notesSync === 'saved'
               ? 'Progress notes synchronized.'
+              : notesSync === 'local'
+                ? 'Progress notes saved on this device. Not synchronized yet.'
               : notesSync === 'error'
                 ? 'Progress notes are not synchronized. Try again before leaving this session.'
                 : ''
@@ -793,6 +947,7 @@ function BlockedScreen({
         focusSessionId: blocked.sessionId,
         blockerType: selectedType,
         description: description || undefined,
+        expectedRevision: blocked.revision,
       })
       setEditedIntervention(result.blocker?.intervention ?? '')
       setActiveBlocker(result.blocker)
@@ -817,6 +972,7 @@ function BlockedScreen({
         focusSessionId: blocked.sessionId,
         blockerId: activeBlocker.id,
         appliedIntervention: editedIntervention,
+        expectedRevision: blocked.revision,
       })
       onResume(resumed)
     } catch (caught) {
@@ -967,14 +1123,18 @@ function BlockedScreen({
  * close without a next action.
  */
 function ClosingScreen({
+  session,
   sessionId,
   initialResult,
   onSaved,
 }: {
+  session: ActiveFocusView | null
   sessionId: string
   initialResult?: string | null
   onSaved: (resume: ResumeState) => void
 }) {
+  const online = useOnlineStatus()
+  const closeIdRef = useRef(crypto.randomUUID())
   const [result, setResult] = useState<string | null>(initialResult ?? null)
   const [progressSummary, setProgressSummary] = useState('')
   const [remainingIssue, setRemainingIssue] = useState('')
@@ -997,8 +1157,50 @@ function ClosingScreen({
     setSaving(true)
     setError(null)
     try {
+      if (!online) {
+        if (!session) {
+          setError('The local Focus session could not be recovered. Nothing was reported as saved.')
+          return
+        }
+        await queueContinuityChange({
+          type: 'session_close',
+          idempotencyKey: `${session.id}:close:${closeIdRef.current}`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          baseProjectRevision: session.projectRevision,
+          payload: {
+            closeId: closeIdRef.current,
+            result,
+            progressSummary,
+            remainingIssue,
+            nextAction,
+            restartSummary,
+          },
+        })
+        const localResume: ResumeState = {
+          projectId: session.projectId,
+          projectName: session.projectName,
+          projectStatus: 'active',
+          nextAction: nextAction.trim() || null,
+          lastClose: {
+            result,
+            progressSummary,
+            remainingIssue: remainingIssue.trim() || null,
+            nextAction: nextAction.trim() || null,
+            restartSummary: restartSummary.trim() || null,
+            closedAt: new Date().toISOString(),
+          },
+        }
+        clearFocusSessionSnapshot()
+        saveFocusResumeSnapshot(localResume)
+        onSaved(localResume)
+        return
+      }
       const resume = await trpcClient.focus.finishFocus.mutate({
         focusSessionId: sessionId,
+        expectedRevision: session?.revision,
+        expectedProjectRevision: session?.projectRevision,
+        closeId: closeIdRef.current,
         result,
         progressSummary,
         remainingIssue,
@@ -1007,10 +1209,39 @@ function ClosingScreen({
       })
       onSaved(resume)
     } catch (caught) {
+      if (
+        online &&
+        session &&
+        caught instanceof TRPCClientError &&
+        caught.data?.code === 'CONFLICT'
+      ) {
+        await queueContinuityChange({
+          type: 'session_close',
+          idempotencyKey: `${session.id}:close:${closeIdRef.current}`,
+          entityId: session.id,
+          baseRevision: session.revision,
+          baseProjectRevision: session.projectRevision,
+          payload: {
+            closeId: closeIdRef.current,
+            result,
+            progressSummary,
+            remainingIssue,
+            nextAction,
+            restartSummary,
+          },
+        })
+        await syncContinuityChanges(
+          (input) => trpcClient.continuity.syncChange.mutate(input),
+        )
+        setError('This close is stale. Review both versions in Synchronization status.')
+        return
+      }
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
           ? caught.message
-          : 'Could not save the close. Nothing was changed — try again.',
+          : caught instanceof TRPCClientError && caught.data?.code === 'CONFLICT'
+            ? caught.message
+            : 'Could not save the close. Nothing was changed — try again.',
       )
     } finally {
       setSaving(false)
@@ -1022,6 +1253,11 @@ function ClosingScreen({
       <h1 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
         How did it go?
       </h1>
+      {!online ? (
+        <p role="status" className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
+          Offline — this close will be saved on this device before you return to the Project. It is not synchronized yet.
+        </p>
+      ) : null}
 
       <fieldset className="mt-6">
         <legend className="text-[length:var(--text-sm)] font-medium">

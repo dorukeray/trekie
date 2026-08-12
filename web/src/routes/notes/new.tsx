@@ -2,12 +2,17 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { AppShell } from '../../components/app-shell.tsx'
 import { NoteEditor } from '../../components/note-editor.tsx'
 import { queryClient, trpc } from '../../main.tsx'
+import { getCachedContinuityUser } from '../../lib/offline-continuity.ts'
 
 export const Route = createFileRoute('/notes/new')({
   loader: async () => {
-    const user = await queryClient.fetchQuery(trpc.auth.getCurrentUser.queryOptions())
+    const user = await queryClient
+      .fetchQuery(trpc.auth.getCurrentUser.queryOptions())
+      .catch(() => getCachedContinuityUser())
     if (!user) throw redirect({ to: '/signin' })
-    const inboxCount = await queryClient.fetchQuery(trpc.captures.countInboxCaptures.queryOptions())
+    const inboxCount = await queryClient
+      .fetchQuery(trpc.captures.countInboxCaptures.queryOptions())
+      .catch(() => 0)
     return { user, inboxCount }
   },
   component: NewNotePage,

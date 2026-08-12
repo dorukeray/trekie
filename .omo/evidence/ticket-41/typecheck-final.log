@@ -1,0 +1,3 @@
+Invocation: bun run typecheck
+Result: API and web TypeScript checks passed.
+Note: repository-wide bunx tsc --noEmit -p tsconfig.json retains unrelated existing E2E typing failures; see acceptance-matrix.md and code-review.md.

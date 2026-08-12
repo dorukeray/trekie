@@ -1,0 +1,4 @@
+Ticket 41 blocker verification
+Invocation: for n in 06 07 14 31; find docs/planning/trekie-v1/issues; read Status and checklist
+Result: 06 done; 07 done; 14 done; 31 done. All blocker checklists are complete.
+Frontier result: after Ticket 41, Ticket 42 has all listed predecessors done and is the next specified frontier.

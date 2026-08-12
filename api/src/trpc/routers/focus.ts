@@ -1,11 +1,12 @@
 import { TRPCError } from '@trpc/server'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../../db/client.ts'
 import {
   blockers,
   focusSessions,
   nextActions,
+  projects,
   sessionCloses,
 } from '../../db/schema.ts'
 import type { FocusState } from '../../domain/focus.ts'
@@ -27,6 +28,8 @@ import { recordProgressEvent } from '../progress-store.ts'
 /** The user's current session view (FOCUS-01, FOCUS-06). */
 export type ActiveFocusView = {
   id: string
+  revision: number
+  projectRevision: number
   projectId: string
   projectName: string
   intendedOutput: string
@@ -43,6 +46,7 @@ export type ActiveFocusView = {
 /** Blocked state view: the session plus its blocker and intervention. */
 export type BlockedStateView = {
   sessionId: string
+  revision: number
   projectId: string
   projectName: string
   intendedOutput: string
@@ -100,6 +104,7 @@ async function currentNextAction(projectId: string) {
 function sessionView(
   session: {
     id: string
+    revision: number
     projectId: string
     intendedOutput: string
     firstAction: string
@@ -111,12 +116,14 @@ function sessionView(
     pausedAt: Date | null
     accumulatedPauseMs: number
   },
-  projectName: string,
+  project: { name: string; revision: number },
 ): ActiveFocusView {
   return {
     id: session.id,
+    revision: session.revision,
+    projectRevision: project.revision,
     projectId: session.projectId,
-    projectName,
+    projectName: project.name,
     intendedOutput: session.intendedOutput,
     firstAction: session.firstAction,
     currentAction: session.currentAction,
@@ -201,7 +208,7 @@ export const focusRouter = t.router({
         })
         .returning()
 
-      return sessionView(created, project.name)
+      return sessionView(created, project)
     }),
 
   /** The user's active, blocked, or paused session, for continuity (FOCUS-06, M05 §4.6). */
@@ -214,9 +221,12 @@ export const focusRouter = t.router({
       if (!session) return null
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
-      return sessionView(session, project?.name ?? '')
+      return sessionView(
+        session,
+        project ?? { name: '', revision: 1 },
+      )
     },
   ),
 
@@ -229,6 +239,7 @@ export const focusRouter = t.router({
       z.object({
         focusSessionId: z.string(),
         notes: z.string().optional(),
+        expectedRevision: z.number().int().positive().optional(),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<ActiveFocusView> => {
@@ -246,6 +257,16 @@ export const focusRouter = t.router({
           message: 'That Focus session could not be found.',
         })
       }
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This Focus session is stale. Review the latest state before pausing it.',
+        })
+      }
 
       const validation = validatePause(session.state)
       if (!validation.ok) {
@@ -255,29 +276,32 @@ export const focusRouter = t.router({
         })
       }
 
+      const revision = session.revision + 1
       await db
         .update(focusSessions)
         .set({
           state: 'paused',
           pausedAt: new Date(),
           notes: input.notes ?? session.notes,
+          revision,
           updatedAt: new Date(),
         })
         .where(eq(focusSessions.id, session.id))
 
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
 
       return sessionView(
         {
           ...session,
+          revision,
           state: 'paused',
           pausedAt: new Date(),
           notes: input.notes ?? session.notes,
         },
-        project?.name ?? '',
+        project ?? { name: '', revision: 1 },
       )
     }),
 
@@ -286,7 +310,12 @@ export const focusRouter = t.router({
    * so elapsed computation never double-counts paused time.
    */
   resumeSession: protectedProcedure
-    .input(z.object({ focusSessionId: z.string() }))
+    .input(
+      z.object({
+        focusSessionId: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }): Promise<ActiveFocusView> => {
       const session = await db.query.focusSessions.findFirst({
         where: (row, { eq, and: all, isNull }) =>
@@ -300,6 +329,16 @@ export const focusRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Focus session could not be found.',
+        })
+      }
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This Focus session is stale. Review the latest state before resuming it.',
         })
       }
 
@@ -320,29 +359,32 @@ export const focusRouter = t.router({
 
       const pauseDuration = Date.now() - session.pausedAt.getTime()
 
+      const revision = session.revision + 1
       await db
         .update(focusSessions)
         .set({
           state: 'active',
           pausedAt: null,
           accumulatedPauseMs: session.accumulatedPauseMs + pauseDuration,
+          revision,
           updatedAt: new Date(),
         })
         .where(eq(focusSessions.id, session.id))
 
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
 
       return sessionView(
         {
           ...session,
+          revision,
           state: 'active',
           pausedAt: null,
           accumulatedPauseMs: session.accumulatedPauseMs + pauseDuration,
         },
-        project?.name ?? '',
+        project ?? { name: '', revision: 1 },
       )
     }),
 
@@ -352,9 +394,10 @@ export const focusRouter = t.router({
       z.object({
         focusSessionId: z.string(),
         notes: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
       }),
     )
-    .mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
+    .mutation(async ({ ctx, input }): Promise<{ ok: true; revision: number }> => {
       const session = await db.query.focusSessions.findFirst({
         where: (row, { eq, and: all, isNull }) =>
           all(
@@ -370,12 +413,24 @@ export const focusRouter = t.router({
         })
       }
 
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'These Focus notes are stale. The session changed elsewhere; review the latest notes before retrying.',
+        })
+      }
+
+      const revision = session.revision + 1
       await db
         .update(focusSessions)
-        .set({ notes: input.notes, updatedAt: new Date() })
+        .set({ notes: input.notes, revision, updatedAt: new Date() })
         .where(eq(focusSessions.id, session.id))
 
-      return { ok: true }
+      return { ok: true, revision }
     }),
 
   /**
@@ -383,7 +438,12 @@ export const focusRouter = t.router({
    * the session state without creating a blocker yet.
    */
   blockSession: protectedProcedure
-    .input(z.object({ focusSessionId: z.string() }))
+    .input(
+      z.object({
+        focusSessionId: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
+      }),
+    )
     .mutation(async ({ ctx, input }): Promise<BlockedStateView> => {
       const session = await db.query.focusSessions.findFirst({
         where: (row, { eq, and: all, isNull }) =>
@@ -399,6 +459,16 @@ export const focusRouter = t.router({
           message: 'That Focus session could not be found.',
         })
       }
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This Focus session is stale. Review the latest state before blocking it.',
+        })
+      }
       if (session.state !== 'active') {
         throw new TRPCError({
           code: 'BAD_REQUEST',
@@ -406,18 +476,20 @@ export const focusRouter = t.router({
         })
       }
 
+      const revision = session.revision + 1
       await db
         .update(focusSessions)
-        .set({ state: 'blocked', updatedAt: new Date() })
+        .set({ state: 'blocked', revision, updatedAt: new Date() })
         .where(eq(focusSessions.id, session.id))
 
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
 
       return {
         sessionId: session.id,
+        revision,
         projectId: session.projectId,
         projectName: project?.name ?? '',
         intendedOutput: session.intendedOutput,
@@ -436,6 +508,7 @@ export const focusRouter = t.router({
         focusSessionId: z.string(),
         blockerType: z.string(),
         description: z.string().optional(),
+        expectedRevision: z.number().int().positive().optional(),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<BlockedStateView> => {
@@ -459,6 +532,16 @@ export const focusRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Focus session could not be found.',
+        })
+      }
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This blocked Focus is stale. Review the latest state before classifying it.',
         })
       }
       if (session.state !== 'blocked') {
@@ -486,11 +569,12 @@ export const focusRouter = t.router({
 
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
 
       return {
         sessionId: session.id,
+        revision: session.revision,
         projectId: session.projectId,
         projectName: project?.name ?? '',
         intendedOutput: session.intendedOutput,
@@ -534,6 +618,7 @@ export const focusRouter = t.router({
 
       return {
         sessionId: session.id,
+        revision: session.revision,
         projectId: session.projectId,
         projectName: project?.name ?? '',
         intendedOutput: session.intendedOutput,
@@ -563,6 +648,7 @@ export const focusRouter = t.router({
         focusSessionId: z.string(),
         blockerId: z.string(),
         appliedIntervention: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<ActiveFocusView> => {
@@ -578,6 +664,16 @@ export const focusRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Focus session could not be found.',
+        })
+      }
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This blocked Focus is stale. Review the latest state before applying the intervention.',
         })
       }
       if (session.state !== 'blocked') {
@@ -615,6 +711,7 @@ export const focusRouter = t.router({
         })
       }
 
+      const revision = session.revision + 1
       await db.transaction(async (tx) => {
         await tx
           .update(blockers)
@@ -631,6 +728,7 @@ export const focusRouter = t.router({
           .set({
             state: 'active',
             currentAction: validation.intervention.appliedIntervention,
+            revision,
             updatedAt: new Date(),
           })
           .where(eq(focusSessions.id, session.id))
@@ -638,16 +736,17 @@ export const focusRouter = t.router({
 
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
-        columns: { name: true },
+        columns: { name: true, revision: true },
       })
 
       return sessionView(
         {
           ...session,
+          revision,
           state: 'active',
           currentAction: validation.intervention.appliedIntervention,
         },
-        project?.name ?? '',
+        project ?? { name: '', revision: 1 },
       )
     }),
 
@@ -659,6 +758,9 @@ export const focusRouter = t.router({
     .input(
       z.object({
         focusSessionId: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
+        expectedProjectRevision: z.number().int().positive().optional(),
+        closeId: z.string().uuid().optional(),
         result: z.string(),
         progressSummary: z.string(),
         remainingIssue: z.string(),
@@ -688,6 +790,17 @@ export const focusRouter = t.router({
         })
       }
 
+      if (
+        input.expectedRevision !== undefined &&
+        session.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This Focus session is stale. Review the latest session and Project state before saving the close.',
+        })
+      }
+
       const project = await db.query.projects.findFirst({
         where: (row, { eq }) => eq(row.id, session.projectId),
       })
@@ -695,6 +808,17 @@ export const focusRouter = t.router({
         throw new TRPCError({
           code: 'BAD_REQUEST',
           message: 'That Project could not be found.',
+        })
+      }
+
+      if (
+        input.expectedProjectRevision !== undefined &&
+        project.revision !== input.expectedProjectRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'The Project changed while this close was open. Review its latest next action before saving.',
         })
       }
 
@@ -712,9 +836,11 @@ export const focusRouter = t.router({
 
       const priorAction = await currentNextAction(project.id)
       const closedAt = new Date()
+      const revision = session.revision + 1
 
       await db.transaction(async (tx) => {
         await tx.insert(sessionCloses).values({
+          id: input.closeId,
           ownerId: ctx.auth.user.id,
           focusSessionId: session.id,
           result: close.close.result,
@@ -726,7 +852,7 @@ export const focusRouter = t.router({
 
         await tx
           .update(focusSessions)
-          .set({ state: 'closed', endedAt: closedAt, updatedAt: closedAt })
+          .set({ state: 'closed', endedAt: closedAt, revision, updatedAt: closedAt })
           .where(eq(focusSessions.id, session.id))
 
         if (
@@ -741,6 +867,10 @@ export const focusRouter = t.router({
             projectId: project.id,
             action: close.close.nextAction,
           })
+          await tx
+            .update(projects)
+            .set({ revision: sql`${projects.revision} + 1`, updatedAt: closedAt })
+            .where(eq(projects.id, project.id))
         }
 
         if (close.close.result === 'meaningful_progress' || close.close.result === 'completed') {

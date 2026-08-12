@@ -51,6 +51,7 @@ export type FileReferenceResult = { ok: true; fileId: string }
 
 export type NoteView = {
   id: string
+  revision: number
   title: string | null
   content: string
   sourceIntegrity: string | null
@@ -120,6 +121,7 @@ function toNoteView(
 ): NoteView {
   return {
     id: row.id,
+    revision: row.revision,
     title: row.title,
     content: row.content,
     sourceIntegrity: row.sourceIntegrity,
@@ -395,6 +397,7 @@ export const notesRouter = t.router({
     .input(
       z.object({
         noteId: z.string(),
+        expectedRevision: z.number().int().positive().optional(),
         title: z.string().nullable().optional(),
         content: z.string().optional(),
         blocks: z.array(noteBlockInput).optional(),
@@ -403,6 +406,16 @@ export const notesRouter = t.router({
     )
     .mutation(async ({ ctx, input }): Promise<NoteResult> => {
       const note = await loadOwnedNote(input.noteId, ctx.auth.user.id)
+      if (
+        input.expectedRevision !== undefined &&
+        note.revision !== input.expectedRevision
+      ) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This Note is stale. The latest server version is newer; review it before retrying your draft.',
+        })
+      }
       const blocks = noteBlocksOrLegacy({
         blocks: input.blocks,
         content: input.content ?? '',

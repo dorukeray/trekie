@@ -1088,3 +1088,48 @@ Evidence: `.omo/evidence/ticket-40/work-report.json`; acceptance matrix:
 
 Ticket 41 is unblocked. Ticket 42 remains blocked by its listed predecessor
 tickets.
+
+## Ticket 41 completion record
+
+Ticket 41 is complete. Capture, Notes, Active Focus, interruption capture, and
+Session close now persist locally through a browser IndexedDB queue and safe
+local recovery snapshots before reporting local success. Reconnect drains an
+owner-scoped server ledger idempotently, keeps failed work visible for explicit
+retry, and returns duplicate receipts without creating duplicate durable state.
+Revision guards and conflict records expose the affected consequential scope,
+server revision, last-updated time, and both local/server versions. Resolution
+requires an explicit Keep server or Apply my version choice, with a fresh
+revision check before applying local state.
+
+### Gates
+
+- Blockers 06, 07, 14, and 31 were verified `done` with all issue checklists
+  complete before Ticket 41 implementation.
+- Final focused domain tests passed 4/4; final full API Vitest passed 39 files
+  and 430/430 tests.
+- `bun run typecheck` passed for API and web. `bun run build` passed for API and
+  web. The existing Vite large-main-chunk warning remains.
+- `bun run db:generate` reported no schema changes after generation and
+  `bun run db:migrate` completed successfully against Postgres on port 5434.
+- Focused Ticket 41 Playwright coverage passed 4/4. Final full Playwright E2E
+  passed 95/95.
+- Fresh visual QA passed 2/2 with no-horizontal-overflow assertions at 375,
+  768, and 1280 CSS pixels. Captures and direct inspection are recorded in the
+  Ticket 41 evidence directory.
+- Direct Standards and Spec review found no blocking findings. The unavailable
+  native independent reviewer/visual-oracle tool surfaces are recorded in the
+  review artifacts.
+- The broad repository `bunx tsc --noEmit -p tsconfig.json` still reports only
+  unrelated pre-existing E2E typing errors; this is recorded as a follow-up.
+
+Evidence: `.omo/evidence/ticket-41/work-report.json`; acceptance matrix:
+`.omo/evidence/ticket-41/acceptance-matrix.md`; focused journey:
+`e2e/ticket-41-offline-continuity.spec.ts`; visual QA:
+`.omo/evidence/ticket-41/visual-qa.md`; review:
+`.omo/evidence/ticket-41/code-review.md`.
+
+### Current frontier after 41
+
+All predecessor tickets listed by Ticket 42, including Ticket 41, are now
+`done`. Ticket 42 is the next specified frontier and is unblocked; its issue
+remains `ready-for-agent` until assigned.

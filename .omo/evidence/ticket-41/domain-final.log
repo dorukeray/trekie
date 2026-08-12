@@ -1,0 +1,2 @@
+Invocation: bunx vitest run api/src/domain/continuity.test.ts
+Result: 4 passed, 4 tests; duplicate idempotency, stale scope, conflict versions, and recovery language all pass.

@@ -1,0 +1,2 @@
+Invocation: bunx playwright test e2e/ticket-41-offline-continuity.spec.ts --reporter=line
+Result: 4/4 passed: offline Focus/Capture/close and return, failed retry recovery, stale rejection, and explicit two-device conflict resolution.

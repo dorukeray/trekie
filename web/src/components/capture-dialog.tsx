@@ -6,6 +6,10 @@ import {
   CaptureInputFields,
   type CaptureType,
 } from './capture-input-fields.tsx'
+import {
+  queueContinuityChange,
+  useOnlineStatus,
+} from '../lib/offline-continuity.ts'
 
 type AttachmentPayload = {
   kind: 'voice' | 'link' | 'image' | 'file' | 'shared'
@@ -43,6 +47,8 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
     useState<ExtractionStatus>('not_attempted')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const online = useOnlineStatus()
+  const captureIdRef = useRef(crypto.randomUUID())
   const dialogRef = useRef<HTMLDivElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
 
@@ -117,12 +123,26 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
           : attachment
 
     try {
-      await trpcClient.captures.createCapture.mutate({
+      const payload = {
         content,
         captureType,
         source: captureType === 'shared' ? source.trim() || 'shared_content' : source,
         extractionStatus,
         attachment: captureAttachment ?? undefined,
+      }
+      if (!online) {
+        await queueContinuityChange({
+          type: 'capture_create',
+          idempotencyKey: `capture:${captureIdRef.current}`,
+          entityId: captureIdRef.current,
+          payload,
+        })
+        onClose()
+        return
+      }
+      await trpcClient.captures.createCapture.mutate({
+        captureId: captureIdRef.current,
+        ...payload,
       })
 
       // Refresh so the Inbox count and list reflect the new Capture.

@@ -90,6 +90,33 @@ export const captureExtractionStatusEnum = pgEnum('capture_extraction_status', [
   'unavailable',
 ])
 
+/** Ticket 41: the private, owner-scoped replay ledger for local-first work. */
+export const continuityEntityEnum = pgEnum('continuity_entity', [
+  'capture',
+  'note',
+  'focus_session',
+  'session_close',
+])
+
+export const continuityMutationStatusEnum = pgEnum('continuity_mutation_status', [
+  'pending',
+  'synchronized',
+  'duplicate',
+  'stale',
+  'conflict',
+  'failed',
+])
+
+export const continuityConflictStatusEnum = pgEnum('continuity_conflict_status', [
+  'open',
+  'resolved',
+])
+
+export const continuityConflictResolutionEnum = pgEnum(
+  'continuity_conflict_resolution',
+  ['keep_server', 'apply_local'],
+)
+
 /** Project lifecycle from M06 §5.3 and the Constitution §8.3. */
 export const projectStatusEnum = pgEnum('project_status', [
   'planned',
@@ -656,6 +683,108 @@ export const captures = pgTable('captures', {
    * the two tables would make drizzle's column types circular. */
   routedToProjectId: uuid('routed_to_project_id'),
 })
+
+/**
+ * Durable server-side record of a browser mutation. The browser owns the
+ * offline queue; this ledger owns replay identity and the result of every
+ * accepted, rejected, or conflicting replay. It is private by construction.
+ */
+export const continuityMutations = pgTable(
+  'continuity_mutations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    entityType: continuityEntityEnum('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    operation: text('operation').notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+    status: continuityMutationStatusEnum('status').notNull().default('pending'),
+    serverRevision: integer('server_revision'),
+    failureMessage: text('failure_message'),
+    appliedAt: timestamp('applied_at', { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex('continuity_mutations_owner_idempotency_unique').on(
+      table.ownerId,
+      table.idempotencyKey,
+    ),
+    index('continuity_mutations_owner_status_idx').on(table.ownerId, table.status),
+    index('continuity_mutations_entity_idx').on(
+      table.ownerId,
+      table.entityType,
+      table.entityId,
+    ),
+  ],
+)
+
+/**
+ * Both versions of a stale or conflicting consequential edit. Resolution is
+ * explicit and auditable; neither side is discarded when the conflict opens.
+ */
+export const continuityConflicts = pgTable(
+  'continuity_conflicts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    visibility: visibilityEnum('visibility').notNull().default('private'),
+    sharedProjectId: uuid('shared_project_id'),
+    origin: originEnum('origin').notNull().default('user'),
+    revision: integer('revision').notNull().default(1),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    mutationId: uuid('mutation_id')
+      .notNull()
+      .references(() => continuityMutations.id, { onDelete: 'cascade' }),
+    entityType: continuityEntityEnum('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    scope: text('scope').notNull(),
+    baseRevision: integer('base_revision').notNull(),
+    serverRevision: integer('server_revision').notNull(),
+    serverUpdatedAt: timestamp('server_updated_at', { withTimezone: true })
+      .notNull(),
+    localVersion: jsonb('local_version')
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    serverVersion: jsonb('server_version')
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    status: continuityConflictStatusEnum('status').notNull().default('open'),
+    resolution: continuityConflictResolutionEnum('resolution'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('continuity_conflicts_owner_status_idx').on(table.ownerId, table.status),
+    index('continuity_conflicts_mutation_idx').on(table.mutationId),
+    index('continuity_conflicts_entity_idx').on(
+      table.ownerId,
+      table.entityType,
+      table.entityId,
+    ),
+  ],
+)
 
 export const importRunItems = pgTable(
   'import_run_items',
@@ -3292,6 +3421,8 @@ export const dataDeletionAuditEvents = pgTable(
 export type User = typeof user.$inferSelect
 export type Session = typeof session.$inferSelect
 export type Capture = typeof captures.$inferSelect
+export type ContinuityMutation = typeof continuityMutations.$inferSelect
+export type ContinuityConflict = typeof continuityConflicts.$inferSelect
 export type CaptureSuggestion = typeof captureSuggestions.$inferSelect
 export type SourceRecord = typeof sourceRecords.$inferSelect
 export type Area = typeof areas.$inferSelect

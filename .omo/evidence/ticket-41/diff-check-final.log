@@ -1,0 +1,2 @@
+Invocation: git diff --cached 5755324b1bc0c5ece41ebdf1561435b25497091a --check
+Result: passed with no output.
