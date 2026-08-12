@@ -103,12 +103,25 @@ minimum action targets.
 - **Accessibility:** relation semantics are text, selectors are labeled, and a
   stale save leaves the Project context visible until the user reloads.
 
+### Mobile action sheet
+
+- **Structure:** a labeled full-height `100dvh` surface, a quiet backdrop, an
+  explicit close action, and one ordered content column.
+- **Variants:** navigation, notifications, Capture, and governed agent pairing.
+- **States:** closed, open, loading, error, and recoverable dismissal.
+- **Interaction:** Escape and the backdrop dismiss when safe; the invoking
+  control regains focus; background scrolling is locked while the sheet is open.
+- **Accessibility:** the surface uses `role="dialog"` and `aria-modal`, the
+  heading names it, all actions meet the 44px target, and keyboard focus stays
+  inside until dismissal.
+
 ## 6. Motion & Interaction
 
 The current product uses feedback through focus, hover, disabled, loading, and
 dialog state rather than decorative motion. Reduced-motion preferences are
-honored globally in `web/src/styles.css`. New interactions must preserve
-keyboard reachability and should animate only meaningful state changes.
+honored globally in `web/src/styles.css`. Mobile sheets currently open without
+decorative motion; any future panel transition must stay within the 180–240ms
+system range and preserve keyboard reachability.
 
 ## 7. Depth & Surface
 

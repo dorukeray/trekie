@@ -1,0 +1,50 @@
+$ bun run --filter @trekie/api test
+@trekie/api test:
+@trekie/api test:  RUN  v3.2.7 /home/doruk/Code/trekie/api
+@trekie/api test:
+@trekie/api test:  ✓ src/domain/recovery.test.ts (8 tests) 6ms
+@trekie/api test:  ✓ src/domain/capture.test.ts (12 tests) 39ms
+@trekie/api test:  ✓ src/domain/focus.test.ts (37 tests) 24ms
+@trekie/api test:  ✓ src/domain/blocked.test.ts (27 tests) 35ms
+@trekie/api test:  ✓ src/domain/plan.test.ts (39 tests) 39ms
+@trekie/api test:  ✓ src/domain/project.test.ts (12 tests) 39ms
+@trekie/api test:  ✓ src/domain/dependencies.test.ts (30 tests) 66ms
+@trekie/api test:  ✓ src/domain/notes.test.ts (32 tests) 37ms
+@trekie/api test:  ✓ src/domain/knowledge.test.ts (7 tests) 67ms
+@trekie/api test:  ✓ src/domain/questions.test.ts (24 tests) 84ms
+@trekie/api test:  ✓ src/domain/tasks.test.ts (25 tests) 42ms
+@trekie/api test:  ✓ src/domain/agent-report-continuity.test.ts (7 tests) 46ms
+@trekie/api test:  ✓ src/domain/agent-work-report.test.ts (11 tests) 18ms
+@trekie/api test:  ✓ src/mcp/queue.test.ts (3 tests) 54ms
+@trekie/api test:  ✓ src/domain/calendar-plan.test.ts (8 tests) 14ms
+@trekie/api test:  ✓ src/domain/import.test.ts (4 tests) 20ms
+@trekie/api test:  ✓ src/domain/inbox.test.ts (43 tests) 35ms
+@trekie/api test:  ✓ src/domain/review.test.ts (4 tests) 7ms
+@trekie/api test:  ✓ src/domain/project-review.test.ts (7 tests) 11ms
+@trekie/api test:  ✓ src/domain/completion.test.ts (6 tests) 8ms
+@trekie/api test:  ✓ src/domain/onboarding.test.ts (3 tests) 15ms
+@trekie/api test:  ✓ src/domain/plan-explainability.test.ts (7 tests) 18ms
+@trekie/api test:  ✓ src/domain/progress.test.ts (4 tests) 18ms
+@trekie/api test:  ✓ src/domain/notifications.test.ts (6 tests) 12ms
+@trekie/api test:  ✓ src/mcp/security.test.ts (4 tests) 11ms
+@trekie/api test:  ✓ src/domain/data-management.test.ts (5 tests) 11ms
+@trekie/api test:  ✓ src/domain/commercial.test.ts (3 tests) 17ms
+@trekie/api test:  ✓ src/domain/agent-report-queue.test.ts (3 tests) 7ms
+@trekie/api test:  ✓ src/domain/credentials.test.ts (16 tests) 1065ms
+@trekie/api test:    ✓ password hashing > salts, so identical passwords produce different hashes  396ms
+@trekie/api test:  ✓ src/domain/shared-commitments.test.ts (5 tests) 16ms
+@trekie/api test:  ✓ src/domain/weekly-review.test.ts (5 tests) 21ms
+@trekie/api test:  ✓ src/domain/agent-future-items.test.ts (2 tests) 11ms
+@trekie/api test:  ✓ src/domain/ai-activity.test.ts (2 tests) 11ms
+@trekie/api test:  ✓ src/domain/goals-areas.test.ts (4 tests) 12ms
+@trekie/api test:  ✓ src/trpc/weekly-review-rules.test.ts (3 tests) 15ms
+@trekie/api test:  ✓ src/domain/shared-project.test.ts (3 tests) 5ms
+@trekie/api test:  ✓ src/mcp/http.test.ts (2 tests) 8ms
+@trekie/api test:  ✓ src/mcp/protocol.test.ts (3 tests) 7ms
+@trekie/api test:
+@trekie/api test:  Test Files  38 passed (38)
+@trekie/api test:       Tests  426 passed (426)
+@trekie/api test:    Start at  07:38:18
+@trekie/api test:    Duration  2.58s (transform 4.38s, setup 0ms, collect 9.33s, tests 1.97s, environment 15ms, prepare 6.17s)
+@trekie/api test:
+@trekie/api test: Exited with code 0

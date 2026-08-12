@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AgentInboxRouteImport } from './routes/agent-inbox'
 import { Route as ExportRouteImport } from './routes/export'
 import { Route as FocusRouteImport } from './routes/focus'
 import { Route as InboxRouteImport } from './routes/inbox'
@@ -36,6 +37,11 @@ import { Route as TopicsTopicIdRouteImport } from './routes/topics/$topicId'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentInboxRoute = AgentInboxRouteImport.update({
+  id: '/agent-inbox',
+  path: '/agent-inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportRoute = ExportRouteImport.update({
@@ -151,6 +157,7 @@ const TopicsTopicIdRoute = TopicsTopicIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/agent-inbox': typeof AgentInboxRoute
   '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/agent-inbox': typeof AgentInboxRoute
   '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
@@ -202,6 +210,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/agent-inbox': typeof AgentInboxRoute
   '/export': typeof ExportRoute
   '/focus': typeof FocusRoute
   '/inbox': typeof InboxRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/agent-inbox'
     | '/export'
     | '/focus'
     | '/inbox'
@@ -254,6 +264,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/agent-inbox'
     | '/export'
     | '/focus'
     | '/inbox'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/agent-inbox'
     | '/export'
     | '/focus'
     | '/inbox'
@@ -305,6 +317,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AgentInboxRoute: typeof AgentInboxRoute
   ExportRoute: typeof ExportRoute
   FocusRoute: typeof FocusRoute
   InboxRoute: typeof InboxRoute
@@ -336,6 +349,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent-inbox': {
+      id: '/agent-inbox'
+      path: '/agent-inbox'
+      fullPath: '/agent-inbox'
+      preLoaderRoute: typeof AgentInboxRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/export': {
@@ -497,6 +517,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AgentInboxRoute: AgentInboxRoute,
   ExportRoute: ExportRoute,
   FocusRoute: FocusRoute,
   InboxRoute: InboxRoute,

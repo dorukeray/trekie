@@ -1,0 +1,63 @@
+[WebServer] @trekie/api dev $ bun --watch src/index.ts
+[WebServer] │ Trekie API listening on http://localhost:3518
+[WebServer] └─ Running...
+[WebServer]
+
+[WebServer] (node:2056371) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer]
+[WebServer]   VITE v7.3.6  ready in 255 ms
+[WebServer]
+
+[WebServer]   ➜  Local:   http://localhost:3517/
+[WebServer]   ➜  Network: use --host to expose
+
+
+Running 1 test using 1 worker
+
+(node:2056446) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/1] [chromium] › e2e/mobile-continuity.spec.ts:29:1 › mobile navigation has five primary actions and safe full-height sheets
+  1) [chromium] › e2e/mobile-continuity.spec.ts:29:1 › mobile navigation has five primary actions and safe full-height sheets
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('navigation', { name: 'Mobile primary' }).getByRole('link')
+    Expected: 5
+    Received: 6
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" with timeout 5000ms
+      - waiting for getByRole('navigation', { name: 'Mobile primary' }).getByRole('link')
+        3 × locator resolved to 0 elements
+          - unexpected value "0"
+        11 × locator resolved to 6 elements
+           - unexpected value "6"
+
+
+      31 |
+      32 |   const mobileNavigation = page.getByRole('navigation', { name: 'Mobile primary' })
+    > 33 |   await expect(mobileNavigation.getByRole('link')).toHaveCount(5)
+         |                                                    ^
+      34 |
+      35 |   await page.getByRole('button', { name: 'Menu' }).click()
+      36 |   const navigationSheet = page.getByRole('dialog', { name: 'Navigation menu' })
+        at /home/doruk/Code/trekie/e2e/mobile-continuity.spec.ts:33:52
+
+    Error Context: test-results/mobile-continuity-mobile-n-2649b-and-safe-full-height-sheets-chromium/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/mobile-continuity-mobile-n-2649b-and-safe-full-height-sheets-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/mobile-continuity-mobile-n-2649b-and-safe-full-height-sheets-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+  1 failed
+    [chromium] › e2e/mobile-continuity.spec.ts:29:1 › mobile navigation has five primary actions and safe full-height sheets

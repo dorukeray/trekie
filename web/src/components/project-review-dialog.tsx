@@ -128,8 +128,8 @@ export function ProjectReviewDialog({ projectId, projectRevision, onClose, onCom
 
   const project = contextQuery.data?.project
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[5vh]" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="project-review-title" className="max-h-[90vh] w-full max-w-[760px] overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/30 px-0 pt-0 sm:items-start sm:px-4 sm:pt-[5vh]" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="project-review-title" className="h-[100dvh] w-full max-w-none overflow-y-auto rounded-none border-0 bg-[var(--color-elevated)] p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-[760px] sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--color-border)] sm:p-6">
         <h2 id="project-review-title" className="text-[length:var(--text-lg)] font-semibold">Project Review</h2>
         <p className="mt-1 text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">Reassess the smallest valuable result before changing this Project’s course.</p>
         {project ? <ReviewContext project={project} questions={contextQuery.data?.questions ?? []} decisions={contextQuery.data?.decisions ?? []} dependencies={contextQuery.data?.dependencies ?? []} /> : null}

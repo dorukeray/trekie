@@ -1,0 +1,44 @@
+[WebServer] @trekie/api dev $ bun --watch src/index.ts
+[WebServer] │ Trekie API listening on http://localhost:3518
+[WebServer] └─ Running...
+[WebServer]
+
+[WebServer] (node:2316276) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer]
+[WebServer]   VITE v7.3.6  ready in 266 ms
+[WebServer]
+
+[WebServer]   ➜  Local:   http://localhost:3517/
+[WebServer]   ➜  Network: use --host to expose
+
+
+Running 21 tests using 1 worker
+
+(node:2316364) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/21] [chromium] › e2e/agent-future-items.spec.ts:167:1 › governs ignored, drafted, notified, rejected, accepted, and reversed future items
+[2/21] [chromium] › e2e/blocked.spec.ts:112:1 › blocked journey: report blocker, classify, use intervention, resume active
+[3/21] [chromium] › e2e/blocked.spec.ts:151:1 › blocked journey: end session as blocked opens closing with result preselected
+[4/21] [chromium] › e2e/blocked.spec.ts:180:1 › blocked session state persists across reload
+[5/21] [chromium] › e2e/calendar-replanning-notifications.spec.ts:138:1 › calendar and replanning notifications deliver, suppress, act, and learn
+[6/21] [chromium] › e2e/focus.spec.ts:106:1 › the full Focus continuity loop persists and resumes with the fixture
+[7/21] [chromium] › e2e/focus.spec.ts:197:1 › the Project current state reflects the accepted close without completing it
+[8/21] [chromium] › e2e/mobile-continuity.spec.ts:90:1 › mobile navigation has five primary actions and safe full-height sheets
+[9/21] [chromium] › e2e/mobile-continuity.spec.ts:130:1 › mobile continuity carries a blocked Focus through close, Resume, and Replan
+[10/21] [chromium] › e2e/mobile-continuity.spec.ts:329:1 › mobile Agent Inbox keeps agent context private while recording a proposal rejection
+[11/21] [chromium] › e2e/pause.spec.ts:110:1 › pause journey: write notes, pause, verify paused screen, resume, verify back to active
+[12/21] [chromium] › e2e/pause.spec.ts:155:1 › paused state persists across reload
+[13/21] [chromium] › e2e/pause.spec.ts:181:1 › capture interruption from Active Focus opens dialog without leaving the session
+[14/21] [chromium] › e2e/pause.spec.ts:215:1 › finish from paused screen opens closing
+[15/21] [chromium] › e2e/replan.spec.ts:250:1 › rebuild → accept revision supersedes prior plan and shows history
+[16/21] [chromium] › e2e/replan.spec.ts:310:1 › rebuild → keep previous plan leaves accepted plan unchanged
+[17/21] [chromium] › e2e/replan.spec.ts:351:1 › no silent mutation: accepted plan view shows old plan while proposal is pending
+[18/21] [chromium] › e2e/replan.spec.ts:385:1 › superseded plans persist as history after acceptance
+[19/21] [chromium] › e2e/replan.spec.ts:426:1 › rebuild with keep main outcome preserves the same project
+[20/21] [chromium] › e2e/replan.spec.ts:469:1 › manual fallback proposal remains accept-capable without claiming AI success
+[21/21] [chromium] › e2e/replan.spec.ts:504:1 › explainable plan supports overrides, rejection, stale prevention, acceptance, and Undo
+  21 passed (1.8m)

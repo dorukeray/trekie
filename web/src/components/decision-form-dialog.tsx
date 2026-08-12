@@ -176,7 +176,7 @@ export function DecisionFormDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[8vh]"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/30 px-0 pt-0 sm:items-start sm:px-4 sm:pt-[8vh]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -186,7 +186,7 @@ export function DecisionFormDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="decision-title"
-        className="max-h-[86vh] w-full max-w-[640px] overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-6 shadow-xl"
+        className="h-[100dvh] w-full max-w-none overflow-y-auto rounded-none border-0 bg-[var(--color-elevated)] p-4 shadow-xl sm:h-auto sm:max-h-[86vh] sm:max-w-[640px] sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--color-border)] sm:p-6"
       >
         <h2
           id="decision-title"

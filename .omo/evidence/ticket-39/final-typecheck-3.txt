@@ -1,0 +1,3 @@
+$ bun run --filter @trekie/api typecheck && bun run --filter @trekie/web typecheck
+@trekie/api typecheck: Exited with code 0
+@trekie/web typecheck: Exited with code 0

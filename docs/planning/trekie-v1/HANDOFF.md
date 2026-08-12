@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 36 complete; ready to continue the next dependency-frontier tickets
+**Status:** Ticket 39 complete; ready to continue the next dependency-frontier tickets
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 37, 38, 39, 40, and 41 are unblocked after Ticket 36.
+**Current frontier:** Tickets 40 and 41 are unblocked after Ticket 39. Ticket 42 remains blocked by its listed predecessor tickets.
 
 ## Agent starter prompt
 
@@ -995,4 +995,49 @@ Evidence: `.omo/evidence/ticket-38/acceptance-matrix.md`; focused journey:
 ### Current frontier after 38
 
 Tickets 39, 40, and 41 are unblocked. Ticket 42 remains blocked by its listed
+predecessor tickets.
+
+## Ticket 39 completion record
+
+Ticket 39 is complete. The mobile shell now keeps Today, Projects, Focus,
+Notes, and Review as five readable primary actions, with Inbox, Agent Inbox,
+Progress, Goals, Areas, Settings, Notifications, and account actions in a
+labeled full-height secondary sheet. Capture, Notifications, Agent pairing,
+Inbox processing, Project promotion, Project Review, Project completion, and
+Decision surfaces preserve their real state and become full-height mobile
+panels with explicit close, Escape/backdrop dismissal where safe, scroll lock,
+focus containment, and return focus. Today/Replan and Project Review use
+single-column mobile sequences.
+
+The existing durable Focus, Today, Inbox, Project, notification, and governed
+Agent proposal mutations are reused. The new authenticated `/agent-inbox`
+route calls the protected owner-scoped Agent Center query and preserves the
+receipt-only privacy boundary: the member can inspect immutable evidence and
+reject an editable proposal without receiving private Project context.
+
+### Gates
+
+- Final full API Vitest: 38 files and 426/426 tests; API and web typechecks
+  passed.
+- `bun run db:generate` reported no schema changes and `bun run db:migrate`
+  completed successfully; Ticket 39 required no migration.
+- Final full Playwright E2E: 85/85. The focused mobile journey passed 3/3;
+  the relevant continuity/notification/mobile suite passed 21/21.
+- Fresh responsive visual capture passed at 375, 768, and 1280 CSS pixels;
+  screenshots and direct inspection are recorded in `.omo/evidence/ticket-39/visual-qa.md`.
+- API and web production build passed; the existing non-fatal Vite large-chunk
+  warning remains. `git diff --check` passed.
+- Direct two-axis Standards and Spec review found no blocking findings;
+  unavailable native reviewer/visual-oracle tool surfaces are recorded in
+  `.omo/evidence/ticket-39/code-review.md` and `visual-qa.md`.
+
+Evidence: `.omo/evidence/ticket-39/work-report.json`; acceptance matrix:
+`.omo/evidence/ticket-39/acceptance-matrix.md`; focused journey:
+`e2e/mobile-continuity.spec.ts`; visual QA:
+`.omo/evidence/ticket-39/visual-qa.md`; review:
+`.omo/evidence/ticket-39/code-review.md`.
+
+### Current frontier after 39
+
+Tickets 40 and 41 are unblocked. Ticket 42 remains blocked by its listed
 predecessor tickets.

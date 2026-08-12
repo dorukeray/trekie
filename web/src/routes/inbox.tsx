@@ -1269,7 +1269,7 @@ function BatchDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[8vh]"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/30 px-0 pt-0 sm:items-start sm:px-4 sm:pt-[8vh]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -1279,7 +1279,7 @@ function BatchDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="batch-title"
-        className="max-h-[84vh] w-full max-w-[720px] overflow-y-auto rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-6 shadow-xl"
+        className="h-[100dvh] w-full max-w-none overflow-y-auto rounded-none border-0 bg-[var(--color-elevated)] p-4 shadow-xl sm:h-auto sm:max-h-[84vh] sm:max-w-[720px] sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--color-border)] sm:p-6"
       >
         <h2 id="batch-title" className="mb-1 text-[length:var(--text-lg)] font-semibold">
           Process {items.length} captures

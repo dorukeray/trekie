@@ -85,7 +85,18 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: var(--leading-ui);
+  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+/* M05/M09: mobile sheets own the viewport and leave room for device insets. */
+.trekie-mobile-sheet-panel {
+  overscroll-behavior: contain;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+.trekie-mobile-navigation {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
 /* A11Y-01: every action reachable with visible focus. */

@@ -851,7 +851,7 @@ function ReplanReview({
         <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
           Before / after
         </p>
-        <div className="mt-2 grid grid-cols-2 gap-4">
+        <div className="mt-2 grid gap-4 sm:grid-cols-2">
           <div>
             <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
               Accepted

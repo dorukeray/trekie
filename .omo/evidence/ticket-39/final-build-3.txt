@@ -1,0 +1,21 @@
+$ bun run --filter @trekie/api build & bun run --filter @trekie/web build
+@trekie/api build: Bundled 945 modules in 78ms
+@trekie/api build:
+@trekie/api build:   index.js  3.26 MB  (entry point)
+@trekie/api build:
+@trekie/api build: Exited with code 0
+@trekie/web build: vite v7.3.6 building client environment for production...
+@trekie/web build: transforming...
+@trekie/web build: ✓ 290 modules transformed.
+@trekie/web build: rendering chunks...
+@trekie/web build: computing gzip size...
+@trekie/web build: dist/index.html                   0.39 kB │ gzip:   0.26 kB
+@trekie/web build: dist/assets/index-CX7cx7V5.css   24.86 kB │ gzip:   5.57 kB
+@trekie/web build: dist/assets/index-B3g_Gdz1.js   865.99 kB │ gzip: 205.51 kB
+@trekie/web build:
+@trekie/web build: (!) Some chunks are larger than 500 kB after minification. Consider:
+@trekie/web build: - Using dynamic import() to code-split the application
+@trekie/web build: - Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+@trekie/web build: - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+@trekie/web build: ✓ built in 2.91s
+@trekie/web build: Exited with code 0

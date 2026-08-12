@@ -44,14 +44,17 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const dialogRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    dialogRef.current?.querySelector<HTMLElement>('#capture-type')?.focus()
-  }, [])
+  const returnFocusRef = useRef<HTMLElement | null>(null)
 
   // Escape closes; Tab is trapped so keyboard users cannot fall behind the
   // dialog while it is open (A11Y-01).
   useEffect(() => {
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialogRef.current?.querySelector<HTMLElement>('#capture-type')?.focus()
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -79,7 +82,14 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
     }
 
     document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+      const returnFocus = returnFocusRef.current
+      if (returnFocus?.isConnected) {
+        window.requestAnimationFrame(() => returnFocus.focus())
+      }
+    }
   }, [onClose])
 
   async function save() {
@@ -181,7 +191,7 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/30 px-0 pt-0 sm:items-start sm:px-4 sm:pt-[12vh]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -191,7 +201,7 @@ export function CaptureDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="capture-title"
-        className="w-full max-w-[600px] rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-elevated)] p-6 shadow-xl"
+        className="h-[100dvh] w-full max-w-none overflow-y-auto rounded-none border-0 bg-[var(--color-elevated)] p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-[600px] sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--color-border)] sm:p-6"
       >
         <h2
           id="capture-title"

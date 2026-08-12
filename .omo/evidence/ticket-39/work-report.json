@@ -1,0 +1,163 @@
+{
+  "summary": "Implemented Ticket 39 mobile continuity with a five-action mobile shell, governed full-height sheets, responsive continuity surfaces, and an owner-scoped Agent Inbox route.",
+  "work_kinds": ["implementation", "interface", "verification", "review", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added the mobile shell with five primary actions, secondary navigation for Inbox and Agent Inbox, a labeled full-height navigation sheet, safe focus/scroll behavior, and a floating Capture action.",
+      "kind": "interface",
+      "affected_refs": ["web/src/components/app-shell.tsx", "web/src/components/mobile-sheet.tsx", "web/src/styles.css"],
+      "user_visible_effect": "On narrow screens, members can orient themselves through five stable primary actions and open secondary work surfaces without a compressed desktop rail."
+    },
+    {
+      "summary": "Adapted Capture, Notifications, Agent pairing, Inbox processing, Project promotion, Project Review, Project completion, and Decision surfaces to labeled mobile sheets/full-height panels while retaining desktop behavior and explicit dismissal.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/components/capture-dialog.tsx", "web/src/components/notifications.tsx", "web/src/components/agent-mcp.tsx", "web/src/components/promote-to-project-dialog.tsx", "web/src/components/project-review-dialog.tsx", "web/src/components/project-completion-dialog.tsx", "web/src/components/decision-form-dialog.tsx", "web/src/routes/inbox.tsx"],
+      "user_visible_effect": "Core continuity and governed panels remain readable and operable on mobile, with Escape/backdrop/close recovery, focus return, loading/error states, and no horizontal overflow."
+    },
+    {
+      "summary": "Added the owner-authenticated Agent Inbox route and refreshed generated routing, reusing the existing protected durable report/proposal state and privacy boundary.",
+      "kind": "privacy",
+      "affected_refs": ["web/src/routes/agent-inbox.tsx", "web/src/routeTree.gen.ts", "web/src/components/agent-inbox.tsx", "api/src/trpc/routers/agent-mcp.ts"],
+      "user_visible_effect": "A member can reach Agent Inbox from mobile, inspect immutable agent evidence, present the editable governed proposal, and reject it without seeing private Project context."
+    },
+    {
+      "summary": "Added real-surface mobile continuity, Agent Inbox privacy/decision, responsive visual, overflow, and sheet dismissal coverage plus evidence/review documentation.",
+      "kind": "verification",
+      "affected_refs": ["e2e/mobile-continuity.spec.ts", "e2e/ticket-39-visual.spec.ts", ".omo/evidence/ticket-39/acceptance-matrix.md", ".omo/evidence/ticket-39/visual-qa.md", ".omo/evidence/ticket-39/code-review.md"],
+      "user_visible_effect": "The required mobile journey and responsive interaction contract are checked through the running API, database, browser, and local MCP seam."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Mobile keeps exactly Today, Projects, Focus, Notes, and Review in the primary bar; Inbox, Agent Inbox, settings, and notifications remain available through the labeled secondary Navigation sheet.",
+      "rationale": "M09/M10 require stable orientation and a single primary action surface on mobile without hiding important work areas.",
+      "alternatives": ["Keep all six desktop sections in a compressed mobile bar", "Move Inbox and Agent Inbox to separate unlinked pages"],
+      "consequences": "The mobile shell has fewer, readable targets while all existing work remains reachable through an explicit disclosure.",
+      "reversal_conditions": "Revisit if a later mobile information-architecture decision changes the five-action primary navigation contract."
+    },
+    {
+      "statement": "Existing durable Focus, Today, notification, Inbox, Project, and Agent proposal mutations are reused; Ticket 39 adds no schema or new consequential write authority.",
+      "rationale": "The blockers already provide the required durable continuity state, and the ticket is a mobile real-surface slice rather than a new domain lifecycle.",
+      "alternatives": ["Duplicate mobile-specific state", "Add a mobile-only API layer"],
+      "consequences": "Reload/restart durability and ownership/privacy behavior remain shared across desktop and mobile, with a smaller reversible change surface.",
+      "reversal_conditions": "Revisit only if a future platform-specific interaction requires a genuinely different durable invariant."
+    },
+    {
+      "statement": "Desktop-width notification content is positioned above adjacent Today content while the same trigger remains a safe close/focus anchor; narrow widths use the full-height sheet.",
+      "rationale": "The existing notification workflow toggles through one trigger across breakpoints, so the responsive adaptation must preserve that real surface without pointer occlusion.",
+      "alternatives": ["Remove the trigger while open", "Change existing desktop E2E behavior to click an internal close only"],
+      "consequences": "The existing desktop notification journey and the new mobile focus-return contract both remain valid.",
+      "reversal_conditions": "Revisit if Notifications becomes a separate route or a platform-level overlay primitive replaces the inline desktop panel."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/mobile-continuity.spec.ts --reporter=line",
+      "summary": "The final real mobile suite passed 3/3 at 375×900, covering five-action navigation, Capture/Notifications/Project Review sheets and focus return, the full blocked Focus continuity journey through durable Resume and Replan, and Agent Inbox privacy plus rejection.",
+      "evidence_refs": [".omo/evidence/ticket-39/focused-mobile-e2e-final-5.txt", ".omo/evidence/ticket-39/mobile-continuity-375.png", ".omo/evidence/ticket-39/agent-inbox-375.png"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/focus.spec.ts e2e/blocked.spec.ts e2e/pause.spec.ts e2e/replan.spec.ts e2e/agent-future-items.spec.ts e2e/calendar-replanning-notifications.spec.ts e2e/mobile-continuity.spec.ts --reporter=line",
+      "summary": "Relevant continuity, notification, proposal, and mobile regression passed 21/21 after the final notification stacking and focus-trap fixes.",
+      "evidence_refs": [".omo/evidence/ticket-39/relevant-e2e-final-4.txt"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest passed 38 files and 426 tests.",
+      "evidence_refs": [".omo/evidence/ticket-39/final-vitest-3.txt"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Final full real-browser regression passed 85/85 Playwright tests, including Ticket 39 visual test 78 and all three mobile continuity tests.",
+      "evidence_refs": [".omo/evidence/ticket-39/full-e2e-final-4.txt"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed after the final source state.",
+      "evidence_refs": [".omo/evidence/ticket-39/final-typecheck-3.txt"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate",
+      "summary": "The current schema produced no changes; Ticket 39 correctly required no database migration.",
+      "evidence_refs": [".omo/evidence/ticket-39/db-generate-final.txt"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "The existing migration set applied successfully; only expected PostgreSQL already-exists NOTICE messages were emitted.",
+      "evidence_refs": [".omo/evidence/ticket-39/db-migrate-final.txt"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed. The existing non-fatal Vite warning for a minified chunk above 500 kB remains.",
+      "evidence_refs": [".omo/evidence/ticket-39/final-build-3.txt"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-39-visual.spec.ts --reporter=line; file .omo/evidence/ticket-39/visual/*.png; direct image inspection",
+      "summary": "Fresh 375/768/1280 responsive captures passed the live visual test and were inspected for orientation, single-column sheets, target sizing, legibility, and overflow. Independent native visual-oracle dispatch was unavailable and is explicitly recorded in visual-qa.md.",
+      "evidence_refs": [".omo/evidence/ticket-39/visual-qa-run-final-4.txt", ".omo/evidence/ticket-39/visual-qa.md", ".omo/evidence/ticket-39/visual/today-375.png", ".omo/evidence/ticket-39/visual/navigation-sheet-375.png", ".omo/evidence/ticket-39/visual/capture-sheet-375.png", ".omo/evidence/ticket-39/visual/today-768.png", ".omo/evidence/ticket-39/visual/today-1280.png"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff HEAD --check; two-axis Standards/Spec review against Ticket 39, HANDOFF, M05/M09/M10/M18/M19/M20, and AGENTS instructions",
+      "summary": "No blocking Standards or Spec findings remain; the unavailable native reviewer-subagent surface is recorded explicitly.",
+      "evidence_refs": [".omo/evidence/ticket-39/code-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 39 acceptance matrix",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-39/acceptance-matrix.md",
+      "summary": "Each acceptance bullet maps to an exact scenario, invocation, binary observable, and artifact path."
+    },
+    {
+      "title": "Ticket 39 mobile journey captures",
+      "type": "screenshots",
+      "reference": ".omo/evidence/ticket-39/mobile-continuity-375.png; .omo/evidence/ticket-39/agent-inbox-375.png",
+      "summary": "Fresh real-surface continuity and Agent Inbox decision captures at 375 px."
+    },
+    {
+      "title": "Ticket 39 responsive shell captures",
+      "type": "screenshots",
+      "reference": ".omo/evidence/ticket-39/visual/today-375.png; .omo/evidence/ticket-39/visual/navigation-sheet-375.png; .omo/evidence/ticket-39/visual/capture-sheet-375.png; .omo/evidence/ticket-39/visual/today-768.png; .omo/evidence/ticket-39/visual/today-1280.png",
+      "summary": "Fresh valid PNGs for narrow mobile, sheet states, compact tablet, and desktop rail."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the web production bundle",
+      "description": "Vite continues to report the main minified web chunk above 500 kB; this warning predates Ticket 39 and remains outside its mobile-surface scope.",
+      "agent_priority": 2,
+      "priority_rationale": "A smaller initial payload improves constrained mobile loading without changing product behavior.",
+      "expected_value": "Faster initial load on constrained connections.",
+      "consequence_if_ignored": "Mobile users may continue to download a larger initial bundle than necessary.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "affected_refs": ["web/vite.config.ts", "web/src/main.tsx"]
+    }
+  ]
+}

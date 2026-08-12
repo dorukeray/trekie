@@ -61,8 +61,14 @@ export function AgentsMcpSection({
   useEffect(() => {
     if (!pairOpen) return
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const dialog = dialogRef.current
-    if (!dialog) return
+    if (!dialog) {
+      return () => {
+        document.body.style.overflow = previousOverflow
+      }
+    }
     const focusableSelector =
       'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => !element.hasAttribute('aria-hidden'))
@@ -94,6 +100,7 @@ export function AgentsMcpSection({
     document.addEventListener('keydown', keepFocusInside)
     return () => {
       document.removeEventListener('keydown', keepFocusInside)
+      document.body.style.overflow = previousOverflow
       previousFocusRef.current?.focus()
       previousFocusRef.current = null
     }
@@ -253,8 +260,8 @@ export function AgentsMcpSection({
       </div>
 
       {pairOpen ? (
-        <div role="dialog" aria-modal="true" aria-labelledby="pair-agent-title" className="fixed inset-0 z-30 flex items-start justify-center overflow-y-auto bg-black/30 px-4 py-10">
-          <div ref={dialogRef} className="w-full max-w-[620px] rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-xl">
+        <div role="dialog" aria-modal="true" aria-labelledby="pair-agent-title" className="fixed inset-0 z-30 flex items-stretch justify-center overflow-y-auto bg-black/30 px-0 py-0 sm:items-start sm:px-4 sm:py-10">
+          <div ref={dialogRef} className="h-[100dvh] w-full max-w-none rounded-none border-0 bg-[var(--color-surface)] p-4 shadow-xl sm:h-auto sm:max-h-[90vh] sm:max-w-[620px] sm:rounded-[var(--radius-card)] sm:border sm:border-[var(--color-border)] sm:p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="text-[length:var(--text-xs)] uppercase tracking-[0.18em] text-[var(--color-text-muted)]">Pairing</p>
