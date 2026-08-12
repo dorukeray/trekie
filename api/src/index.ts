@@ -1,5 +1,6 @@
 import { fetchRequestHandler } from '@trpc/server/adapters/fetch'
 import { auth } from './auth.ts'
+import { startMcpHttpGateway } from './mcp/http.ts'
 import { createTRPCContext } from './trpc/context.ts'
 
 export type { AppRouter } from './trpc/router.ts'
@@ -65,5 +66,14 @@ const server = Bun.serve({
     return new Response('Not found', { status: 404 })
   },
 })
+
+const configuredMcpHttpPort = process.env.TREKIE_MCP_HTTP_PORT
+if (configuredMcpHttpPort) {
+  const mcpHttpPort = Number(configuredMcpHttpPort)
+  if (!Number.isInteger(mcpHttpPort) || mcpHttpPort < 1 || mcpHttpPort > 65535) {
+    throw new Error('TREKIE_MCP_HTTP_PORT must be an integer between 1 and 65535.')
+  }
+  startMcpHttpGateway({ port: mcpHttpPort })
+}
 
 console.log(`Trekie API listening on http://localhost:${server.port}`)

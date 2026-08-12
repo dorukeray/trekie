@@ -1,0 +1,150 @@
+{
+  "summary": "Implemented Ticket 37 unsafe-agent submission rejection and audit hardening across the framework-free Work Report boundary, receipt-only MCP protocol, optional authenticated localhost HTTP transport, and real browser verification.",
+  "work_kinds": ["implementation", "bug_fix", "decision", "review", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Expanded framework-free Work Report screening for common credentials, private-key material, raw prompt/hidden-reasoning markers, source blobs, URL credentials, and sensitive repository paths while preserving field-specific generic guidance.",
+      "kind": "security",
+      "affected_refs": ["api/src/domain/agent-work-report-security.ts", "api/src/domain/agent-work-report.ts", "api/src/domain/agent-work-report.test.ts"],
+      "user_visible_effect": "Unsafe reports are refused without echoing the sensitive value or leaking Trekie state."
+    },
+    {
+      "summary": "Added authenticated format validation and an optional Streamable HTTP-style localhost gateway with exact Host/Origin/Bearer checks, session credential binding, one-tool protocol reuse, and a 127.0.0.1 bind.",
+      "kind": "interface",
+      "affected_refs": ["api/src/mcp/submission.ts", "api/src/mcp/security.ts", "api/src/mcp/http.ts", "api/src/index.ts"],
+      "user_visible_effect": "A supported local bridge can submit through stdio or explicitly enabled localhost HTTP and receives only a receipt or safe denial."
+    },
+    {
+      "summary": "Added real-surface Ticket 37 security coverage for every denial class, denial audits, prohibited state leakage, adversarial evidence, HTTP transport, and responsive Settings captures.",
+      "kind": "behavior",
+      "affected_refs": ["e2e/ticket-37-security.spec.ts", "e2e/ticket-37-security-support.ts", "api/src/mcp/http.test.ts", "api/src/mcp/security.test.ts"],
+      "user_visible_effect": "The acceptance boundary is exercised through the actual paired Settings flow, database, stdio process, HTTP process, and browser."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "The bridge format is authenticated before rejection is audited for a known connection, while unsupported values are never echoed; the response gives only the supported format and an upgrade instruction.",
+      "rationale": "A known submission denial must be durable and auditable, while version negotiation must not become a state or credential disclosure channel.",
+      "alternatives": ["Reject unsupported metadata before authentication", "Echo the unsupported version in the error"],
+      "consequences": "Known-format denials appear in the owner audit stream and bridge clients get actionable v1 guidance without seeing submitted sensitive values.",
+      "reversal_conditions": "Revisit only when a later Work Report major version is explicitly approved."
+    },
+    {
+      "statement": "Optional HTTP transport is enabled only by TREKIE_MCP_HTTP_PORT, binds to 127.0.0.1, requires an exact local Host and local HTTP Origin, and binds each session to its Bearer credential.",
+      "rationale": "M08 permits an authenticated localhost transport but requires DNS-rebinding protection and keeps the default stdio path narrow.",
+      "alternatives": ["Expose the gateway on all interfaces", "Add a public deployment or remote callback"],
+      "consequences": "Local tools can use HTTP when explicitly enabled, but remote hosts, non-local origins, missing credentials, and credential-swapped sessions cannot use it.",
+      "reversal_conditions": "Revisit only with an explicit deployment, threat-model, and authentication decision."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run --filter @trekie/api test -- src/mcp/http.test.ts src/mcp/security.test.ts src/mcp/protocol.test.ts src/domain/agent-work-report.test.ts src/domain/agent-report-continuity.test.ts",
+      "summary": "The focused Ticket 37 domain, protocol, and transport suite passed 5 files and 26 tests.",
+      "evidence_refs": [".omo/evidence/ticket-37/focused-final.txt"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e -- e2e/ticket-37-security.spec.ts",
+      "summary": "The real paired Settings journey passed all unsafe-content, malformed-schema, version, credential, grant, adversarial, audit, localhost HTTP, receipt-only, and responsive capture assertions.",
+      "evidence_refs": [".omo/evidence/ticket-37/ticket-37-e2e-final.txt", ".omo/evidence/ticket-37/acceptance-matrix.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "Full API Vitest regression passed: 36 files and 419 tests.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-vitest.txt"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "Full real-browser regression passed: 80 Playwright tests, including Ticket 37.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-playwright.txt"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-typecheck.txt"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate; bun run db:migrate",
+      "summary": "Drizzle reported no schema changes and migrations applied successfully; Ticket 37 reused the durable audit/connection state from prior tickets.",
+      "evidence_refs": [".omo/evidence/ticket-37/db-generate.txt", ".omo/evidence/ticket-37/db-migrate.txt"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing non-fatal Vite large-chunk warning remains.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-build.txt"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "TREKIE_MCP_HTTP_PORT=4598 bun --cwd api src/mcp/http.ts; ss -ltnp",
+      "summary": "The explicitly enabled standalone gateway announced the local endpoint and the captured listener was 127.0.0.1:4598.",
+      "evidence_refs": [".omo/evidence/ticket-37/http-bind.txt"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Visual and DOM dual-oracle inspection after bun run test:e2e -- e2e/ticket-37-security.spec.ts",
+      "summary": "Authenticated Agents & MCP Settings captures remained legible and responsive at 1280px and 375px; Playwright also verified accessible regions, statuses, denial records, and controls.",
+      "evidence_refs": [".omo/evidence/ticket-37/visual-qa.md", ".omo/evidence/ticket-37/agent-settings-1280.png", ".omo/evidence/ticket-37/agent-settings-375.png", ".omo/evidence/ticket-37/manual-verification.md"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff 897d5ca...HEAD --check; direct Standards and Spec review against Ticket 37",
+      "summary": "The fixed-point review found no blocking standards or specification findings.",
+      "evidence_refs": [".omo/evidence/ticket-37/code-review.md"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 37 acceptance matrix",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-37/acceptance-matrix.md",
+      "summary": "Criterion-by-criterion scenario, invocation, observable, and artifact mapping."
+    },
+    {
+      "title": "Ticket 37 real security journey",
+      "type": "e2e",
+      "reference": "e2e/ticket-37-security.spec.ts",
+      "summary": "Real pairing, stdio, HTTP, denial, audit, privacy, and responsive Settings verification."
+    },
+    {
+      "title": "Ticket 37 responsive Settings captures",
+      "type": "screenshots",
+      "reference": ".omo/evidence/ticket-37/agent-settings-1280.png; .omo/evidence/ticket-37/agent-settings-375.png",
+      "summary": "Fresh desktop and narrow mobile real-surface captures inspected through the visual and DOM oracles."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the web production bundle",
+      "description": "Vite still reports the main minified web chunk above 500 kB even though the production build passes.",
+      "agent_priority": 2,
+      "priority_rationale": "This warning predates Ticket 37 and is non-blocking, but matters for future initial-load performance.",
+      "expected_value": "Smaller initial browser payloads.",
+      "consequence_if_ignored": "Initial load can become slower on constrained connections.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "affected_refs": ["web/vite.config.ts", "web/src/main.tsx"]
+    }
+  ]
+}

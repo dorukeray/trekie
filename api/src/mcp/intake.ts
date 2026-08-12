@@ -174,7 +174,7 @@ async function recordAudit(input: {
   })
 }
 
-async function deny(input: {
+export async function deny(input: {
   readonly connection?: AgentConnection | null
   readonly category: string
   readonly message: string
@@ -199,7 +199,7 @@ async function deny(input: {
   })
 }
 
-async function authenticateCredential(
+export async function authenticateCredential(
   credential: string,
   now: Date,
 ): Promise<AgentConnection> {

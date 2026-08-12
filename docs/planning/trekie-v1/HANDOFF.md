@@ -917,3 +917,45 @@ visual QA: `.omo/evidence/ticket-36/visual-qa.md`; review:
 
 Tickets 37, 38, 39, 40, and 41 are unblocked. Ticket 42 remains blocked by
 its listed predecessor tickets.
+
+### Ticket 37 completion record
+
+Ticket 37 is complete. Work Report intake now rejects malformed, unsupported,
+secret-bearing, prompt-bearing, source-bearing, prohibited-path, and
+out-of-grant submissions with generic field guidance and no sensitive echo.
+Known connection denials for unknown, disabled, expired, revoked, and
+unsupported-format submissions are durably audited through the existing
+append-only Agent audit ledger. Report text and artifact metadata remain
+untrusted evidence: the real journey proves an adversarial Report cannot
+create a Project or expand the receipt-only authority boundary.
+
+An explicitly enabled localhost HTTP gateway reuses the one-tool MCP session,
+binds to 127.0.0.1, validates Host, local Origin, and Bearer credentials, and
+binds sessions to the credential that initialized them. No database migration
+was needed; Ticket 37 uses the durable connection and audit state delivered by
+Tickets 33 and 34.
+
+### Gates
+
+- Ticket 37 focused coverage: 5 API test files and 26/26 tests; full API
+  Vitest: 36 files and 419/419 tests.
+- Focused Ticket 37 real-surface E2E: 1/1; final full Playwright E2E: 80/80.
+  The journey covers every denial category, audit reasons, no-state-leakage,
+  stdio, optional HTTP, Settings status persistence, and responsive captures.
+- API/web typecheck and root API/web production build passed. The existing
+  non-fatal Vite large-chunk warning remains.
+- `bun run db:generate` reported no schema changes; `bun run db:migrate`
+  completed successfully.
+- Local HTTP bind evidence captured `127.0.0.1:4598`; `git diff --check`
+  passed. Visual and DOM dual-oracle inspection passed at 1280px and 375px.
+
+Evidence: [`docs/evidence/ticket-37-work-report.json`](../../evidence/ticket-37-work-report.json);
+acceptance matrix: `.omo/evidence/ticket-37/acceptance-matrix.md`;
+focused journey: [`e2e/ticket-37-security.spec.ts`](../../../e2e/ticket-37-security.spec.ts);
+visual QA: `.omo/evidence/ticket-37/visual-qa.md`; review:
+`.omo/evidence/ticket-37/code-review.md`.
+
+### Current frontier after 37
+
+Tickets 38, 39, 40, and 41 are unblocked. Ticket 42 remains blocked by its
+listed predecessor tickets.

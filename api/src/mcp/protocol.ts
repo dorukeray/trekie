@@ -1,7 +1,8 @@
+import { AgentSubmissionError } from './intake.ts'
+import { submitVersionedWorkReport } from './submission.ts'
 import {
-  AgentSubmissionError,
-  submitWorkReport,
-} from './intake.ts'
+  readWorkReportFormat,
+} from './security.ts'
 
 export const MCP_SERVER_NAME = 'trekie-mcp-server' as const
 export const MCP_SERVER_VERSION = '1.0.0' as const
@@ -317,12 +318,13 @@ export function createMcpSession(input: Readonly<{
           ? (meta as Record<string, string>)['trekie/idempotency-key']
           : null
       try {
-        const receipt = await submitWorkReport({
+        const receipt = await submitVersionedWorkReport({
           credential: input.credential,
           body: args,
           cwd: input.cwd,
           clientVersion: input.clientVersion,
           idempotencyKey,
+          format: readWorkReportFormat(meta),
         })
         return response(id, {
           structuredContent: receipt,
