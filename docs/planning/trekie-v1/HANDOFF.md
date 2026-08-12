@@ -1,9 +1,9 @@
 # Trekie V1 Implementation Handoff
 
 **Audience:** implementation agents working in the Trekie repository  
-**Status:** Ticket 39 complete; ready to continue the next dependency-frontier tickets
+**Status:** Ticket 42 complete; all specified V1 tickets are done
 **Tracker:** local ticket files under [`issues/`](./issues/)  
-**Current frontier:** Tickets 40 and 41 are unblocked after Ticket 39. Ticket 42 remains blocked by its listed predecessor tickets.
+**Current frontier:** No later ticket is currently specified. Future work must be explicitly ticketed and recalculated from its blockers.
 
 ## Agent starter prompt
 
@@ -24,8 +24,7 @@ Trekie should reduce the cost of choosing, starting, continuing, and finishing m
 - Ticket 19 is also done: Recovery Today summarizes last progress, unresolved issues, current constraints, and Projects needing a Decision; it supports reduced-capacity planning, explicit continue/pause/reduce/end decisions, and direct Focus handoff. Evidence: `docs/evidence/ticket-19-work-report.json`.
 - All 82 user stories map to design and verification modules.
 - The ticket dependency graph is acyclic.
-- Tickets 20, 21, 22, 23, 24, 25, and 31 are done. Ticket 25 now unblocks the existing-work import and trial paths; the dependency frontier also includes Tickets 28, 30, 32, 33, 40, and 41.
-- Ticket 42 is the final full-product integration and real-workday grill.
+- Tickets 01–42 are done. Ticket 42 is the final full-product integration and real-workday grill; its canonical real-browser journey and responsive evidence are recorded below.
 
 Do not infer an existing framework, runtime, database, deployment model, or test convention. None has been frozen in the product specification.
 
