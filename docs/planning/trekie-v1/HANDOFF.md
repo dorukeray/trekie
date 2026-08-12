@@ -1041,3 +1041,50 @@ Evidence: `.omo/evidence/ticket-39/work-report.json`; acceptance matrix:
 
 Tickets 40 and 41 are unblocked. Ticket 42 remains blocked by its listed
 predecessor tickets.
+
+## Ticket 40 completion record
+
+Ticket 40 is complete. The canonical Today → Focus preparation → Active Focus
+→ Blocked → intervention → session completion → Resume → Replan loop now has a
+shared skip link and main landmark, visible keyboard focus for grouped choices,
+explicit labels and headings, 44 px action targets, and polite announcements
+for mode transitions, plan proposals/acceptance, timer milestones, note sync,
+and recovery actions. The timer's visual clock is excluded from per-second
+screen-reader updates; milestone/time-up messages are announced separately.
+Resume now offers an explicit Return to Today path. Reduced motion retains
+orientation while suppressing spatial transition/animation duration.
+
+No schema or API changes were required; the existing owner-scoped durable
+mutations remain the source of truth. The accessible journey uses the canonical
+fixture and verifies the real browser surface by keyboard, semantic queries,
+announcement text, keyboard reachability, touch-target geometry, and reduced
+motion preference.
+
+### Gates
+
+- Blockers 05, 06, 07, and 18 were verified `done` with all issue checkboxes
+  complete before implementation.
+- Final full API Vitest: 38 files and 426/426 tests; API and web typechecks
+  passed.
+- `bun run db:generate` reported no schema changes and `bun run db:migrate`
+  completed successfully.
+- Final full Playwright E2E: 89/89; the focused keyboard/reduced-motion and
+  synchronization-recovery tests passed 3/3; the fresh responsive visual
+  capture passed at 375, 768, and
+  1280 CSS-pixel widths.
+- API and web production build passed; the existing non-fatal Vite large-chunk
+  warning remains. `git diff --check` passed.
+- Standards/spec review and visual QA evidence are recorded in the Ticket 40
+  evidence directory. Native independent reviewer dispatch was not exposed by
+  this session's tool surface, so the limitation is stated in those reports.
+
+Evidence: `.omo/evidence/ticket-40/work-report.json`; acceptance matrix:
+`.omo/evidence/ticket-40/acceptance-matrix.md`; focused journey:
+`e2e/accessibility-continuity.spec.ts`; visual QA:
+`.omo/evidence/ticket-40/visual-qa.md`; review:
+`.omo/evidence/ticket-40/code-review.md`.
+
+### Current frontier after 40
+
+Ticket 41 is unblocked. Ticket 42 remains blocked by its listed predecessor
+tickets.

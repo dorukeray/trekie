@@ -4,6 +4,7 @@ import { CaptureDialog } from './capture-dialog.tsx'
 import { MobileSheet } from './mobile-sheet.tsx'
 import { NotificationsCenter } from './notifications.tsx'
 import { authClient } from '../lib/auth-client.ts'
+import { LiveAnnouncer } from './accessibility.tsx'
 
 /**
  * Shared application shell (M05 §4.1): a 232 px left rail with Capture as a
@@ -17,12 +18,15 @@ export function AppShell({
   email,
   inboxCount,
   hideNav = false,
+  announcement = '',
   children,
 }: {
   email: string
   inboxCount: number
   /** SHELL-05: Active Focus removes ordinary navigation. */
   hideNav?: boolean
+  /** A state change that needs to be conveyed without visual inference. */
+  announcement?: string
   children: React.ReactNode
 }) {
   const [captureOpen, setCaptureOpen] = useState(false)
@@ -187,6 +191,9 @@ export function AppShell({
 
   return (
     <div className={hideNav ? 'flex min-h-screen flex-col' : 'flex min-h-screen flex-col pb-20 md:pb-0 xl:flex-row'}>
+      <a href="#main-content" className="trekie-skip-link">
+        Skip to main content
+      </a>
       <header className="hidden min-h-screen shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-surface)] xl:flex xl:w-[232px]">
         <div className="p-4">
           <span className="text-[length:var(--text-lg)] font-semibold tracking-tight">
@@ -320,8 +327,9 @@ export function AppShell({
         </MobileSheet>
       ) : null}
 
-      <main className="min-w-0 flex-1 px-6 py-8 md:px-12">
+      <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-6 py-8 md:px-12">
         <div className="mx-auto w-full max-w-[1120px]">
+          <LiveAnnouncer message={announcement} testId="continuity-announcer" />
           {!hideNav ? <NotificationsCenter /> : null}
           {children}
         </div>

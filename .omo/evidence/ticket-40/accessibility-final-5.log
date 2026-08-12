@@ -1,0 +1,26 @@
+[WebServer] @trekie/api dev $ bun --watch src/index.ts
+[WebServer] │ Trekie API listening on http://localhost:3518
+[WebServer] └─ Running...
+[WebServer]
+
+[WebServer] (node:3946299) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+[WebServer]
+[WebServer]   VITE v7.3.6  ready in 523 ms
+[WebServer]
+
+[WebServer]   ➜  Local:   http://localhost:3517/
+[WebServer]   ➜  Network: use --host to expose
+
+
+Running 3 tests using 1 worker
+
+(node:3946385) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/3] [chromium] › e2e/accessibility-continuity.spec.ts:115:1 › keyboard users can operate the continuity loop and receive state announcements
+[2/3] [chromium] › e2e/accessibility-continuity.spec.ts:182:1 › reduced motion removes transition duration while preserving the real surface
+[3/3] [chromium] › e2e/accessibility-continuity.spec.ts:208:1 › synchronization errors announce recovery without losing the draft
+  3 passed (22.1s)

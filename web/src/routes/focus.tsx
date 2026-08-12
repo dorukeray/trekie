@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { TRPCClientError } from '@trpc/client'
@@ -10,6 +10,7 @@ import {
   ORIGIN_LABELS,
   SOURCE_INTEGRITY_LABELS,
 } from '../components/status-labels.ts'
+import { LiveAnnouncer } from '../components/accessibility.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
 
 type ActiveFocusView = {
@@ -139,7 +140,7 @@ export const Route = createFileRoute('/focus')({
 function FocusPending() {
   return (
     <div className="px-6 py-8 md:px-12" aria-busy="true">
-      <p className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+      <p role="status" aria-live="polite" className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
         Loading Focus…
       </p>
     </div>
@@ -147,6 +148,16 @@ function FocusPending() {
 }
 
 type Mode = 'prep' | 'active' | 'paused' | 'blocked' | 'closing' | 'resume' | 'no-plan'
+
+const MODE_ANNOUNCEMENTS = {
+  prep: 'Focus preparation is ready. Review the intended output, first action, and duration.',
+  active: 'Focus started. The timer is running and unrelated navigation is hidden.',
+  paused: 'Focus is paused. Your elapsed time and notes are preserved.',
+  blocked: 'Focus is blocked. The timer is paused; choose what is preventing progress.',
+  closing: 'Session completion is ready. Choose a result; nothing is saved yet.',
+  resume: 'Project resume is ready. Review the last result, remaining issue, and next action.',
+  'no-plan': 'Focus needs an accepted Today plan before a session can begin.',
+} satisfies Record<Mode, string>
 
 function FocusPage() {
   const { user, activeSession, blockedState: initialBlocked, plan, resumeState } = Route.useLoaderData()
@@ -159,6 +170,9 @@ function FocusPage() {
   const [prefillAction, setPrefillAction] = useState<string | null>(null)
   const [closingSessionId, setClosingSessionId] = useState<string | null>(null)
   const [initialResult, setInitialResult] = useState<string | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const previousModeRef = useRef<Mode | null>(null)
+  const nextAnnouncementRef = useRef<string | null>(null)
 
   const [mode, setMode] = useState<Mode>(() => {
     if (activeSession?.state === 'blocked') return 'blocked'
@@ -169,10 +183,23 @@ function FocusPage() {
     return 'no-plan'
   })
 
+  useEffect(() => {
+    if (previousModeRef.current === mode) return
+    previousModeRef.current = mode
+    setAnnouncement(nextAnnouncementRef.current ?? MODE_ANNOUNCEMENTS[mode])
+    nextAnnouncementRef.current = null
+  }, [mode])
+
+  function transition(nextMode: Mode, nextAnnouncement?: string) {
+    nextAnnouncementRef.current = nextAnnouncement ?? null
+    setMode(nextMode)
+  }
+
   return (
     <AppShell
       email={user.email}
       inboxCount={0}
+      announcement={announcement}
       hideNav={mode === 'active' || mode === 'blocked' || mode === 'paused'}
     >
       {mode === 'no-plan' ? (
@@ -183,7 +210,7 @@ function FocusPage() {
           initialAction={prefillAction ?? plan!.currentTaskText}
           onStarted={(started) => {
             setSession(started)
-            setMode('active')
+            transition('active')
           }}
         />
       ) : mode === 'active' && session ? (
@@ -191,15 +218,15 @@ function FocusPage() {
           session={session}
           onFinish={() => {
             setClosingSessionId(session.id)
-            setMode('closing')
+            transition('closing')
           }}
           onBlocked={(blocked) => {
             setBlockedState(blocked)
-            setMode('blocked')
+            transition('blocked')
           }}
           onPaused={(paused) => {
             setSession(paused)
-            setMode('paused')
+            transition('paused')
           }}
         />
       ) : mode === 'paused' && session ? (
@@ -210,11 +237,11 @@ function FocusPage() {
               focusSessionId: session.id,
             })
             setSession(resumed)
-            setMode('active')
+            transition('active')
           }}
           onFinish={() => {
             setClosingSessionId(session.id)
-            setMode('closing')
+            transition('closing')
           }}
         />
       ) : mode === 'blocked' && blockedState ? (
@@ -223,12 +250,12 @@ function FocusPage() {
           onResume={(resumed) => {
             setSession(resumed)
             setBlockedState(null)
-            setMode('active')
+            transition('active', 'The intervention was applied. Focus is active again and the timer is running.')
           }}
           onEndSession={(sessionId) => {
             setClosingSessionId(sessionId)
             setInitialResult('blocked')
-            setMode('closing')
+            transition('closing')
           }}
         />
       ) : mode === 'closing' && closingSessionId ? (
@@ -239,7 +266,7 @@ function FocusPage() {
             setResume(nextResume)
             setClosingSessionId(null)
             setInitialResult(null)
-            setMode('resume')
+            transition('resume')
           }}
         />
       ) : resume ? (
@@ -247,7 +274,7 @@ function FocusPage() {
           resume={resume}
           onPrepareNext={() => {
             setPrefillAction(resume.nextAction)
-            setMode('prep')
+            transition('prep')
           }}
         />
       ) : (
@@ -261,9 +288,9 @@ function FocusPage() {
 function NoPlanState() {
   return (
     <section className="mt-6 max-w-[640px]">
-      <h2 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
         Nothing to focus on yet
-      </h2>
+      </h1>
       <p className="mt-4 text-[length:var(--text-base)] leading-[var(--leading-reading)] text-[var(--color-text-secondary)]">
         Focus starts from today's plan. Build a plan for one Main outcome and
         its next step, then come back here to begin.
@@ -330,9 +357,9 @@ function PrepScreen({
       <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
         {plan.mainProjectName} · {plan.currentTaskText}
       </p>
-      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
         Prepare your Focus
-      </h2>
+      </h1>
 
       <div className="mt-6 flex flex-col gap-5">
         <label className="flex flex-col gap-2">
@@ -340,6 +367,7 @@ function PrepScreen({
             Intended output
           </span>
           <textarea
+            id="focus-intended-output"
             value={intendedOutput}
             onChange={(event) => setIntendedOutput(event.target.value)}
             rows={3}
@@ -353,6 +381,7 @@ function PrepScreen({
             First action
           </span>
           <input
+            id="focus-first-action"
             value={firstAction}
             onChange={(event) => setFirstAction(event.target.value)}
             className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-base)] focus:border-[var(--color-accent)] focus:outline-none"
@@ -367,7 +396,7 @@ function PrepScreen({
             {DURATION_OPTIONS.map((minutes) => (
               <label
                 key={minutes}
-                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+                className="trekie-choice flex min-h-[44px] cursor-pointer items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
               >
                 <input
                   type="radio"
@@ -439,11 +468,27 @@ function ActiveScreen({
 }) {
   const elapsed = useElapsed(session.startedAt, session.state, session.pausedAt, session.accumulatedPauseMs)
   const timeUp = elapsed >= session.durationMinutes * 60
+  const elapsedMinute = Math.floor(elapsed / 60)
+  const announcedMinuteRef = useRef(elapsedMinute)
+  const announcedTimeUpRef = useRef(false)
+  const [timerAnnouncement, setTimerAnnouncement] = useState('')
   const [reporting, setReporting] = useState(false)
   const [pausing, setPausing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notes, setNotes] = useState(session.notes)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [notesSync, setNotesSync] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+
+  useEffect(() => {
+    if (timeUp && !announcedTimeUpRef.current) {
+      announcedTimeUpRef.current = true
+      setTimerAnnouncement(`Focus duration reached at ${session.durationMinutes} minutes. You can continue or finish.`)
+      return
+    }
+    if (elapsedMinute <= announcedMinuteRef.current) return
+    announcedMinuteRef.current = elapsedMinute
+    setTimerAnnouncement(`${elapsedMinute} minute${elapsedMinute === 1 ? '' : 's'} elapsed.`)
+  }, [elapsedMinute, session.durationMinutes, timeUp])
 
   async function reportBlocked() {
     setReporting(true)
@@ -485,13 +530,15 @@ function ActiveScreen({
   }
 
   async function saveNotes() {
+    setNotesSync('saving')
     try {
       await trpcClient.focus.updateNotes.mutate({
         focusSessionId: session.id,
         notes,
       })
+      setNotesSync('saved')
     } catch {
-      // Silent — notes are best-effort autosave (M05 §4.4)
+      setNotesSync('error')
     }
   }
 
@@ -500,9 +547,9 @@ function ActiveScreen({
       <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
         {session.projectName}
       </p>
-      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
         {session.intendedOutput}
-      </h2>
+      </h1>
 
       <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
         <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
@@ -513,8 +560,12 @@ function ActiveScreen({
         </p>
       </div>
 
+      <LiveAnnouncer message={timerAnnouncement} testId="timer-announcer" />
       <p
-        aria-live="polite"
+        role="timer"
+        aria-live="off"
+        aria-atomic="true"
+        aria-label={`Elapsed ${formatClock(elapsed)} of ${session.durationMinutes} minutes`}
         className="mt-6 text-center text-[length:var(--text-4xl)] font-semibold tabular-nums tracking-tight"
       >
         {formatClock(elapsed)}
@@ -542,6 +593,18 @@ function ActiveScreen({
           className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-base)] leading-[var(--leading-reading)] focus:border-[var(--color-accent)] focus:outline-none"
         />
       </label>
+      <LiveAnnouncer
+        message={
+          notesSync === 'saving'
+            ? 'Progress notes are synchronizing.'
+            : notesSync === 'saved'
+              ? 'Progress notes synchronized.'
+              : notesSync === 'error'
+                ? 'Progress notes are not synchronized. Try again before leaving this session.'
+                : ''
+        }
+        testId="sync-announcer"
+      />
 
       {error ? (
         <p role="alert" className="mt-4 text-center text-[length:var(--text-sm)] text-[var(--color-critical)]">
@@ -629,9 +692,9 @@ function PausedScreen({
       <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
         {session.projectName}
       </p>
-      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
         {session.intendedOutput}
-      </h2>
+      </h1>
 
       <div className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
         <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
@@ -775,9 +838,9 @@ function BlockedScreen({
       <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
         {blocked.projectName}
       </p>
-      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
         {blocked.intendedOutput}
-      </h2>
+      </h1>
 
       {activeBlocker?.priorAction ? (
         <div className="mt-4 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
@@ -800,7 +863,7 @@ function BlockedScreen({
               {BLOCKER_OPTIONS.map((option) => (
                 <label
                   key={option.value}
-                  className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+                  className="trekie-choice flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
                 >
                   <input
                     type="radio"
@@ -816,11 +879,12 @@ function BlockedScreen({
             </div>
           </fieldset>
 
-          <label className="flex flex-col gap-2">
+          <label htmlFor="blocked-description" className="flex flex-col gap-2">
             <span className="text-[length:var(--text-sm)] font-medium">
               Description (optional)
             </span>
             <textarea
+              id="blocked-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
               rows={3}
@@ -849,8 +913,12 @@ function BlockedScreen({
             <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
               Recommended intervention
             </p>
-            <label className="mt-2 flex flex-col gap-2">
+            <label htmlFor="blocked-intervention" className="mt-2 flex flex-col gap-2">
+              <span className="text-[length:var(--text-sm)] font-medium">
+                Edit intervention if needed
+              </span>
               <textarea
+                id="blocked-intervention"
                 value={editedIntervention}
                 onChange={(event) => setEditedIntervention(event.target.value)}
                 rows={3}
@@ -951,9 +1019,9 @@ function ClosingScreen({
 
   return (
     <section aria-label="Session completion" className="mt-6 max-w-[640px]">
-      <h2 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="text-[length:var(--text-2xl)] font-semibold tracking-tight">
         How did it go?
-      </h2>
+      </h1>
 
       <fieldset className="mt-6">
         <legend className="text-[length:var(--text-sm)] font-medium">
@@ -963,7 +1031,7 @@ function ClosingScreen({
           {RESULT_OPTIONS.map((option) => (
             <label
               key={option.value}
-              className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+              className="trekie-choice flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] px-4 text-[length:var(--text-sm)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
             >
               <input
                 type="radio"
@@ -1071,9 +1139,9 @@ function ResumeScreen({
       <p className="text-[length:var(--text-xs)] font-medium text-[var(--color-text-muted)]">
         {resume.projectName} · {resume.projectStatus}
       </p>
-      <h2 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
+      <h1 className="mt-2 text-[length:var(--text-2xl)] font-semibold tracking-tight">
         Where you left off
-      </h2>
+      </h1>
 
       {close ? (
         <div className="mt-6 flex flex-col gap-4">
@@ -1123,14 +1191,22 @@ function ResumeScreen({
           source and origin visible, so resuming starts from what exists. */}
       <LinkedProjectContext projectId={resume.projectId} />
 
-      <button
-        type="button"
-        onClick={onPrepareNext}
-        disabled={!resume.nextAction}
-        className="mt-6 min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
-      >
-        Prepare next Focus
-      </button>
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onPrepareNext}
+          disabled={!resume.nextAction}
+          className="min-h-[44px] rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 text-[length:var(--text-sm)] font-medium text-[var(--color-accent-contrast)] hover:bg-[var(--color-accent-hover)] disabled:opacity-60"
+        >
+          Prepare next Focus
+        </button>
+        <Link
+          to="/today"
+          className="inline-flex min-h-[44px] items-center rounded-[var(--radius-control)] border border-[var(--color-border-strong)] px-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)]"
+        >
+          Return to Today
+        </Link>
+      </div>
     </section>
   )
 }

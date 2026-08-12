@@ -1,6 +1,7 @@
 import { TRPCClientError } from '@trpc/client'
 import { useState } from 'react'
 import { queryClient, trpcClient } from '../main.tsx'
+import { LiveAnnouncer } from './accessibility.tsx'
 
 type PlanItemKind =
   | 'fixed_event'
@@ -88,6 +89,7 @@ export function PlanSequence({
 }) {
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [status, setStatus] = useState('')
 
   if (!schedule) return null
 
@@ -102,6 +104,7 @@ export function PlanSequence({
       })
       await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await onChanged()
+      setStatus(`Moved ${item.title} later in the day.`)
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError
@@ -124,6 +127,7 @@ export function PlanSequence({
       })
       await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await onChanged()
+      setStatus(`Conflict resolved for ${conflict.source}: ${choice}.`)
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError
@@ -255,6 +259,8 @@ export function PlanSequence({
             {risk}
           </p>
         ))}
+
+        <LiveAnnouncer message={status} testId="plan-sync-announcer" />
 
         {error ? (
           <p

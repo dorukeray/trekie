@@ -75,7 +75,7 @@ test('inspects AI activity, governs a suggestion, reverses an accepted change, a
 
   await page.getByRole('button', { name: 'Rebuild' }).click()
   await page.getByRole('radio', { name: /My capacity changed/ }).check()
-  await page.getByRole('textbox', { name: 'e.g. I have a meeting that takes 2 hours' }).fill('The governance review changed the available capacity.')
+  await page.getByLabel('What specifically changed?').fill('The governance review changed the available capacity.')
   await page.getByRole('radio', { name: /^Reduced /i }).check()
   await page.getByRole('button', { name: 'Propose revision' }).click()
   await expect(page.getByRole('region', { name: 'Replanned proposal' })).toBeVisible()

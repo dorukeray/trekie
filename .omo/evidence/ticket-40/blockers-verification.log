@@ -1,0 +1,30 @@
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:1:# 18 — Receive and override an explainable AI plan
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:7:**Status:** done
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:11:- [x] The proposal shows recommendation, reason, evidence, effect, confidence where useful, and reversal path.
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:12:- [x] Capacity, Main outcome, fixed constraints, next actions, duration, energy, buffer, and Project health influence the proposal.
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:13:- [x] The user can protect, reduce, exclude, replace, or reorder work before acceptance.
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:14:- [x] Consequential plan data changes only after explicit acceptance and accepted changes are undoable.
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:15:- [x] Stale inputs disable acceptance until recalculation; AI failure leaves the complete manual planning path available.
+docs/planning/trekie-v1/issues/18-explainable-ai-plan.md:16:- [x] An end-to-end test proves proposal, explanation, override, rejection, acceptance, stale-state prevention, and Undo.
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:1:# 07 — Rebuild Today when reality changes
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:7:**Status:** done
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:11:- [x] Replanning shows the reason the accepted plan no longer fits and preserves the current plan until confirmation.
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:12:- [x] The user can protect, reduce, exclude, replace, reorder, or move flexible work while fixed commitments remain fixed.
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:13:- [x] The proposed revision displays its effect on Main outcome, current Task, optional work, and capacity.
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:14:- [x] Accepting supersedes rather than destroys the prior plan revision; rejecting leaves the accepted plan unchanged.
+docs/planning/trekie-v1/issues/07-rebuild-today-after-change.md:15:- [x] An end-to-end test proves trigger, manual override, accepted revision, rejection, and history.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:1:# 05 — Recover a Blocked Focus session
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:7:**Status:** done
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:11:- [x] The user can classify dependency, missing-information, technical, Decision, access, environment, or unclear-scope blockers in one action.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:12:- [x] Trekie presents one specific intervention rather than a generic advice list and explains the intended effect.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:13:- [x] For the fixture blocker "scope is unclear," the intervention narrows work to the unresolved Decision.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:14:- [x] Continuing, switching work, or ending Blocked records the blocker and preserves a valid next action or honest Project status.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:15:- [x] No blocked-state copy uses shame, false urgency, or congratulatory language.
+docs/planning/trekie-v1/issues/05-recover-blocked-focus.md:16:- [x] An end-to-end test covers blocker classification, intervention, state transition, and Resume.
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:1:# 06 — Pause and resume an interrupted Focus session
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:7:**Status:** done
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:11:- [x] Pausing preserves elapsed time, intended output, first action, notes, and current Project context.
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:12:- [x] A user can Capture an interruption from Active Focus without navigating away or changing the plan.
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:13:- [x] Leaving and returning presents an explicit resume state rather than silently restarting or closing the session.
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:14:- [x] Resuming continues the same Focus session and never duplicates elapsed time or Captures.
+docs/planning/trekie-v1/issues/06-pause-resume-interrupted-focus.md:15:- [x] An end-to-end test proves pause, navigation away, reload, return, and continuation.

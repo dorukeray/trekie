@@ -1,0 +1,177 @@
+{
+  "summary": "Implemented Ticket 40's accessible continuity-loop slice across Today, Focus preparation, Active Focus, Blocked, session completion, Resume, and Replan, with durable existing mutations preserved and real-browser verification recorded.",
+  "work_kinds": ["implementation", "design", "review", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added a shared skip link, focusable main landmark, visible grouped-choice focus treatment, explicit labels/headings, and responsive 44px action affordances across the continuity surfaces.",
+      "kind": "interface",
+      "affected_refs": [
+        "web/src/components/app-shell.tsx",
+        "web/src/components/accessibility.tsx",
+        "web/src/styles.css",
+        "web/src/routes/focus.tsx",
+        "web/src/routes/today.tsx",
+        "web/src/components/today-build-form.tsx"
+      ],
+      "user_visible_effect": "Keyboard and touch users can orient themselves, reach every enabled continuity action, understand labels and headings, and move between the real surfaces without pointer-only interaction."
+    },
+    {
+      "summary": "Added meaningful live announcements for Focus mode transitions, timer milestones/time-up, plan proposal and acceptance, blocker intervention, session completion, Resume, plan synchronization, and note synchronization recovery.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/components/accessibility.tsx",
+        "web/src/routes/focus.tsx",
+        "web/src/routes/today.tsx",
+        "web/src/components/plan-sequence.tsx",
+        "web/src/components/today-build-form.tsx"
+      ],
+      "user_visible_effect": "Screen-reader users receive state changes without a noisy per-second timer stream; errors remain alertable and a failed note sync clearly preserves a recoverable draft."
+    },
+    {
+      "summary": "Added the canonical keyboard/recovery accessibility E2E, synchronization-failure recovery coverage, and responsive visual captures with overflow assertions.",
+      "kind": "other",
+      "affected_refs": [
+        "e2e/accessibility-continuity.spec.ts",
+        "e2e/ticket-40-visual.spec.ts",
+        "e2e/ai-activity.spec.ts"
+      ],
+      "user_visible_effect": "The complete continuity path and responsive real surface are checked through Chromium against the running API, web app, and database."
+    },
+    {
+      "summary": "Recorded Ticket 40 completion, acceptance evidence, visual QA, two-axis review, and the structured handoff report.",
+      "kind": "documentation",
+      "affected_refs": [
+        "docs/planning/trekie-v1/issues/40-accessible-continuity-loop.md",
+        "docs/planning/trekie-v1/HANDOFF.md",
+        ".omo/evidence/ticket-40/acceptance-matrix.md",
+        ".omo/evidence/ticket-40/visual-qa.md",
+        ".omo/evidence/ticket-40/code-review.md"
+      ],
+      "user_visible_effect": "Ticket status, frontier, exact verification commands, binary outcomes, and artifact locations are durable and reviewable by the next coordinator."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "Use one shared polite, atomic live-announcer component for cross-screen state changes, while keeping the visual timer aria-live-off and announcing only milestones/time-up separately.",
+      "rationale": "The accessibility contract requires meaningful state announcements but a continuously changing clock would overwhelm a screen reader and obscure actionable state.",
+      "alternatives": [
+        "Expose the visual timer as a continuously live region",
+        "Add a separate announcement implementation to every screen"
+      ],
+      "consequences": "Announcements have a consistent DOM contract and test hook; the current elapsed time remains available as an accessible timer label without being announced every second.",
+      "reversal_conditions": "Revisit if a later accessibility evaluation demonstrates that a different timer cadence or shared announcement primitive is needed."
+    },
+    {
+      "statement": "Reuse the existing owner-scoped Focus, Today, plan, blocker, close, and Resume mutations; Ticket 40 adds no schema, API, or new consequential write authority.",
+      "rationale": "The blockers already provide the durable continuity state. This ticket governs how the user can operate and perceive that state accessibly through the real surface.",
+      "alternatives": [
+        "Create accessibility-specific API endpoints or duplicate continuity state",
+        "Add a new domain lifecycle for screen-reader state"
+      ],
+      "consequences": "Reload durability, ownership, privacy, explicit acceptance, and existing reversal behavior remain shared with the established desktop flows.",
+      "reversal_conditions": "Revisit only if a later platform-specific requirement introduces a new durable accessibility invariant."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/accessibility-continuity.spec.ts --reporter=line",
+      "summary": "The focused real-browser suite passed 3/3: keyboard continuity and announcements, reduced-motion behavior, and synchronization failure/recovery with draft preservation.",
+      "evidence_refs": [".omo/evidence/ticket-40/accessibility-final-5.log", "e2e/accessibility-continuity.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/ticket-40-visual.spec.ts --reporter=line",
+      "summary": "The real authenticated Today and Focus-preparation surfaces passed at 375, 768, and 1280 CSS pixels with no horizontal overflow and six fresh PNG captures.",
+      "evidence_refs": [".omo/evidence/ticket-40/visual-final-3.log", ".omo/evidence/ticket-40/visual-qa.md", ".omo/evidence/ticket-40/visual/"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "All 38 Vitest files and 426/426 API tests passed.",
+      "evidence_refs": [".omo/evidence/ticket-40/vitest-final-2.log"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test:e2e",
+      "summary": "The final full Playwright suite passed 89/89, including the Ticket 40 focused and visual coverage and all existing regression scenarios.",
+      "evidence_refs": [".omo/evidence/ticket-40/playwright-full-final-4.log"]
+    },
+    {
+      "method": "typecheck",
+      "result": "passed",
+      "command": "bun run typecheck",
+      "summary": "API and web TypeScript checks passed.",
+      "evidence_refs": [".omo/evidence/ticket-40/typecheck-final-2.log"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run build",
+      "summary": "API and web production builds passed; the existing non-fatal Vite large-chunk warning remains.",
+      "evidence_refs": [".omo/evidence/ticket-40/build-final-2.log"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:generate",
+      "summary": "The current schema generated no migration changes.",
+      "evidence_refs": [".omo/evidence/ticket-40/db-generate-final-2.log"]
+    },
+    {
+      "method": "other",
+      "result": "passed",
+      "command": "bun run db:migrate",
+      "summary": "The existing migration set applied successfully; only expected already-exists PostgreSQL notices were emitted.",
+      "evidence_refs": [".omo/evidence/ticket-40/db-migrate-final-2.log"]
+    },
+    {
+      "method": "review",
+      "result": "passed",
+      "command": "git diff cec1704a6386a1ebbbd426f81a9247c252a04ada -- <Ticket 40 paths>; git diff --check; direct Standards/Spec review",
+      "summary": "No blocking findings against the Ticket 40 requirements, applicable design guidance, ownership boundary, or repository instructions. Native independent reviewer dispatch was unavailable and is explicitly recorded.",
+      "evidence_refs": [".omo/evidence/ticket-40/code-review.md", ".omo/evidence/ticket-40/acceptance-matrix.md", ".omo/evidence/ticket-40/diff-check-final.log"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    {
+      "title": "Ticket 40 acceptance matrix",
+      "type": "verification",
+      "reference": ".omo/evidence/ticket-40/acceptance-matrix.md",
+      "summary": "Maps every criterion to an exact scenario, invocation, binary observable, and captured artifact path."
+    },
+    {
+      "title": "Ticket 40 responsive continuity captures",
+      "type": "screenshots",
+      "reference": ".omo/evidence/ticket-40/visual/",
+      "summary": "Fresh Today and Focus-preparation PNGs at 375, 768, and 1280 CSS pixels."
+    },
+    {
+      "title": "Ticket 40 review record",
+      "type": "review",
+      "reference": ".omo/evidence/ticket-40/code-review.md",
+      "summary": "Standards and Ticket/spec axis review from the task-start fixed point."
+    }
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Split the web production bundle",
+      "description": "The production web build still reports the main minified JavaScript chunk above 500 kB; this is pre-existing and outside Ticket 40's accessibility scope.",
+      "agent_priority": 2,
+      "priority_rationale": "Reducing the initial bundle would improve loading on constrained devices without changing the continuity contract.",
+      "expected_value": "Faster initial load and less transfer on mobile connections.",
+      "consequence_if_ignored": "Users continue downloading a larger initial web bundle than necessary.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "high"
+    }
+  ]
+}

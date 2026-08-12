@@ -1,0 +1,2 @@
+Command: git diff cec1704a6386a1ebbbd426f81a9247c252a04ada...HEAD --check
+Result: PASS (no whitespace errors reported in the committed Ticket 40 diff)

@@ -71,12 +71,14 @@ export function TodayBuildForm({
   eligibleOutcomes,
   initialCapacity,
   hasAcceptedPlan,
+  onStatus,
   onDone,
 }: {
   date: string
   eligibleOutcomes: Array<EligibleOutcome>
   initialCapacity: TodayCapacity | null
   hasAcceptedPlan: boolean
+  onStatus: (message: string) => void
   onDone: () => void
 }) {
   const router = useRouter()
@@ -228,6 +230,7 @@ export function TodayBuildForm({
           schedule: result.schedule,
           proposal: result.proposal,
         })
+        onStatus('Today proposal is ready for review. It is not the accepted plan.')
       })
       .catch((caught) => {
         if (seq !== requestSeq.current || stale) return
@@ -237,6 +240,7 @@ export function TodayBuildForm({
             ? caught.message
             : 'Could not prepare the proposal. Nothing was changed — try again.',
         )
+        onStatus('Today proposal could not be prepared. No plan was changed.')
       })
       .finally(() => {
         if (seq === requestSeq.current && !stale) setProposing(false)
@@ -266,6 +270,7 @@ export function TodayBuildForm({
       })
       await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
+      onStatus('Today plan accepted. The accepted plan is now current.')
       onDone()
     } catch (caught) {
       setError(
@@ -289,6 +294,7 @@ export function TodayBuildForm({
       }
     }
     await router.invalidate()
+    onStatus('Build cancelled. The accepted Today plan is unchanged.')
     onDone()
   }
 
@@ -298,7 +304,7 @@ export function TodayBuildForm({
   }
 
   const radioClass =
-    'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-sm)]'
+    'trekie-choice flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-sm)]'
 
   return (
     <section aria-label="Build today" className="mt-6 max-w-[640px]">

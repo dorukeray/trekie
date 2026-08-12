@@ -139,7 +139,7 @@ export const Route = createFileRoute('/today')({
 function TodayPending() {
   return (
     <div className="px-6 py-8 md:px-12" aria-busy="true">
-      <p className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
+      <p role="status" aria-live="polite" className="text-[length:var(--text-sm)] text-[var(--color-text-muted)]">
         Loading Today…
       </p>
     </div>
@@ -161,6 +161,7 @@ function TodayPage() {
   const { rebuild: rebuildFromNotification } = Route.useSearch()
   const [building, setBuilding] = useState(false)
   const [rebuilding, setRebuilding] = useState(Boolean(rebuildFromNotification))
+  const [announcement, setAnnouncement] = useState('')
 
   useEffect(() => {
     if (rebuildFromNotification) setRebuilding(true)
@@ -171,7 +172,7 @@ function TodayPage() {
   const hasAcceptedAndProposal = hasProposal && acceptedPlan !== null
 
   return (
-    <AppShell email={user.email} inboxCount={inboxCount}>
+    <AppShell email={user.email} inboxCount={inboxCount} announcement={announcement}>
       <h1 className="text-[length:var(--text-sm)] font-medium text-[var(--color-text-muted)]">
         {dateLabel}
       </h1>
@@ -185,6 +186,7 @@ function TodayPage() {
             hasAccepted ? capacityOption(plan.capacity).value : null
           }
           hasAcceptedPlan={hasAccepted}
+          onStatus={setAnnouncement}
           onDone={() => setBuilding(false)}
         />
       ) : rebuilding && (acceptedPlan ?? plan) ? (
@@ -192,27 +194,39 @@ function TodayPage() {
           date={date}
           acceptedPlan={acceptedPlan ?? plan!}
           eligibleOutcomes={eligibleOutcomes}
+          onStatus={setAnnouncement}
           onDone={() => setRebuilding(false)}
         />
       ) : hasAcceptedAndProposal ? (
         <ReplanReview
           plan={plan}
           acceptedPlan={acceptedPlan}
+          onStatus={setAnnouncement}
         />
       ) : hasProposal ? (
-        <ProposalReview plan={plan} hasAcceptedPlan={false} />
+        <ProposalReview plan={plan} hasAcceptedPlan={false} onStatus={setAnnouncement} />
       ) : recovery.isRecovery ? (
         <RecoveryTodayPanel date={date} recovery={recovery} />
       ) : hasAccepted ? (
         <AcceptedPlanView
           plan={plan}
-          onChangeCapacity={() => setBuilding(true)}
-          onRebuild={() => setRebuilding(true)}
+          onStatus={setAnnouncement}
+          onChangeCapacity={() => {
+            setAnnouncement('Build today is open. Choose capacity and review the proposal before accepting.')
+            setBuilding(true)
+          }}
+          onRebuild={() => {
+            setAnnouncement('Revision flow is open. The accepted plan is unchanged until you accept a revision.')
+            setRebuilding(true)
+          }}
         />
       ) : (
         <UnplannedState
           inboxCount={inboxCount}
-          onBuildToday={() => setBuilding(true)}
+          onBuildToday={() => {
+            setAnnouncement('Build today is open. Choose capacity and review the proposal before accepting.')
+            setBuilding(true)
+          }}
         />
       )}
     </AppShell>
@@ -263,10 +277,12 @@ function AcceptedPlanView({
   plan,
   onChangeCapacity,
   onRebuild,
+  onStatus,
 }: {
   plan: PlanView
   onChangeCapacity: () => void
   onRebuild: () => void
+  onStatus: (message: string) => void
 }) {
   const option = capacityOption(plan.capacity)
   const router = useRouter()
@@ -283,6 +299,7 @@ function AcceptedPlanView({
         expectedRevision: plan.revision,
       })
       await router.invalidate()
+      onStatus('Previous accepted Today plan restored.')
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
@@ -372,11 +389,13 @@ function ReplanFlow({
   date,
   acceptedPlan,
   eligibleOutcomes,
+  onStatus,
   onDone,
 }: {
   date: string
   acceptedPlan: PlanView
   eligibleOutcomes: Array<EligibleOutcome>
+  onStatus: (message: string) => void
   onDone: () => void
 }) {
   const router = useRouter()
@@ -447,6 +466,7 @@ function ReplanFlow({
         overrides,
       })
       await router.invalidate()
+      onStatus('Replanned proposal is ready. The accepted plan is unchanged until you accept it.')
       onDone()
     } catch (caught) {
       setError(
@@ -460,7 +480,7 @@ function ReplanFlow({
   }
 
   const radioClass =
-    'flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-sm)]'
+    'trekie-choice flex min-h-[44px] cursor-pointer items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[length:var(--text-sm)]'
 
   return (
     <section aria-label="Rebuild plan" className="mt-6 max-w-[640px]">
@@ -502,10 +522,11 @@ function ReplanFlow({
 
       {trigger ? (
         <div className="mt-4">
-          <label className="text-[length:var(--text-sm)] font-medium">
+          <label htmlFor="replan-trigger-reason" className="text-[length:var(--text-sm)] font-medium">
             What specifically changed?
           </label>
           <input
+            id="replan-trigger-reason"
             type="text"
             value={triggerReason}
             onChange={(e) => setTriggerReason(e.target.value)}
@@ -687,7 +708,7 @@ function ReplanFlow({
                                 moveId(current, id, 'up'),
                               )
                             }
-                            className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
+                            className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
                           >
                             Earlier
                           </button>
@@ -699,7 +720,7 @@ function ReplanFlow({
                                 moveId(current, id, 'down'),
                               )
                             }
-                            className="min-h-[36px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
+                            className="min-h-[44px] rounded-[var(--radius-control)] border border-[var(--color-border)] px-2 text-[length:var(--text-xs)] disabled:opacity-50"
                           >
                             Later
                           </button>
@@ -726,7 +747,10 @@ function ReplanFlow({
       <div className="mt-5 flex items-center justify-end gap-2">
         <button
           type="button"
-          onClick={onDone}
+          onClick={() => {
+            onStatus('Rebuild cancelled. The accepted Today plan is unchanged.')
+            onDone()
+          }}
           disabled={submitting}
           className="min-h-[44px] rounded-[var(--radius-control)] px-4 text-[length:var(--text-sm)] text-[var(--color-text-secondary)] hover:bg-[var(--color-canvas)] disabled:opacity-60"
         >
@@ -748,9 +772,11 @@ function ReplanFlow({
 function ReplanReview({
   plan,
   acceptedPlan,
+  onStatus,
 }: {
   plan: PlanView
   acceptedPlan: PlanView
+  onStatus: (message: string) => void
 }) {
   const router = useRouter()
   const [accepting, setAccepting] = useState(false)
@@ -776,6 +802,7 @@ function ReplanReview({
       })
       await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
+      onStatus('Today plan accepted. The revised plan is now current.')
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
@@ -793,6 +820,7 @@ function ReplanReview({
     try {
       await trpcClient.plans.discardTodayProposal.mutate({ planId: plan.id })
       await router.invalidate()
+      onStatus('Replan discarded. The accepted Today plan is unchanged.')
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
@@ -954,9 +982,11 @@ function ReplanReview({
 function ProposalReview({
   plan,
   hasAcceptedPlan,
+  onStatus,
 }: {
   plan: PlanView
   hasAcceptedPlan: boolean
+  onStatus: (message: string) => void
 }) {
   const router = useRouter()
   const [accepting, setAccepting] = useState(false)
@@ -974,6 +1004,7 @@ function ProposalReview({
       })
       await queryClient.invalidateQueries({ queryKey: [['notifications']] })
       await router.invalidate()
+      onStatus('Today plan accepted. The accepted plan is now current.')
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
@@ -991,6 +1022,7 @@ function ProposalReview({
     try {
       await trpcClient.plans.discardTodayProposal.mutate({ planId: plan.id })
       await router.invalidate()
+      onStatus('Proposal discarded. The accepted Today plan is unchanged.')
     } catch (caught) {
       setError(
         caught instanceof TRPCClientError && caught.data?.code === 'BAD_REQUEST'
