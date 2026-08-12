@@ -20,6 +20,21 @@ describe('MCP submission security boundary', () => {
     expect(result).toMatchObject({ ok: true, credential: 'trekie_test-credential' })
   })
 
+  it('accepts the standard default-port localhost origin', () => {
+    const result = validateLocalMcpRequest(
+      new Request('http://127.0.0.1:4581/mcp', {
+        headers: {
+          authorization: 'Bearer trekie_test-credential',
+          host: '127.0.0.1:4581',
+          origin: 'http://localhost',
+        },
+      }),
+      4581,
+    )
+
+    expect(result).toMatchObject({ ok: true, credential: 'trekie_test-credential' })
+  })
+
   it('rejects a DNS-rebinding host and origin without touching the credential', () => {
     const result = validateLocalMcpRequest(
       new Request('http://127.0.0.1:4581/mcp', {

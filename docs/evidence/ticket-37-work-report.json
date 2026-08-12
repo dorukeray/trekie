@@ -43,15 +43,15 @@
       "method": "test",
       "result": "passed",
       "command": "bun run --filter @trekie/api test -- src/mcp/http.test.ts src/mcp/security.test.ts src/mcp/protocol.test.ts src/domain/agent-work-report.test.ts src/domain/agent-report-continuity.test.ts",
-      "summary": "The focused Ticket 37 domain, protocol, and transport suite passed 5 files and 26 tests.",
-      "evidence_refs": [".omo/evidence/ticket-37/focused-final.txt"]
+      "summary": "The focused Ticket 37 domain, protocol, and transport suite passed 5 files and 26 tests; the follow-up localhost-Origin compatibility check passed 9 transport/protocol tests.",
+      "evidence_refs": [".omo/evidence/ticket-37/focused-final.txt", ".omo/evidence/ticket-37/focused-origin-fix.txt"]
     },
     {
       "method": "test",
       "result": "passed",
       "command": "bun run test:e2e -- e2e/ticket-37-security.spec.ts",
-      "summary": "The real paired Settings journey passed all unsafe-content, malformed-schema, version, credential, grant, adversarial, audit, localhost HTTP, receipt-only, and responsive capture assertions.",
-      "evidence_refs": [".omo/evidence/ticket-37/ticket-37-e2e-final.txt", ".omo/evidence/ticket-37/acceptance-matrix.md"]
+      "summary": "The final real paired Settings journey passed all unsafe-content, malformed-schema, version, credential, grant, adversarial, audit, localhost HTTP, receipt-only, and responsive capture assertions.",
+      "evidence_refs": [".omo/evidence/ticket-37/ticket-37-e2e-origin-fix.txt", ".omo/evidence/ticket-37/acceptance-matrix.md"]
     },
     {
       "method": "test",
@@ -70,9 +70,9 @@
     {
       "method": "typecheck",
       "result": "passed",
-      "command": "bun run typecheck",
-      "summary": "API and web TypeScript checks passed.",
-      "evidence_refs": [".omo/evidence/ticket-37/full-typecheck.txt"]
+      "command": "bun run typecheck; bun run --filter @trekie/api typecheck",
+      "summary": "API and web TypeScript checks passed, including the final transport-origin fix.",
+      "evidence_refs": [".omo/evidence/ticket-37/full-typecheck.txt", ".omo/evidence/ticket-37/typecheck-origin-fix.txt"]
     },
     {
       "method": "other",
@@ -100,7 +100,7 @@
       "result": "passed",
       "command": "Visual and DOM dual-oracle inspection after bun run test:e2e -- e2e/ticket-37-security.spec.ts",
       "summary": "Authenticated Agents & MCP Settings captures remained legible and responsive at 1280px and 375px; Playwright also verified accessible regions, statuses, denial records, and controls.",
-      "evidence_refs": [".omo/evidence/ticket-37/visual-qa.md", ".omo/evidence/ticket-37/agent-settings-1280.png", ".omo/evidence/ticket-37/agent-settings-375.png", ".omo/evidence/ticket-37/manual-verification.md"]
+      "evidence_refs": [".omo/evidence/ticket-37/visual-qa.md", ".omo/evidence/ticket-37/agent-settings-1280.png", ".omo/evidence/ticket-37/agent-settings-375.png", ".omo/evidence/ticket-37/manual-verification.md", ".omo/evidence/ticket-37/ticket-37-e2e-origin-fix.txt"]
     },
     {
       "method": "review",

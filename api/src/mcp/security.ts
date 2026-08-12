@@ -63,7 +63,7 @@ function localOrigin(origin: string): boolean {
     const url = new URL(origin)
     return url.protocol === 'http:' &&
       LOCAL_HOSTNAMES.some((hostname) => hostname === url.hostname) &&
-      url.port !== ''
+      (url.port === '' || /^\d+$/.test(url.port))
   } catch {
     return false
   }
