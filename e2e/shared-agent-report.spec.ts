@@ -22,7 +22,7 @@ async function createWorkspace(page: Page, email: string): Promise<void> {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 }
 
@@ -74,7 +74,7 @@ async function createPrivateNote(page: Page, title: string): Promise<void> {
 
 type JsonRpcResponse = {
   jsonrpc: '2.0'
-  id: string | number | null
+  id: string | number
   result?: unknown
   error?: unknown
 }

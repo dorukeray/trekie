@@ -120,7 +120,7 @@ test('empty and error input can recover, then resume with saved work', async ({
 
 test('skip keeps Today usable and onboarding can be resumed', async ({ page }) => {
   await signUp(page, 'onboarding-skip')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
   await expect(page.getByRole('heading', { name: 'Nothing planned yet' })).toBeVisible()
 

@@ -18,7 +18,10 @@ async function capture(page: Page, thought: string) {
   await page.getByRole('button', { name: 'Capture' }).click()
   const dialog = page.getByRole('dialog', { name: 'Capture' })
   await dialog.getByRole('textbox').fill(thought)
-  await dialog.getByRole('button', { name: 'Save to Inbox' }).evaluate((button) => button.click())
+  await dialog.getByRole('button', { name: 'Save to Inbox' }).evaluate((button) => {
+    if (!(button instanceof HTMLElement)) throw new Error('Expected an HTML button.')
+    button.click()
+  })
   await expect(dialog).toBeHidden()
 }
 
@@ -42,7 +45,7 @@ test('Weekly Review processes work, resumes, governs Projects, plans, and commit
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 
   await capture(page, 'defer this inbox item')

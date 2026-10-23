@@ -32,7 +32,7 @@ test('trial expiry, safe checkout retry, return, and cancellation preserve Focus
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
 
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
   await expect(page.getByRole('complementary', { name: 'Trial status' })).toContainText('Trial:')
   await expect(page.getByRole('complementary', { name: 'Trial status' })).toContainText('ends')

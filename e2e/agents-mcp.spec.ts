@@ -22,13 +22,13 @@ async function createWorkspace(page: import('@playwright/test').Page, email: str
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 }
 
 type JsonRpcResponse = {
   jsonrpc: '2.0'
-  id: string | number | null
+  id: string | number
   result?: unknown
   error?: { code: number; message: string; data?: Record<string, unknown> }
 }

@@ -57,7 +57,7 @@ test('Project Review explicitly continues, pauses, and ends with continuity data
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 
   await createActiveProject(page, 'continue after drift', 'Continue after drift')

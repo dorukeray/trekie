@@ -22,7 +22,7 @@ async function createWorkspace(page: Page): Promise<void> {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 }
 
@@ -45,7 +45,7 @@ async function createPrivateProject(page: Page): Promise<{ url: string; name: st
   return { url: page.url(), name }
 }
 
-type JsonRpcResponse = { jsonrpc: '2.0'; id: string | number | null; result?: unknown; error?: unknown }
+type JsonRpcResponse = { jsonrpc: '2.0'; id: string | number; result?: unknown; error?: unknown }
 
 class LocalMcpClient {
   private readonly process: ChildProcessWithoutNullStreams

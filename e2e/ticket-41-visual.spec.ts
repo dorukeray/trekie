@@ -17,7 +17,7 @@ async function createWorkspace(page: Page, label: string): Promise<string> {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
   await expect(page.getByRole('button', { name: 'Capture' }).last()).toBeVisible()
   return email
