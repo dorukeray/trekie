@@ -1,0 +1,122 @@
+{
+  "summary": "Implemented the first production V2 vertical slice: a compact agent-native Today decision surface with one-line intent capture and Needs you continuity.",
+  "work_kinds": ["implementation", "design", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Replaced the active Today route surface with current work, next up, Needs you, and a compact empty state.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/routes/today.tsx", "web/src/components/agent-native-today.tsx"],
+      "user_visible_effect": "The User sees one clear move and only the next relevant attention surface instead of a planning form or Focus launcher."
+    },
+    {
+      "summary": "Added durable one-line intent capture with online and queued offline submission paths.",
+      "kind": "behavior",
+      "affected_refs": ["web/src/components/agent-native-today.tsx"],
+      "user_visible_effect": "The User can tell Trekie what changed in one line and find the original wording in Needs you."
+    },
+    {
+      "summary": "Updated the production shell navigation and visual tokens for the quieter V2 surface.",
+      "kind": "design",
+      "affected_refs": ["web/src/components/app-shell.tsx", "web/src/styles.css"],
+      "user_visible_effect": "Focus, Notes, and Review are no longer primary destinations; Today uses a warm, compact, responsive layout."
+    },
+    {
+      "summary": "Added a real-surface Playwright contract and responsive acceptance evidence.",
+      "kind": "verification",
+      "affected_refs": ["e2e/agent-native-today.spec.ts", ".omo/evidence/v2-01/acceptance.md"],
+      "user_visible_effect": "The V2 empty Today and one-line intent journey is protected through the actual browser surface."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "V2 Today is a projection over existing durable plan and capture state, not a new planning object or chat surface.",
+      "rationale": "Trekie should own intent and continuity while agents perform routine coordination without duplicating source-tool activity.",
+      "alternatives": ["Keep the V1 planning builder as the primary Today experience", "Add a permanent assistant chat panel"],
+      "consequences": "The existing V1 builder remains as migration code while the V2 surface becomes the active route.",
+      "reversal_conditions": "Revisit only if direct user testing shows the compact decision surface cannot expose required state without restoring form-heavy interaction."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "39 API test files and 430 tests passed.",
+      "evidence_refs": [".omo/evidence/v2-01/acceptance.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agent-native-today.spec.ts",
+      "summary": "The real signup, deferred setup, Today, one-line capture, reload, and Inbox persistence journey passed.",
+      "evidence_refs": ["e2e/agent-native-today.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run typecheck && bun run build && git diff --check",
+      "summary": "API and web typecheck, API and web production builds, and whitespace validation passed.",
+      "evidence_refs": [".omo/evidence/v2-01/acceptance.md"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Authenticated browser inspection at 1280x800, 768x900, and 375x812",
+      "summary": "The actual surface rendered in light mode without horizontal overflow; mobile navigation contained no Focus or Notes destination.",
+      "evidence_refs": [".omo/evidence/v2-01/visual/today-desktop.png", ".omo/evidence/v2-01/visual/today-tablet.png", ".omo/evidence/v2-01/visual/today-mobile.png"]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [],
+  "artifacts": [
+    ".omo/evidence/v2-01/acceptance.md",
+    ".omo/evidence/v2-01/visual/today-desktop.png",
+    ".omo/evidence/v2-01/visual/today-tablet.png",
+    ".omo/evidence/v2-01/visual/today-mobile.png"
+  ],
+  "future_items": [
+    {
+      "kind": "todo",
+      "title": "Replace onboarding with low-typing setup",
+      "description": "Replace the seven-step onboarding form with one-line intent, compact choices, and agent-generated structure.",
+      "agent_priority": 5,
+      "priority_rationale": "The current onboarding is the largest remaining contradiction of the no-wall-of-text product constraint.",
+      "expected_value": "A new User can reach useful structured work without completing a long form.",
+      "consequence_if_ignored": "The first-run experience still rejects the intended agent-native interaction model.",
+      "urgency": "next",
+      "estimated_effort": "day",
+      "confidence": "high",
+      "dependencies": ["V2 Today decision surface"],
+      "affected_refs": ["web/src/routes/onboarding.tsx", "e2e/onboarding.spec.ts"]
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Migrate legacy Today and Focus e2e fixtures",
+      "description": "Move tests that currently require Build today and Focus to the V2 decision-surface contract without deleting their coverage intent.",
+      "agent_priority": 5,
+      "priority_rationale": "The full browser command currently reports failures at old selectors after the intentional product transition.",
+      "expected_value": "The repository browser suite validates the active product contract again.",
+      "consequence_if_ignored": "CI remains red and future regressions are harder to distinguish from expected V2 migration changes.",
+      "urgency": "next",
+      "estimated_effort": "day",
+      "confidence": "high",
+      "dependencies": ["V2 Today decision surface", "Low-typing setup contract"],
+      "affected_refs": ["e2e/accessibility-continuity.spec.ts", "e2e/today-plan.spec.ts", "e2e/focus.spec.ts"]
+    },
+    {
+      "kind": "todo",
+      "title": "Remove legacy Focus and Notes surfaces",
+      "description": "Ship the replacement work and continuity interactions, then remove legacy Focus and Notes routes and components from the active product model.",
+      "agent_priority": 5,
+      "priority_rationale": "The User explicitly rejected Focus and Notes as product concepts, not merely navigation labels.",
+      "expected_value": "The codebase and product surface agree with the canonical V2 ontology.",
+      "consequence_if_ignored": "Legacy concepts continue to leak into direct routes, suggestions, and implementation seams.",
+      "urgency": "later",
+      "estimated_effort": "days",
+      "confidence": "medium",
+      "dependencies": ["Low-typing setup contract", "V2 continuity replacement"],
+      "affected_refs": ["web/src/routes/focus.tsx", "web/src/routes/notes.tsx", "web/src/components/note-editor.tsx"]
+    }
+  ]
+}

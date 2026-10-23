@@ -1,0 +1,190 @@
+{
+  "summary": "Replaced the seven-step setup form with an agent-native, one-line first workspace setup that derives an inspectable Project and first Todo, prepares a Today proposal, and requires explicit acceptance before work becomes current.",
+  "work_kinds": ["implementation", "design", "documentation"],
+  "completion": "completed",
+  "changes": [
+    {
+      "summary": "Added a one-line setup surface with draft review, line correction, defer/resume, and explicit plan preparation.",
+      "kind": "behavior",
+      "affected_refs": [
+        "web/src/components/agent-native-onboarding.tsx",
+        "web/src/routes/onboarding.tsx"
+      ],
+      "user_visible_effect": "A new User can describe one result in a single line, inspect the generated starting point, change it, defer it, or prepare a Today proposal without filling a multi-step form."
+    },
+    {
+      "summary": "Added deterministic quick-start derivation and separated proposal creation from plan acceptance in the durable API.",
+      "kind": "behavior",
+      "affected_refs": [
+        "api/src/domain/onboarding.ts",
+        "api/src/trpc/routers/onboarding.ts"
+      ],
+      "user_visible_effect": "The generated Project, first Todo, and definition of done remain a draft until the User prepares and accepts the proposed Today plan; accepted state survives reload."
+    },
+    {
+      "summary": "Aligned the V2 Today fixture with the replacement onboarding contract and preserved its coverage.",
+      "kind": "verification",
+      "affected_refs": ["e2e/agent-native-onboarding.spec.ts", "e2e/agent-native-today.spec.ts"],
+      "user_visible_effect": "The real-browser setup, deferral, reload, acceptance, and Today handoff are protected end to end."
+    },
+    {
+      "summary": "Documented the agent-native setup visual language and its accessibility and responsive rules.",
+      "kind": "design",
+      "affected_refs": ["DESIGN.md", "web/src/styles.css"],
+      "user_visible_effect": "The setup surface uses the warm editorial system, one primary action per step, and a readable single column at desktop, tablet, and mobile widths."
+    }
+  ],
+  "decisions": [
+    {
+      "statement": "One line of User intent derives a complete starting structure deterministically; Trekie does not require extra setup questions or a connected Agent to reach the first plan.",
+      "rationale": "The User must reach useful structured work quickly, and the manual path cannot depend on an unfrozen Agent or source integration.",
+      "alternatives": [
+        "Keep the seven-step form with fewer fields",
+        "Require an Agent connection before generating structure",
+        "Ask the User to choose goals, capacity, and a plan manually"
+      ],
+      "consequences": "The first setup produces an honest, inspectable draft from limited input. Agent/source-assisted setup remains a future enhancement rather than a prerequisite.",
+      "reversal_conditions": "Revisit if real first-run sessions show the derived Project or first Todo is frequently unusable, or once governed Agent setup is available."
+    },
+    {
+      "statement": "Preparing a Today proposal and accepting it are separate explicit steps, and only acceptance makes the generated structure current work.",
+      "rationale": "Consequential state must not change silently, and the User must be able to inspect the Project, first Todo, and capacity before committing.",
+      "alternatives": [
+        "Create the Project and plan as soon as the line is submitted",
+        "Auto-accept the plan when the draft is accepted"
+      ],
+      "consequences": "The flow contains one extra review action, but draft, proposal, and accepted state remain distinguishable and recoverable across reloads.",
+      "reversal_conditions": "Revisit if the proposal review proves to be pure friction without a decision the User can meaningfully change."
+    },
+    {
+      "statement": "The legacy onboarding and Today components remain in the repository but are no longer reachable from the active routes during the V2 migration.",
+      "rationale": "Removing them together with their browser coverage would mix feature replacement, test migration, and legacy cleanup in one slice.",
+      "alternatives": [
+        "Delete the legacy components and their tests now",
+        "Keep both surfaces reachable behind a preference"
+      ],
+      "consequences": "The active product is V2, while unused migration code and 49 legacy browser fixtures remain until the next ticket restores coverage and retires the old paths.",
+      "reversal_conditions": "Revisit in the browser-coverage migration ticket, which must remove or rewrite the legacy fixtures and then delete the unreachable components."
+    }
+  ],
+  "verification": [
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bun run test",
+      "summary": "39 API test files and 431 tests passed, including the new quick-start derivation.",
+      "evidence_refs": [".omo/evidence/v2-02/acceptance.md"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agent-native-onboarding.spec.ts",
+      "summary": "Both real-browser journeys passed: one-line setup through accepted Today, and deferred setup with a resumable entry point.",
+      "evidence_refs": ["e2e/agent-native-onboarding.spec.ts"]
+    },
+    {
+      "method": "test",
+      "result": "passed",
+      "command": "bunx playwright test e2e/agent-native-today.spec.ts",
+      "summary": "The V2 Today journey passed after aligning its setup deferral selector with the replacement onboarding.",
+      "evidence_refs": ["e2e/agent-native-today.spec.ts"]
+    },
+    {
+      "method": "build",
+      "result": "passed",
+      "command": "bun run typecheck && bun run build",
+      "summary": "API and web typecheck and production builds passed; the existing Vite large-chunk warning remains.",
+      "evidence_refs": [".omo/evidence/v2-02/acceptance.md"]
+    },
+    {
+      "method": "test",
+      "result": "failed",
+      "command": "bunx playwright test",
+      "summary": "Full legacy suite passed 50/99. The 49 failures all target the intentionally removed V1 onboarding, Today builder, or Focus/Notes navigation; no unrelated failure was observed.",
+      "evidence_refs": [".omo/evidence/v2-02/acceptance.md"]
+    },
+    {
+      "method": "manual",
+      "result": "passed",
+      "command": "Authenticated browser inspection at 1280x800, 768x900, and 375x812",
+      "summary": "Draft, proposal, deferral, and reload states rendered without horizontal overflow and preserved one primary action per step.",
+      "evidence_refs": [
+        ".omo/evidence/v2-02/visual/onboarding-welcome-1280.png",
+        ".omo/evidence/v2-02/visual/onboarding-draft-1280.png",
+        ".omo/evidence/v2-02/visual/onboarding-proposal-1280.png",
+        ".omo/evidence/v2-02/visual/onboarding-welcome-375.png",
+        ".omo/evidence/v2-02/visual/onboarding-draft-375-current.png"
+      ]
+    }
+  ],
+  "blockers": [],
+  "open_questions": [
+    "Should existing-work import remain part of first setup, and if so should it return inside the one-line flow or move to Inbox/Settings?"
+  ],
+  "artifacts": [
+    ".omo/evidence/v2-02/acceptance.md",
+    ".omo/evidence/v2-02/visual/onboarding-welcome-1280.png",
+    ".omo/evidence/v2-02/visual/onboarding-draft-1280.png",
+    ".omo/evidence/v2-02/visual/onboarding-proposal-1280.png",
+    ".omo/evidence/v2-02/visual/onboarding-welcome-375.png",
+    ".omo/evidence/v2-02/visual/onboarding-draft-375-current.png"
+  ],
+  "future_items": [
+    {
+      "kind": "technical_debt",
+      "title": "Migrate the legacy browser suite to the V2 surfaces",
+      "description": "Rewrite fixtures that depend on the removed seven-step onboarding and Today builder, and reach legacy Focus/Notes routes directly until their replacement ships, without deleting each fixture's coverage intent.",
+      "agent_priority": 5,
+      "priority_rationale": "The full browser gate is red, so real regressions are currently hard to distinguish from expected migration breakage.",
+      "expected_value": "The repository browser suite validates the active product contract again.",
+      "consequence_if_ignored": "CI and release verification stay red, and the next feature ticket starts on an unstable base.",
+      "urgency": "next",
+      "estimated_effort": "days",
+      "confidence": "high",
+      "dependencies": ["V2-01 Today surface", "V2-02 low-typing setup"],
+      "affected_refs": [
+        "e2e/onboarding.spec.ts",
+        "e2e/today-plan.spec.ts",
+        "e2e/focus.spec.ts",
+        "e2e/notes-files.spec.ts",
+        "e2e/topic-search.spec.ts"
+      ]
+    },
+    {
+      "kind": "todo",
+      "title": "Restore existing-work import or Agent/source setup",
+      "description": "The V1 onboarding import step is unreachable from the active V2 onboarding while its API and fixtures remain. Decide whether import returns inside one-line setup, Settings, or Inbox, or whether governed source connection replaces it.",
+      "agent_priority": 4,
+      "priority_rationale": "Existing work is a core first-value path for Users who already have commitments, and a V1 capability should not disappear silently.",
+      "expected_value": "A new User with existing work can bring it into a private, inspectable state without retyping it.",
+      "consequence_if_ignored": "The V2 setup is faster for a blank workspace but weaker for Users migrating real work.",
+      "urgency": "soon",
+      "estimated_effort": "day",
+      "confidence": "medium",
+      "dependencies": ["V2-02 low-typing setup"],
+      "affected_refs": [
+        "web/src/components/agent-native-onboarding.tsx",
+        "api/src/trpc/routers/onboarding.ts",
+        "e2e/onboarding-import.spec.ts"
+      ]
+    },
+    {
+      "kind": "technical_debt",
+      "title": "Remove unreachable legacy onboarding and Today components",
+      "description": "After browser coverage is migrated, delete the unused LegacyOnboardingPage, LegacyTodayPage, and the V1 build-form code paths they retain.",
+      "agent_priority": 3,
+      "priority_rationale": "Dead migration code is acceptable briefly but will confuse future slices and keeps removed product concepts compiled into the app.",
+      "expected_value": "The codebase matches the active V2 interaction model and the bundle stops carrying unreachable surfaces.",
+      "consequence_if_ignored": "Future work must distinguish active V2 behavior from legacy code with no user path.",
+      "urgency": "later",
+      "estimated_effort": "hours",
+      "confidence": "high",
+      "dependencies": ["Legacy browser coverage migration"],
+      "affected_refs": [
+        "web/src/routes/onboarding.tsx",
+        "web/src/routes/today.tsx",
+        "web/src/components/today-build-form.tsx"
+      ]
+    }
+  ]
+}
