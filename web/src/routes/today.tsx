@@ -19,6 +19,7 @@ import {
 } from '../components/recovery-today.tsx'
 import { trpcClient, queryClient, trpc } from '../main.tsx'
 import { TrialStatusNotice, type CommercialView } from '../components/commercial.tsx'
+import { AgentNativeToday } from '../components/agent-native-today.tsx'
 
 type PlanView = {
   id: string
@@ -147,6 +148,21 @@ function TodayPending() {
 }
 
 function TodayPage() {
+  const { user, inboxCount, dateLabel, plan, acceptedPlan } = Route.useLoaderData()
+
+  return (
+    <AppShell email={user.email} inboxCount={inboxCount}>
+      <AgentNativeToday
+        dateLabel={dateLabel}
+        inboxCount={inboxCount}
+        plan={plan}
+        acceptedPlan={acceptedPlan}
+      />
+    </AppShell>
+  )
+}
+
+export function LegacyTodayPage() {
   const {
     user,
     inboxCount,

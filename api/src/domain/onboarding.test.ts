@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   deriveFirstNextAction,
+  deriveQuickStartAnswers,
   nextOnboardingStep,
   validateOnboardingAnswers,
 } from './onboarding.ts'
@@ -77,5 +78,23 @@ describe('onboarding domain rules', () => {
     expect(deriveFirstNextAction('  Build a launch plan  ')).toBe(
       'Define the first concrete step toward Build a launch plan',
     )
+  })
+
+  it('derives an honest starting structure from one short result', () => {
+    expect(deriveQuickStartAnswers('  Prepare the customer interview  ')).toEqual({
+      desiredResult: 'Prepare the customer interview',
+      definitionOfDone: 'The result is complete and ready to use.',
+      commitmentType: 'none',
+      commitmentText: '',
+      fixedEventTitle: '',
+      fixedEventStartMinute: null,
+      fixedEventEndMinute: null,
+      primaryDirection:
+        'Move Prepare the customer interview forward with the smallest useful step.',
+      bestWorkPeriod: 'morning',
+      commonBlocker: 'unclear',
+      capacity: 'normal',
+      importChoice: 'skip',
+    })
   })
 })

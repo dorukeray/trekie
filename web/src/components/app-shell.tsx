@@ -86,7 +86,7 @@ export function AppShell({
     `${navLink} min-w-0 justify-center px-2 text-center text-[length:var(--text-xs)]`
 
   const primaryNav = (
-    <ul className="grid grid-cols-6 gap-1 md:block">
+    <ul className="grid grid-cols-5 gap-1 md:block">
       <li>
         <Link to="/today" className={navLink} activeProps={{ 'aria-current': 'page' }}>
           Today
@@ -98,34 +98,28 @@ export function AppShell({
         </Link>
       </li>
       <li>
-        <Link to="/focus" className={navLink} activeProps={{ 'aria-current': 'page' }}>
-          Focus
-        </Link>
-      </li>
-      <li>
-        <Link to="/notes" className={navLink} activeProps={{ 'aria-current': 'page' }}>
-          Notes
-        </Link>
-      </li>
-      <li>
-        <Link to="/review" className={navLink} activeProps={{ 'aria-current': 'page' }}>
-          Review
-        </Link>
-      </li>
-      <li>
-        {/** The count remains part of the accessible Inbox name, not decoration. */}
         <Link
           to="/inbox"
           className={navLink}
           activeProps={{ 'aria-current': 'page' }}
-          aria-label={inboxCount > 0 ? `Inbox, ${inboxCount} unprocessed` : 'Inbox'}
+          aria-label={inboxCount > 0 ? `Inbox, Needs you, ${inboxCount} unprocessed` : 'Inbox, Needs you'}
         >
-          Inbox
+          Needs you
           {inboxCount > 0 ? (
             <span aria-hidden="true" className="ml-2 text-[length:var(--text-xs)] text-[var(--color-text-muted)]">
               {inboxCount}
             </span>
           ) : null}
+        </Link>
+      </li>
+      <li>
+        <Link to="/goals" className={navLink} activeProps={{ 'aria-current': 'page' }}>
+          Goals
+        </Link>
+      </li>
+      <li>
+        <Link to="/agent-inbox" className={navLink} activeProps={{ 'aria-current': 'page' }}>
+          Agents
         </Link>
       </li>
     </ul>
@@ -144,18 +138,18 @@ export function AppShell({
         </Link>
       </li>
       <li>
-        <Link to="/focus" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }}>
-          Focus
+        <Link to="/inbox" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }} aria-label={inboxCount > 0 ? `Inbox, Needs you, ${inboxCount} unprocessed` : 'Inbox, Needs you'}>
+          Needs you
         </Link>
       </li>
       <li>
-        <Link to="/notes" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }}>
-          Notes
+        <Link to="/goals" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }}>
+          Goals
         </Link>
       </li>
       <li>
-        <Link to="/review" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }}>
-          Review
+        <Link to="/agent-inbox" className={mobileNavLink} activeProps={{ 'aria-current': 'page' }}>
+          Agents
         </Link>
       </li>
     </ul>
@@ -172,13 +166,6 @@ export function AppShell({
         activeProps={{ 'aria-current': 'page' }}
       >
         Progress
-      </Link>
-      <Link
-        to="/goals"
-        className={navLink}
-        activeProps={{ 'aria-current': 'page' }}
-      >
-        Goals
       </Link>
       <Link
         to="/areas"

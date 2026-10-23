@@ -18,6 +18,7 @@ import {
 } from '../../domain/calendar-plan.ts'
 import {
   emptyOnboardingAnswers,
+  deriveQuickStartAnswers,
   nextOnboardingStep,
   ONBOARDING_STEPS,
   validateOnboardingAnswers,
@@ -39,7 +40,11 @@ import {
   fingerprintPlanProposalInputs,
 } from '../../domain/plan-explainability.ts'
 import type { ExplainablePlanRecommendation } from '../../domain/plan-explainability.ts'
-import type { OnboardingAnswers, OnboardingStep } from '../../domain/onboarding.ts'
+import type {
+  OnboardingAnswers,
+  OnboardingProjectDraft,
+  OnboardingStep,
+} from '../../domain/onboarding.ts'
 import { protectedProcedure, t } from '../procedures.ts'
 
 const LOCAL_DATE = z
@@ -85,6 +90,7 @@ export type OnboardingStateView = {
   step: OnboardingStep
   revision: number
   answers: OnboardingAnswers
+  projectDraft: OnboardingProjectDraft | null
   projectId: string | null
   planId: string | null
   plan: OnboardingPlanView | null
@@ -211,17 +217,21 @@ async function stateView(
       step: 'result',
       revision: 0,
       answers: emptyOnboardingAnswers(),
+      projectDraft: null,
       projectId: null,
       planId: null,
       plan: null,
       importRun: null,
     }
   }
+  const answers = storedAnswers(row.answers)
+  const validation = validateOnboardingAnswers(answers)
   return {
     status: row.status,
     step: row.step,
     revision: row.revision,
-    answers: storedAnswers(row.answers),
+    answers,
+    projectDraft: validation.ok ? validation.project : null,
     projectId: row.projectId,
     planId: row.planId,
     plan: await planView(ownerId, row.planId),
@@ -371,6 +381,118 @@ function importBatchInput() {
   })
 }
 
+type FirstPlanTransaction = ImportTransaction
+
+async function createFirstPlanRecords(
+  tx: FirstPlanTransaction,
+  input: {
+    ownerId: string
+    answers: OnboardingAnswers
+    date: string
+    now: Date
+    status: 'proposed' | 'accepted'
+  },
+) {
+  const validation = validateOnboardingAnswers(input.answers)
+  if (!validation.ok) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: firstError(validation.errors) })
+  }
+
+  const schedule = scheduleFor(validation.answers, validation.project.nextAction, input.now.toISOString())
+  const overrideSummary = {
+    protectedWorkTitles: [validation.project.nextAction],
+    reducedScope: null,
+    excludedWorkTitles: [],
+    replacementOutcomeName: null,
+    orderedWorkTitles: [],
+  } as const
+
+  const [project] = await tx
+    .insert(projects)
+    .values({
+      ownerId: input.ownerId,
+      visibility: 'private',
+      origin: 'user',
+      name: validation.project.name,
+      purpose: validation.project.purpose,
+      desiredResult: validation.project.desiredResult,
+      definitionOfDone: validation.project.definitionOfDone,
+      status: 'active',
+    })
+    .returning()
+
+  await tx.insert(tasks).values({
+    ownerId: input.ownerId,
+    projectId: project.id,
+    visibility: 'private',
+    origin: 'user',
+    action: validation.project.nextAction,
+    definitionOfDone: validation.project.taskDefinitionOfDone,
+    status: 'ready',
+    position: 0,
+  })
+
+  await tx.insert(nextActions).values({
+    projectId: project.id,
+    action: validation.project.nextAction,
+  })
+
+  const projectHealth = 'active with 1 ready Task across 0 active workstreams'
+  const fingerprint = fingerprintPlanProposalInputs({
+    acceptedPlanId: null,
+    acceptedPlanRevision: null,
+    capacity: validation.answers.capacity,
+    mainProjectId: project.id,
+    currentTaskText: validation.project.nextAction,
+    projectHealth,
+    eligibleOutcomeIds: [project.id],
+    readyActionKeys: [`${project.id}:${validation.project.nextAction}`],
+    manualSchedule: schedule,
+    scheduleSummary: {
+      fixedMinutes: schedule.summary.fixedMinutes,
+      bufferMinutes: schedule.summary.bufferMinutes,
+      scheduledWorkMinutes: schedule.summary.scheduledWorkMinutes,
+      riskCount: schedule.risks.length + schedule.conflicts.length,
+    },
+    overrideSummary,
+  })
+  const proposal = buildExplainablePlanRecommendation({
+    capacity: validation.answers.capacity,
+    mainOutcomeName: project.name,
+    currentTaskText: validation.project.nextAction,
+    fixedConstraintMinutes: schedule.summary.fixedMinutes,
+    fixedConstraintCount: schedule.items.filter((item) => item.kind === 'fixed_event').length,
+    nextActionCount: 1,
+    durationMinutes: 10,
+    energyDemand: validation.answers.capacity === 'reduced' ? 'medium' : 'high',
+    bufferMinutes: schedule.summary.bufferMinutes,
+    projectHealth,
+    scheduleRiskCount: schedule.risks.length + schedule.conflicts.length,
+    overrideSummary,
+    basedOn: null,
+    inputFingerprint: fingerprint,
+  })
+
+  const [plan] = await tx
+    .insert(plans)
+    .values({
+      ownerId: input.ownerId,
+      visibility: 'private',
+      origin: 'user',
+      date: input.date,
+      capacity: validation.answers.capacity,
+      status: input.status,
+      mainProjectId: project.id,
+      currentTaskText: validation.project.nextAction,
+      reasoning: explainFit(validation.answers.capacity, project.name, []).join('\n'),
+      schedule,
+      proposal,
+    })
+    .returning()
+
+  return { answers: validation.answers, project, plan }
+}
+
 const router = t.router({
   getState: protectedProcedure.query(async ({ ctx }): Promise<OnboardingStateView> =>
     stateView(ctx.auth.user.id, (await loadState(ctx.auth.user.id)) ?? null),
@@ -440,6 +562,131 @@ const router = t.router({
         throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload to continue.' })
       }
       return stateView(ctx.auth.user.id, row)
+    }),
+
+  prepareQuickStart: protectedProcedure
+    .input(
+      z.object({
+        expectedRevision: z.number().int().nonnegative(),
+        desiredResult: z.string().trim().min(1).max(240),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<OnboardingStateView> => {
+      const current = await loadState(ctx.auth.user.id)
+      if (current && current.revision !== input.expectedRevision) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message: 'This onboarding changed in another window. Reload to continue.',
+        })
+      }
+      if (current?.status === 'complete') return stateView(ctx.auth.user.id, current)
+      if (current?.planId) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Your starting point is already prepared. Review it below.',
+        })
+      }
+
+      const answers = deriveQuickStartAnswers(input.desiredResult)
+      const row = current
+        ? (
+            await db
+              .update(onboardingStates)
+              .set({
+                status: 'in_progress',
+                step: 'plan',
+                answers,
+                revision: current.revision + 1,
+                updatedAt: new Date(),
+              })
+              .where(and(eq(onboardingStates.id, current.id), eq(onboardingStates.revision, current.revision)))
+              .returning()
+          )[0]
+        : (
+            await db
+              .insert(onboardingStates)
+              .values({
+                ownerId: ctx.auth.user.id,
+                status: 'in_progress',
+                step: 'plan',
+                answers,
+              })
+              .returning()
+          )[0]
+      if (!row) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload to continue.' })
+      }
+      return stateView(ctx.auth.user.id, row)
+    }),
+
+  acceptQuickStart: protectedProcedure
+    .input(
+      z.object({
+        date: LOCAL_DATE,
+        expectedRevision: z.number().int().positive(),
+      }),
+    )
+    .mutation(async ({ ctx, input }): Promise<OnboardingStateView> => {
+      const current = await loadState(ctx.auth.user.id)
+      if (!current) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Prepare a starting point before accepting it.' })
+      }
+      if (current.status === 'complete') return stateView(ctx.auth.user.id, current)
+      if (current.revision !== input.expectedRevision) {
+        throw new TRPCError({ code: 'CONFLICT', message: 'This starting point changed. Reload before accepting it.' })
+      }
+      if (current.planId) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Your Today plan is already prepared. Reload to continue.' })
+      }
+
+      const now = new Date()
+      const result = await db.transaction(async (tx) => {
+        const latest = await tx.query.onboardingStates.findFirst({
+          where: (row, { and: all, eq: equals, isNull: none }) =>
+            all(equals(row.id, current.id), equals(row.revision, current.revision), none(row.deletedAt)),
+        })
+        if (!latest) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'This starting point changed. Reload before accepting it.' })
+        }
+
+        await tx
+          .update(plans)
+          .set({ status: 'superseded', updatedAt: now })
+          .where(
+            and(
+              eq(plans.ownerId, ctx.auth.user.id),
+              eq(plans.date, input.date),
+              eq(plans.status, 'accepted'),
+            ),
+          )
+
+        const records = await createFirstPlanRecords(tx, {
+          ownerId: ctx.auth.user.id,
+          answers: storedAnswers(current.answers),
+          date: input.date,
+          now,
+          status: 'accepted',
+        })
+        const [updatedState] = await tx
+          .update(onboardingStates)
+          .set({
+            status: 'complete',
+            step: 'complete',
+            projectId: records.project.id,
+            planId: records.plan.id,
+            answers: records.answers,
+            revision: current.revision + 1,
+            updatedAt: now,
+          })
+          .where(and(eq(onboardingStates.id, current.id), eq(onboardingStates.revision, current.revision)))
+          .returning()
+        if (!updatedState) {
+          throw new TRPCError({ code: 'CONFLICT', message: 'This starting point changed. Reload before accepting it.' })
+        }
+        return updatedState
+      })
+
+      return stateView(ctx.auth.user.id, result)
     }),
 
   saveStep: protectedProcedure
@@ -617,19 +864,7 @@ const router = t.router({
         return stateView(ctx.auth.user.id, current)
       }
 
-      const validation = validateOnboardingAnswers(storedAnswers(current.answers))
-      if (!validation.ok) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: firstError(validation.errors) })
-      }
       const now = new Date()
-      const schedule = scheduleFor(validation.answers, validation.project.nextAction, now.toISOString())
-      const overrideSummary = {
-        protectedWorkTitles: [validation.project.nextAction],
-        reducedScope: null,
-        excludedWorkTitles: [],
-        replacementOutcomeName: null,
-        orderedWorkTitles: [],
-      } as const
 
       const result = await db.transaction(async (tx) => {
         const latest = await tx.query.onboardingStates.findFirst({
@@ -640,97 +875,22 @@ const router = t.router({
           throw new TRPCError({ code: 'CONFLICT', message: 'This onboarding changed. Reload before building the plan.' })
         }
 
-        const [project] = await tx
-          .insert(projects)
-          .values({
-            ownerId: ctx.auth.user.id,
-            visibility: 'private',
-            origin: 'user',
-            name: validation.project.name,
-            purpose: validation.project.purpose,
-            desiredResult: validation.project.desiredResult,
-            definitionOfDone: validation.project.definitionOfDone,
-            status: 'active',
-          })
-          .returning()
-
-        await tx.insert(tasks).values({
+        const records = await createFirstPlanRecords(tx, {
           ownerId: ctx.auth.user.id,
-          projectId: project.id,
-          visibility: 'private',
-          origin: 'user',
-          action: validation.project.nextAction,
-          definitionOfDone: validation.project.taskDefinitionOfDone,
-          status: 'ready',
-          position: 0,
+          answers: storedAnswers(current.answers),
+          date: input.date,
+          now,
+          status: 'proposed',
         })
-
-        await tx.insert(nextActions).values({
-          projectId: project.id,
-          action: validation.project.nextAction,
-        })
-
-        const projectHealth = 'active with 1 ready Task across 0 active workstreams'
-        const fingerprint = fingerprintPlanProposalInputs({
-          acceptedPlanId: null,
-          acceptedPlanRevision: null,
-          capacity: validation.answers.capacity,
-          mainProjectId: project.id,
-          currentTaskText: validation.project.nextAction,
-          projectHealth,
-          eligibleOutcomeIds: [project.id],
-          readyActionKeys: [`${project.id}:${validation.project.nextAction}`],
-          manualSchedule: schedule,
-          scheduleSummary: {
-            fixedMinutes: schedule.summary.fixedMinutes,
-            bufferMinutes: schedule.summary.bufferMinutes,
-            scheduledWorkMinutes: schedule.summary.scheduledWorkMinutes,
-            riskCount: schedule.risks.length + schedule.conflicts.length,
-          },
-          overrideSummary,
-        })
-        const proposal = buildExplainablePlanRecommendation({
-          capacity: validation.answers.capacity,
-          mainOutcomeName: project.name,
-          currentTaskText: validation.project.nextAction,
-          fixedConstraintMinutes: schedule.summary.fixedMinutes,
-          fixedConstraintCount: schedule.items.filter((item) => item.kind === 'fixed_event').length,
-          nextActionCount: 1,
-          durationMinutes: 10,
-          energyDemand: validation.answers.capacity === 'reduced' ? 'medium' : 'high',
-          bufferMinutes: schedule.summary.bufferMinutes,
-          projectHealth,
-          scheduleRiskCount: schedule.risks.length + schedule.conflicts.length,
-          overrideSummary,
-          basedOn: null,
-          inputFingerprint: fingerprint,
-        })
-
-        const [plan] = await tx
-          .insert(plans)
-          .values({
-            ownerId: ctx.auth.user.id,
-            visibility: 'private',
-            origin: 'user',
-            date: input.date,
-            capacity: validation.answers.capacity,
-            status: 'proposed',
-            mainProjectId: project.id,
-            currentTaskText: validation.project.nextAction,
-            reasoning: explainFit(validation.answers.capacity, project.name, []).join('\n'),
-            schedule,
-            proposal,
-          })
-          .returning()
 
         const [updatedState] = await tx
           .update(onboardingStates)
           .set({
             status: 'in_progress',
             step: 'plan',
-            projectId: project.id,
-            planId: plan.id,
-            answers: validation.answers,
+            projectId: records.project.id,
+            planId: records.plan.id,
+            answers: records.answers,
             revision: current.revision + 1,
             updatedAt: now,
           })
@@ -760,7 +920,7 @@ const router = t.router({
       }
       if (current.status === 'complete') return stateView(ctx.auth.user.id, current)
       if (current.revision !== input.expectedRevision || current.planId !== input.planId) {
-        throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload before continuing to Focus.' })
+        throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload before continuing to Today.' })
       }
       const plan = await db.query.plans.findFirst({
         where: (row, { and: all, eq: equals, isNull: none }) =>
@@ -772,7 +932,7 @@ const router = t.router({
           ),
       })
       if (!plan || plan.revision !== input.expectedPlanRevision) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Accept the first plan before entering Focus.' })
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'Accept the first plan before continuing to Today.' })
       }
       const [updated] = await db
         .update(onboardingStates)
@@ -780,7 +940,7 @@ const router = t.router({
         .where(and(eq(onboardingStates.id, current.id), eq(onboardingStates.revision, current.revision)))
         .returning()
       if (!updated) {
-        throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload before continuing to Focus.' })
+        throw new TRPCError({ code: 'CONFLICT', message: 'Onboarding changed. Reload before continuing to Today.' })
       }
       return stateView(ctx.auth.user.id, updated)
     }),

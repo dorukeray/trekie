@@ -750,7 +750,7 @@ function InboxCard({
     )
   }
 
-  const useSuggestion = () => {
+  const handleUseSuggestion = () => {
     if (!suggestion) return
     const destination = suggestion.destinationType as InboxDestination
     onOpenForm('confirm', destination, suggestion.payload)
@@ -862,7 +862,7 @@ function InboxCard({
         <SuggestionCard
           suggestion={suggestion}
           onEdit={editSuggestion}
-          onUse={useSuggestion}
+          onUse={handleUseSuggestion}
         />
       ) : null}
 

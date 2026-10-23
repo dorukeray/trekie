@@ -94,6 +94,16 @@ export function deriveFirstNextAction(desiredResult: string): string {
   return `Define the first concrete step toward ${boundedResult}`
 }
 
+export function deriveQuickStartAnswers(desiredResult: string): OnboardingAnswers {
+  const result = normalized(desiredResult)
+  return {
+    ...emptyOnboardingAnswers(),
+    desiredResult: result,
+    definitionOfDone: 'The result is complete and ready to use.',
+    primaryDirection: `Move ${result} forward with the smallest useful step.`,
+  }
+}
+
 export function nextOnboardingStep(step: string): OnboardingStep {
   const index = ONBOARDING_STEPS.indexOf(step as OnboardingStep)
   if (index < 0) return 'result'

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { TRPCClientError } from '@trpc/client'
 import { queryClient, trpc, trpcClient } from '../main.tsx'
+import { AgentNativeOnboarding } from '../components/agent-native-onboarding.tsx'
 
 type OnboardingState = Awaited<ReturnType<typeof trpcClient.onboarding.getState.query>>
 type Answers = OnboardingState['answers']
@@ -103,6 +104,12 @@ function OnboardingPending() {
 }
 
 function OnboardingPage() {
+  const { user, state } = Route.useLoaderData()
+
+  return <AgentNativeOnboarding initialState={state} userEmail={user.email} />
+}
+
+export function LegacyOnboardingPage() {
   const { user, state: initialState } = Route.useLoaderData()
   const navigate = useNavigate()
   const [state, setState] = useState(initialState)
