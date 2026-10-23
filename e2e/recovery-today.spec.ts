@@ -20,7 +20,7 @@ async function createWorkspace(page: import('@playwright/test').Page) {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await page.waitForURL('**/onboarding')
-  await page.getByRole('button', { name: 'Set this up later' }).click()
+  await page.getByRole('button', { name: 'I’ll do this later' }).click()
   await page.waitForURL('**/today')
 }
 
@@ -76,9 +76,9 @@ test('return state reduces commitments and resumes one small Focus action', asyn
   await page.getByRole('button', { name: 'Save and close' }).click()
   await expect(page.getByRole('heading', { name: 'Where you left off' })).toBeVisible()
 
-  // Simulate a return on the following calendar day without mutating the
-  // database clock. The close remains yesterday's durable progress.
-  await page.clock.install({ time: new Date(Date.now() + 24 * 60 * 60 * 1000) })
+  // Simulate a return after three inactive calendar days without mutating the
+  // database clock. The close remains the last durable progress.
+  await page.clock.install({ time: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000) })
   await page.getByRole('link', { name: /^Today/ }).click()
   await page.waitForURL('**/today')
   await expect(page.getByRole('heading', { name: 'Recovery Today' })).toBeVisible()

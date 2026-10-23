@@ -41,17 +41,21 @@ export function chooseSmallProject<
   ) ?? null
 }
 
-/** Recovery is a return state only when the current day differs from the last touch. */
+/** Recovery is a return state only after three inactive calendar days. */
 export function hasElapsedAbsence(input: {
   readonly today: string
   readonly lastTouchedAt: string
   readonly lastProgressAt: string | null
 }): boolean {
-  const today = input.today.slice(0, 10)
-  return (
-    input.lastTouchedAt.slice(0, 10) < today ||
-    (input.lastProgressAt !== null && input.lastProgressAt.slice(0, 10) < today)
-  )
+  const today = Date.parse(`${input.today.slice(0, 10)}T00:00:00Z`)
+  const lastTouchedAt = Date.parse(`${input.lastTouchedAt.slice(0, 10)}T00:00:00Z`)
+  const lastProgressAt = input.lastProgressAt === null
+    ? Number.NEGATIVE_INFINITY
+    : Date.parse(`${input.lastProgressAt.slice(0, 10)}T00:00:00Z`)
+  const lastActiveDay = Math.max(lastTouchedAt, lastProgressAt)
+  const elapsedCalendarDays = Math.floor((today - lastActiveDay) / (24 * 60 * 60 * 1000))
+  const inactiveCalendarDays = Math.max(0, elapsedCalendarDays - 1)
+  return inactiveCalendarDays >= 3
 }
 
 export type RecoveryDecisionValidation =

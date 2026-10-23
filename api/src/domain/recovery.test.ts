@@ -32,21 +32,21 @@ describe('Recovery Today rules', () => {
     ).toBeNull()
   })
 
-  it('requires a prior calendar day before treating a return as an absence', () => {
+  it('requires three inactive calendar days before treating a return as an absence', () => {
     expect(
       hasElapsedAbsence({
         today: '2026-08-05',
         lastTouchedAt: '2026-08-04T12:00:00.000Z',
         lastProgressAt: '2026-08-04T12:30:00.000Z',
       }),
-    ).toBe(true)
+    ).toBe(false)
     expect(
       hasElapsedAbsence({
-        today: '2026-08-04',
+        today: '2026-08-08',
         lastTouchedAt: '2026-08-04T12:00:00.000Z',
         lastProgressAt: '2026-08-04T12:30:00.000Z',
       }),
-    ).toBe(false)
+    ).toBe(true)
   })
 
   it('marks missing actions for reduction and blocked states for a decision', () => {
