@@ -1,0 +1,3083 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Trekie agent-native work management prototype"
+    />
+    <title>Trekie prototype · Work that can move</title>
+    <style>
+      :root {
+        --color-canvas: #f8f7f2;
+        --color-surface: #fffefa;
+        --color-surface-warm: #fbfaf5;
+        --color-surface-muted: #f0f0e9;
+        --color-surface-tint: #eef1e8;
+        --color-ink: #202623;
+        --color-ink-muted: #68716a;
+        --color-ink-faint: #555e57;
+        --color-line: #dcded4;
+        --color-line-subtle: #e8e9e1;
+        --color-accent: #566b42;
+        --color-accent-hover: #455835;
+        --color-accent-soft: #e7ecdf;
+        --color-moss: #4c704d;
+        --color-moss-soft: #e7eee5;
+        --color-amber: #7c5115;
+        --color-amber-soft: #f7eedf;
+        --color-coral: #a04437;
+        --color-coral-soft: #fae9e4;
+        --color-focus: #597548;
+        --shadow-color: rgba(46, 57, 42, 0.13);
+        --shadow-overlay: 0 16px 40px var(--shadow-color);
+        --shadow-card: 0 8px 24px rgba(46, 57, 42, 0.06);
+        --shadow-press: 0 2px 0 rgba(46, 57, 42, 0.08);
+        --rail-width: 232px;
+        --inspector-width: 344px;
+        --content-max: 1200px;
+        --control-height: 40px;
+        --line-width: 1px;
+        --line-width-strong: 2px;
+        --focus-ring-width: 3px;
+        --focus-ring-offset: 2px;
+        --topbar-height: 64px;
+        --topbar-height-mobile: 56px;
+        --topbar-blur: 16px;
+        --work-row-min-height: 68px;
+        --text-measure: 640px;
+        --project-title-measure: 760px;
+        --showcase-min-column: 200px;
+        --press-distance: 1px;
+        --underline-overlap: -1px;
+        --toast-bottom: 72px;
+        --toast-max-width: 420px;
+        --toast-mobile-bottom: 60px;
+        --sr-only-size: 1px;
+        --sr-only-offset: -1px;
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-5: 20px;
+        --space-6: 24px;
+        --space-8: 32px;
+        --space-10: 40px;
+        --space-12: 48px;
+        --type-display-size: 40px;
+        --type-h1-size: 32px;
+        --type-h2-size: 24px;
+        --type-h3-size: 18px;
+        --type-body-size: 16px;
+        --type-small-size: 14px;
+        --type-caption-size: 13px;
+        --type-display-leading: 1.08;
+        --type-h1-leading: 1.15;
+        --type-h2-leading: 1.25;
+        --type-body-leading: 1.5;
+        --type-small-leading: 1.45;
+        --type-caption-leading: 1.4;
+        --weight-readable: 400;
+        --weight-ui: 510;
+        --weight-strong: 590;
+        --tracking-display: -0.02em;
+        --tracking-heading: -0.01em;
+        --tracking-label: 0.05em;
+        --font-display: Georgia, "Times New Roman", serif;
+        --font-ui: "Avenir Next", "Segoe UI", sans-serif;
+        --radius-control: 8px;
+        --radius-panel: 12px;
+        --radius-pill: 999px;
+        --ease-standard: ease-in-out;
+        --ease-emphasis: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-block-size: 100%;
+        background: var(--color-canvas);
+      }
+
+      body {
+        min-block-size: 100dvh;
+        margin: 0;
+        color: var(--color-ink);
+        background: var(--color-canvas);
+        font-family: var(--font-ui);
+        font-size: var(--type-body-size);
+        line-height: var(--type-body-leading);
+        font-feature-settings: "cv01", "ss03";
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      :focus-visible {
+        outline: var(--focus-ring-width) solid var(--color-focus);
+        outline-offset: var(--focus-ring-offset);
+      }
+
+      .sr-only {
+        position: absolute;
+        inline-size: var(--sr-only-size);
+        block-size: var(--sr-only-size);
+        padding: 0;
+        margin: var(--sr-only-offset);
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: var(--rail-width) minmax(0, 1fr);
+        min-block-size: 100dvh;
+      }
+
+      .rail {
+        display: flex;
+        flex-direction: column;
+        min-block-size: 100dvh;
+        padding: var(--space-6) var(--space-4) var(--space-4);
+        background: var(--color-surface);
+        border-inline-end: var(--line-width) solid var(--color-line);
+      }
+
+      .wordmark {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        inline-size: fit-content;
+        margin-block-end: var(--space-8);
+        color: var(--color-ink);
+        font-family: var(--font-display);
+        font-size: var(--type-h3-size);
+        font-weight: var(--weight-strong);
+        letter-spacing: var(--tracking-heading);
+      }
+
+      .wordmark-mark {
+        display: grid;
+        place-items: center;
+        inline-size: var(--space-8);
+        block-size: var(--space-8);
+        color: var(--color-surface);
+        background: var(--color-accent);
+        border-radius: 0;
+        clip-path: polygon(0 46%, 100% 0, 72% 100%);
+        font-size: 0;
+        font-weight: var(--weight-strong);
+      }
+
+      .rail-intent {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        inline-size: 100%;
+        min-block-size: var(--control-height);
+        margin-block-end: var(--space-8);
+        padding: var(--space-2) var(--space-3);
+        color: var(--color-surface);
+        background: var(--color-accent);
+        border: var(--line-width) solid var(--color-accent);
+        border-radius: var(--radius-control);
+        font-weight: var(--weight-ui);
+        text-align: start;
+        transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      .rail-intent:hover {
+        background: var(--color-accent-hover);
+        border-color: var(--color-accent-hover);
+      }
+
+      .rail-intent:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .rail-intent-mark {
+        font-size: var(--type-h3-size);
+        font-weight: var(--weight-readable);
+        line-height: 1;
+      }
+
+      .rail-kicker,
+      .eyebrow,
+      .section-kicker,
+      .detail-kicker,
+      .overline {
+        margin: 0;
+        color: var(--color-ink-faint);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+        letter-spacing: var(--tracking-label);
+        text-transform: uppercase;
+      }
+
+      .rail-kicker {
+        padding-inline: var(--space-2);
+        margin-block-end: var(--space-2);
+      }
+
+      .nav {
+        display: grid;
+        gap: var(--space-1);
+      }
+
+      .nav-button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-block-size: var(--control-height);
+        padding: var(--space-2) var(--space-3);
+        color: var(--color-ink-muted);
+        background: transparent;
+        border: var(--line-width) solid transparent;
+        border-radius: var(--radius-control);
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+        text-align: start;
+        transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      .nav-button:hover {
+        color: var(--color-ink);
+        background: var(--color-surface);
+      }
+
+      .nav-button:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .nav-button[data-active="true"] {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        border-color: transparent;
+        position: relative;
+      }
+
+      .nav-button[data-active="true"]::before {
+        position: absolute;
+        inset-inline-start: calc(var(--line-width) * -1);
+        inset-block: var(--space-1);
+        inline-size: var(--line-width-strong);
+        content: "";
+        background: var(--color-accent);
+        border-radius: var(--radius-pill);
+      }
+
+      .nav-button[data-active="true"] .nav-shortcut {
+        color: var(--color-accent);
+      }
+
+      .nav-shortcut,
+      kbd {
+        color: var(--color-ink-faint);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-readable);
+      }
+
+      kbd {
+        padding: var(--space-1) var(--space-2);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-control);
+      }
+
+      .rail-footer {
+        display: grid;
+        gap: var(--space-3);
+        margin-block-start: auto;
+        padding: var(--space-4) var(--space-2) 0;
+        border-block-start: var(--line-width) solid var(--color-line);
+      }
+
+      .sync-line {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-ink-muted);
+        font-size: var(--type-caption-size);
+      }
+
+      .status-dot {
+        display: inline-block;
+        flex: 0 0 auto;
+        inline-size: var(--space-2);
+        block-size: var(--space-2);
+        background: var(--color-ink-faint);
+        border-radius: 50%;
+      }
+
+      .status-dot.moss {
+        background: var(--color-moss);
+      }
+
+      .status-dot.amber {
+        background: var(--color-amber);
+      }
+
+      .status-dot.coral {
+        background: var(--color-coral);
+      }
+
+      .ghost-button,
+      .secondary-button,
+      .primary-button,
+      .danger-button,
+      .text-button {
+        min-block-size: var(--control-height);
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-control);
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+        transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      .ghost-button,
+      .secondary-button {
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+      }
+
+      .ghost-button:hover,
+      .secondary-button:hover {
+        background: var(--color-surface-tint);
+        border-color: var(--color-accent);
+      }
+
+      .primary-button {
+        color: var(--color-surface);
+        background: var(--color-accent);
+        border: var(--line-width) solid var(--color-accent);
+        box-shadow: var(--shadow-press);
+      }
+
+      .primary-button:hover {
+        background: var(--color-accent-hover);
+        border-color: var(--color-accent-hover);
+      }
+
+      .danger-button {
+        color: var(--color-coral);
+        background: var(--color-coral-soft);
+        border: var(--line-width) solid var(--color-coral-soft);
+      }
+
+      .danger-button:hover {
+        border-color: var(--color-coral);
+      }
+
+      .text-button {
+        min-block-size: auto;
+        padding: var(--space-1) 0;
+        color: var(--color-accent);
+        background: transparent;
+        border: 0;
+        text-align: start;
+      }
+
+      .text-button:hover {
+        color: var(--color-accent-hover);
+        text-decoration: underline;
+        text-underline-offset: var(--space-1);
+      }
+
+      .ghost-button:active,
+      .secondary-button:active,
+      .primary-button:active,
+      .danger-button:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .content-shell {
+        min-inline-size: 0;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+        min-block-size: var(--topbar-height);
+        padding: var(--space-3) var(--space-8);
+        background: color-mix(in srgb, var(--color-canvas) 90%, transparent);
+        border-block-end: var(--line-width) solid var(--color-line);
+        backdrop-filter: blur(var(--topbar-blur));
+      }
+
+      .breadcrumbs {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-inline-size: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .breadcrumb-current {
+        overflow: hidden;
+        color: var(--color-ink);
+        font-weight: var(--weight-ui);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .topbar .ghost-button {
+        display: none;
+      }
+
+      .prototype-badge {
+        display: inline-flex;
+        align-items: center;
+        min-block-size: var(--space-8);
+        padding-inline: var(--space-3);
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-pill);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .screen-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+        align-items: start;
+        gap: var(--space-8);
+        max-inline-size: calc(var(--content-max) + var(--inspector-width) + var(--space-8));
+        padding: var(--space-10) var(--space-8) var(--space-12);
+        margin-inline: auto;
+      }
+
+      .screen-layout.no-inspector {
+        grid-template-columns: minmax(0, var(--content-max));
+      }
+
+      .screen-main {
+        min-inline-size: 0;
+        animation: screen-enter 400ms var(--ease-emphasis) both;
+      }
+
+      .screen-main:focus {
+        outline: none;
+      }
+
+      @keyframes screen-enter {
+        from {
+          opacity: 0;
+          transform: translateY(var(--space-2));
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .page-heading {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: var(--space-6);
+        margin-block-end: var(--space-10);
+      }
+
+      .page-heading h1,
+      .project-header h1,
+      .detail-surface h2,
+      .decision-detail h2 {
+        margin: var(--space-2) 0 0;
+        color: var(--color-ink);
+        font-weight: var(--weight-strong);
+        letter-spacing: var(--tracking-display);
+      }
+
+      .page-heading h1,
+      .project-header h1 {
+        font-family: var(--font-display);
+        font-weight: var(--weight-readable);
+      }
+
+      .page-heading h1 {
+        max-inline-size: var(--text-measure);
+        font-size: var(--type-display-size);
+        line-height: var(--type-display-leading);
+      }
+
+      .page-heading p,
+      .project-header p,
+      .detail-surface p,
+      .decision-detail p {
+        max-inline-size: var(--text-measure);
+        margin: var(--space-3) 0 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-body-size);
+      }
+
+      .now-surface,
+      .section-surface,
+      .decision-detail,
+      .detail-surface,
+      .showcase-surface {
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-panel);
+      }
+
+      .now-surface {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-6);
+        padding: var(--space-6);
+        margin-block-end: var(--space-10);
+        background: var(--color-surface-warm);
+        border-color: var(--color-line);
+        box-shadow: var(--shadow-card);
+      }
+
+      .now-surface .now-title,
+      .project-header h1,
+      .page-heading h1 {
+        text-wrap: balance;
+      }
+
+      .now-label,
+      .row-label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .now-title {
+        display: block;
+        margin-block-start: var(--space-2);
+        color: var(--color-ink);
+        font-size: var(--type-h2-size);
+        font-weight: var(--weight-ui);
+        line-height: var(--type-h2-leading);
+        letter-spacing: var(--tracking-heading);
+      }
+
+      .now-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-block-start: var(--space-4);
+      }
+
+      .meta-chip,
+      .property-chip,
+      .filter-chip,
+      .status-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        min-block-size: var(--space-8);
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-ink-muted);
+        background: var(--color-surface-muted);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-pill);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+        white-space: nowrap;
+      }
+
+      button.meta-chip,
+      button.property-chip,
+      button.filter-chip {
+        cursor: pointer;
+        transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+      }
+
+      button.meta-chip:hover,
+      button.property-chip:hover,
+      button.filter-chip:hover {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        border-color: var(--color-accent);
+      }
+
+      .meta-chip.accent,
+      .property-chip.accent,
+      .filter-chip.active {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        border-color: var(--color-accent-soft);
+      }
+
+      .meta-chip.moss,
+      .property-chip.moss,
+      .status-chip.moss {
+        color: var(--color-moss);
+        background: var(--color-moss-soft);
+        border-color: var(--color-moss-soft);
+      }
+
+      .meta-chip.amber,
+      .property-chip.amber,
+      .status-chip.amber {
+        color: var(--color-amber);
+        background: var(--color-amber-soft);
+        border-color: var(--color-amber-soft);
+      }
+
+      .now-actions,
+      .inline-actions,
+      .decision-actions,
+      .inspector-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .now-actions {
+        align-items: end;
+        justify-content: end;
+      }
+
+      .section-block {
+        margin-block-end: var(--space-10);
+      }
+
+      .section-header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-4);
+        margin-block-end: var(--space-3);
+      }
+
+      .section-header h2 {
+        margin: 0;
+        font-size: var(--type-h2-size);
+        font-weight: var(--weight-ui);
+        line-height: var(--type-h2-leading);
+        letter-spacing: var(--tracking-heading);
+      }
+
+      .section-header p {
+        margin: 0;
+        color: var(--color-ink-faint);
+        font-size: var(--type-small-size);
+      }
+
+      .work-list {
+        display: grid;
+        overflow: hidden;
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-panel);
+      }
+
+      .work-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-4);
+        align-items: center;
+        min-block-size: var(--work-row-min-height);
+        padding: var(--space-3) var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: 0;
+        border-block-end: var(--line-width) solid var(--color-line-subtle);
+        text-align: start;
+        transition: background-color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      .work-row:last-child {
+        border-block-end: 0;
+      }
+
+      button.work-row:hover,
+      .work-row.selected {
+        background: var(--color-surface-tint);
+      }
+
+      button.work-row:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .work-row-main {
+        display: grid;
+        gap: var(--space-1);
+        min-inline-size: 0;
+      }
+
+      .work-title {
+        overflow: hidden;
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-ui);
+        line-height: var(--type-body-leading);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .work-subtitle,
+      .work-meta,
+      .muted-copy {
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .work-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        justify-content: end;
+      }
+
+      .needs-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+      }
+
+      .needs-card {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-panel);
+        text-align: start;
+        transition: border-color 150ms ease-out, background-color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      button.needs-card:hover {
+        background: var(--color-surface-tint);
+        border-color: var(--color-accent);
+      }
+
+      button.needs-card:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .needs-card-title {
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .needs-card-copy {
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .changes-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        inline-size: 100%;
+        padding: var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-panel);
+        text-align: start;
+      }
+
+      .changes-toggle:hover {
+        background: var(--color-surface-tint);
+      }
+
+      .changes-list {
+        display: grid;
+        gap: var(--space-2);
+        padding: var(--space-3) var(--space-4) var(--space-4);
+        border-block: 0 solid var(--color-line-subtle);
+      }
+
+      .change-line {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-4);
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .composer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-2);
+        align-items: center;
+        padding: var(--space-2);
+        background: var(--color-surface-tint);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-panel);
+      }
+
+      .composer input {
+        min-inline-size: 0;
+        min-block-size: var(--control-height);
+        padding: var(--space-2) var(--space-3);
+        color: var(--color-ink);
+        background: transparent;
+        border: 0;
+      }
+
+      .composer input::placeholder {
+        color: var(--color-ink-faint);
+      }
+
+      .composer-error {
+        grid-column: 1 / -1;
+        padding-inline: var(--space-3);
+        color: var(--color-coral);
+        font-size: var(--type-caption-size);
+      }
+
+      .intent-preview {
+        display: grid;
+        gap: var(--space-3);
+        margin-block-start: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-accent);
+        border-radius: var(--radius-panel);
+      }
+
+      .intent-preview-topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      .intent-preview h3 {
+        margin: 0;
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-strong);
+      }
+
+      .intent-preview p {
+        max-inline-size: var(--text-measure);
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .intent-diff {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .intent-diff strong {
+        color: var(--color-ink);
+        font-weight: var(--weight-strong);
+      }
+
+      .project-header {
+        padding-block-end: var(--space-6);
+        border-block-end: var(--line-width) solid var(--color-line);
+      }
+
+      .project-header h1 {
+        max-inline-size: var(--project-title-measure);
+        font-size: var(--type-h1-size);
+        line-height: var(--type-h1-leading);
+      }
+
+      .project-properties {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-block-start: var(--space-5);
+      }
+
+      .tabs {
+        display: flex;
+        gap: var(--space-5);
+        overflow-x: auto;
+        margin-block: var(--space-3) var(--space-8);
+        border-block-end: var(--line-width) solid var(--color-line);
+      }
+
+      .tab-button {
+        position: relative;
+        min-block-size: var(--control-height);
+        padding: var(--space-2) 0;
+        color: var(--color-ink-muted);
+        background: transparent;
+        border: 0;
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+        white-space: nowrap;
+      }
+
+      .tab-button:hover,
+      .tab-button[aria-selected="true"] {
+        color: var(--color-ink);
+      }
+
+      .tab-button[aria-selected="true"]::after {
+        position: absolute;
+        inset-inline: 0;
+        inset-block-end: var(--underline-overlap);
+        block-size: var(--space-1);
+        content: "";
+        background: var(--color-accent);
+        border-radius: var(--radius-pill);
+      }
+
+      .project-overview {
+        display: grid;
+        gap: var(--space-8);
+      }
+
+      .project-signal {
+        display: grid;
+        grid-template-columns: minmax(0, 1.2fr) minmax(var(--showcase-min-column), 0.8fr);
+        gap: var(--space-6);
+        align-items: stretch;
+      }
+
+      .outcome-block {
+        display: grid;
+        align-content: start;
+        gap: var(--space-3);
+        padding-block-end: var(--space-5);
+        border-block-end: var(--line-width) solid var(--color-line);
+      }
+
+      .outcome-block h2,
+      .milestone-block h2,
+      .project-list-heading {
+        margin: 0;
+        font-size: var(--type-h3-size);
+        font-weight: var(--weight-strong);
+      }
+
+      .outcome-block p,
+      .milestone-block p {
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-body-size);
+      }
+
+      .milestone-block {
+        display: grid;
+        align-content: start;
+        gap: var(--space-3);
+        padding: var(--space-5);
+        background: var(--color-surface-muted);
+        border-radius: var(--radius-panel);
+      }
+
+      .milestone-bar {
+        block-size: var(--space-2);
+        overflow: hidden;
+        background: var(--color-line);
+        border-radius: var(--radius-pill);
+      }
+
+      .milestone-bar span {
+        display: block;
+        inline-size: 42%;
+        block-size: 100%;
+        background: var(--color-moss);
+        border-radius: inherit;
+      }
+
+      .project-list {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .project-list-heading {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      .project-list-heading span {
+        color: var(--color-ink-faint);
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-readable);
+      }
+
+      .detail-surface {
+        position: sticky;
+        inset-block-start: var(--space-8);
+        padding: var(--space-5);
+      }
+
+      .detail-topline {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-block-end: var(--space-4);
+        border-block-end: var(--line-width) solid var(--color-line-subtle);
+      }
+
+      .detail-close {
+        min-block-size: var(--space-8);
+        padding: var(--space-1) var(--space-2);
+        color: var(--color-ink-muted);
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-control);
+        font-size: var(--type-caption-size);
+      }
+
+      .detail-close:hover {
+        color: var(--color-ink);
+        background: var(--color-surface-muted);
+      }
+
+      .detail-surface h2 {
+        font-size: var(--type-h2-size);
+        line-height: var(--type-h2-leading);
+      }
+
+      .detail-group {
+        display: grid;
+        gap: var(--space-2);
+        padding-block: var(--space-4);
+        border-block-end: var(--line-width) solid var(--color-line-subtle);
+      }
+
+      .detail-group:last-of-type {
+        border-block-end: 0;
+      }
+
+      .detail-label {
+        color: var(--color-ink-faint);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .detail-value {
+        color: var(--color-ink);
+        font-size: var(--type-small-size);
+      }
+
+      .continuity-card {
+        display: grid;
+        gap: var(--space-2);
+        margin-block-start: var(--space-4);
+        padding: var(--space-3);
+        background: var(--color-surface-muted);
+        border-radius: var(--radius-control);
+      }
+
+      .continuity-card strong {
+        font-size: var(--type-small-size);
+      }
+
+      .continuity-card p {
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-caption-size);
+      }
+
+      .inspector-actions {
+        margin-block-start: var(--space-5);
+      }
+
+      .inbox-heading {
+        display: flex;
+        align-items: end;
+        justify-content: space-between;
+        gap: var(--space-5);
+        margin-block-end: var(--space-6);
+      }
+
+      .inbox-heading h1 {
+        max-inline-size: var(--text-measure);
+      }
+
+      .inbox-count {
+        display: grid;
+        justify-items: end;
+        gap: var(--space-1);
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+        text-align: end;
+      }
+
+      .inbox-count strong {
+        color: var(--color-ink);
+        font-size: var(--type-h2-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .filter-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        margin-block-end: var(--space-5);
+      }
+
+      .decision-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+        gap: var(--space-6);
+        align-items: start;
+      }
+
+      .decision-list {
+        display: grid;
+        overflow: hidden;
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-panel);
+      }
+
+      .decision-row {
+        display: grid;
+        gap: var(--space-2);
+        inline-size: 100%;
+        padding: var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: 0;
+        border-block-end: var(--line-width) solid var(--color-line-subtle);
+        text-align: start;
+        transition: background-color 150ms ease-out, border-color 150ms ease-out;
+      }
+
+      .decision-row:last-child {
+        border-block-end: 0;
+      }
+
+      .decision-row:hover,
+      .decision-row.selected {
+        background: var(--color-surface-tint);
+      }
+
+      .decision-row-title {
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .decision-row-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        color: var(--color-ink-muted);
+        font-size: var(--type-caption-size);
+      }
+
+      .decision-detail {
+        padding: var(--space-6);
+      }
+
+      .decision-detail h2 {
+        font-size: var(--type-h2-size);
+        line-height: var(--type-h2-leading);
+      }
+
+      .effect-block {
+        display: grid;
+        gap: var(--space-3);
+        margin-block: var(--space-6);
+        padding: var(--space-4);
+        background: var(--color-surface-muted);
+        border-radius: var(--radius-control);
+      }
+
+      .effect-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        font-size: var(--type-small-size);
+      }
+
+      .effect-row span:first-child {
+        color: var(--color-ink-muted);
+      }
+
+      .diff-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: var(--space-2);
+        align-items: center;
+        padding-block: var(--space-2);
+        font-size: var(--type-small-size);
+      }
+
+      .diff-value {
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--radius-control);
+      }
+
+      .diff-value.old {
+        color: var(--color-amber);
+        background: var(--color-amber-soft);
+      }
+
+      .diff-value.new {
+        color: var(--color-moss);
+        background: var(--color-moss-soft);
+      }
+
+      .diff-arrow {
+        color: var(--color-ink-faint);
+        text-align: center;
+      }
+
+      .evidence-block {
+        display: grid;
+        gap: var(--space-2);
+        margin-block-end: var(--space-6);
+        padding-block-start: var(--space-4);
+        border-block-start: var(--line-width) solid var(--color-line-subtle);
+      }
+
+      .evidence-block strong {
+        font-size: var(--type-small-size);
+      }
+
+      .evidence-block p {
+        margin: 0;
+        font-size: var(--type-small-size);
+      }
+
+      .edit-options {
+        display: grid;
+        gap: var(--space-2);
+        margin-block: var(--space-6);
+      }
+
+      .state-option {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        inline-size: 100%;
+        min-block-size: var(--control-height);
+        padding: var(--space-2) var(--space-3);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-control);
+        text-align: start;
+      }
+
+      .state-option:hover,
+      .state-option.selected {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+        border-color: var(--color-accent);
+      }
+
+      .resolved-detail {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        margin-block: var(--space-5);
+        color: var(--color-moss);
+        background: var(--color-moss-soft);
+        border-radius: var(--radius-control);
+      }
+
+      .resolved-detail p {
+        margin: 0;
+        color: var(--color-moss);
+        font-size: var(--type-small-size);
+      }
+
+      .empty-state,
+      .error-state {
+        display: grid;
+        gap: var(--space-3);
+        padding: var(--space-6);
+        background: var(--color-surface);
+        border: var(--line-width) dashed var(--color-line);
+        border-radius: var(--radius-panel);
+      }
+
+      .empty-state strong,
+      .error-state strong {
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-strong);
+      }
+
+      .empty-state p,
+      .error-state p {
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .showcase-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-4);
+      }
+
+      .showcase-surface {
+        display: grid;
+        gap: var(--space-4);
+        padding: var(--space-5);
+      }
+
+      .showcase-surface h2 {
+        margin: 0;
+        font-size: var(--type-h3-size);
+        font-weight: var(--weight-strong);
+      }
+
+      .showcase-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .onboarding-page {
+        max-inline-size: var(--text-measure);
+        margin-inline: auto;
+      }
+
+      .onboarding-heading {
+        display: grid;
+        gap: var(--space-3);
+        margin-block-end: var(--space-8);
+      }
+
+      .onboarding-heading h1,
+      .onboarding-panel h2 {
+        margin: 0;
+        color: var(--color-ink);
+        font-family: var(--font-display);
+        font-weight: var(--weight-readable);
+        letter-spacing: var(--tracking-display);
+      }
+
+      .onboarding-heading h1 {
+        font-size: var(--type-display-size);
+        line-height: var(--type-display-leading);
+      }
+
+      .onboarding-heading p,
+      .onboarding-panel > p {
+        max-inline-size: var(--text-measure);
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-body-size);
+      }
+
+      .onboarding-progress {
+        display: flex;
+        gap: var(--space-1);
+        overflow-x: auto;
+        margin-block-end: var(--space-6);
+        padding-block-end: var(--space-2);
+        border-block-end: var(--line-width) solid var(--color-line);
+      }
+
+      .onboarding-progress-step {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        min-block-size: var(--space-8);
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-ink-faint);
+        border-radius: var(--radius-pill);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+        white-space: nowrap;
+      }
+
+      .onboarding-progress-step[data-current="true"] {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+      }
+
+      .onboarding-progress-step[data-complete="true"] {
+        color: var(--color-moss);
+      }
+
+      .onboarding-panel {
+        display: grid;
+        gap: var(--space-5);
+        padding: var(--space-6);
+        background: var(--color-surface-warm);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-panel);
+        box-shadow: var(--shadow-card);
+      }
+
+      .onboarding-panel h2 {
+        font-size: var(--type-h2-size);
+        line-height: var(--type-h2-leading);
+      }
+
+      .onboarding-choices {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .onboarding-choice {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: var(--space-3);
+        align-items: center;
+        inline-size: 100%;
+        padding: var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-control);
+        text-align: start;
+        transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 150ms ease-out;
+      }
+
+      .onboarding-choice:hover,
+      .onboarding-choice.selected {
+        background: var(--color-accent-soft);
+        border-color: var(--color-accent);
+      }
+
+      .onboarding-choice:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .onboarding-choice-mark {
+        display: grid;
+        place-items: center;
+        inline-size: var(--space-8);
+        block-size: var(--space-8);
+        color: var(--color-accent);
+        background: var(--color-surface-tint);
+        border-radius: var(--radius-control);
+        font-size: var(--type-h3-size);
+      }
+
+      .onboarding-choice-copy {
+        display: grid;
+        gap: var(--space-1);
+        min-inline-size: 0;
+      }
+
+      .onboarding-choice-copy strong {
+        font-size: var(--type-body-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .onboarding-choice-copy span,
+      .onboarding-choice-hint {
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .onboarding-choice-hint {
+        white-space: nowrap;
+      }
+
+      .onboarding-scope,
+      .onboarding-structure {
+        display: grid;
+        gap: var(--space-3);
+      }
+
+      .onboarding-scope-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding-block: var(--space-3);
+        border-block-end: var(--line-width) solid var(--color-line-subtle);
+      }
+
+      .onboarding-scope-row:last-child {
+        border-block-end: 0;
+      }
+
+      .onboarding-scope-row strong {
+        display: block;
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .onboarding-scope-row span {
+        color: var(--color-ink-muted);
+        font-size: var(--type-caption-size);
+      }
+
+      .onboarding-scope-options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-3);
+      }
+
+      .onboarding-scope-option {
+        display: grid;
+        gap: var(--space-2);
+        padding: var(--space-3);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-control);
+      }
+
+      .onboarding-scope-option strong {
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .onboarding-scope-option span {
+        color: var(--color-ink-muted);
+        font-size: var(--type-caption-size);
+      }
+
+      .onboarding-structure {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .onboarding-structure-column {
+        display: grid;
+        align-content: start;
+        gap: var(--space-3);
+        padding: var(--space-4);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line-subtle);
+        border-radius: var(--radius-control);
+      }
+
+      .onboarding-structure-column > span {
+        color: var(--color-ink-faint);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+        letter-spacing: var(--tracking-label);
+        text-transform: uppercase;
+      }
+
+      .onboarding-structure-column strong {
+        font-size: var(--type-small-size);
+        font-weight: var(--weight-ui);
+      }
+
+      .onboarding-structure-column p {
+        margin: 0;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .onboarding-structure-list {
+        display: grid;
+        gap: var(--space-2);
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .onboarding-structure-list li {
+        display: flex;
+        gap: var(--space-2);
+        align-items: baseline;
+        color: var(--color-ink-muted);
+        font-size: var(--type-small-size);
+      }
+
+      .onboarding-structure-list li::before {
+        inline-size: var(--space-2);
+        block-size: var(--space-2);
+        flex: 0 0 auto;
+        content: "";
+        background: var(--color-moss);
+        border-radius: 50%;
+      }
+
+      .onboarding-footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        align-items: center;
+      }
+
+      .onboarding-scope-summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+      }
+
+      .loading-button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
+      .loading-button::before {
+        inline-size: var(--space-2);
+        block-size: var(--space-2);
+        content: "";
+        border: var(--line-width-strong) solid currentColor;
+        border-block-end-color: transparent;
+        border-radius: 50%;
+        animation: spin 700ms linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .prototype-bar {
+        position: relative;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        inline-size: fit-content;
+        max-inline-size: calc(100% - var(--space-6));
+        margin: var(--space-3) auto 0;
+        padding: var(--space-1);
+        color: var(--color-ink-muted);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-pill);
+        box-shadow: var(--shadow-card);
+      }
+
+      .prototype-bar-label,
+      .prototype-bar button {
+        min-block-size: var(--space-8);
+        padding: var(--space-1) var(--space-3);
+        color: var(--color-ink-muted);
+        background: transparent;
+        border: 0;
+        border-radius: var(--radius-pill);
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-ui);
+        white-space: nowrap;
+      }
+
+      .prototype-bar button:hover,
+      .prototype-bar button[data-active="true"] {
+        color: var(--color-accent);
+        background: var(--color-accent-soft);
+      }
+
+      .prototype-bar button:active {
+        transform: translateY(var(--press-distance));
+      }
+
+      .toast {
+        position: fixed;
+        inset-inline-end: var(--space-6);
+        inset-block-end: var(--toast-bottom);
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        gap: var(--space-3);
+        max-inline-size: min(var(--toast-max-width), calc(100% - var(--space-6)));
+        padding: var(--space-3) var(--space-4);
+        color: var(--color-ink);
+        background: var(--color-surface);
+        border: var(--line-width) solid var(--color-line);
+        border-radius: var(--radius-control);
+        box-shadow: var(--shadow-overlay);
+        animation: toast-enter 220ms var(--ease-emphasis) both;
+        font-size: var(--type-small-size);
+      }
+
+      @keyframes toast-enter {
+        from {
+          opacity: 0;
+          transform: translateY(var(--space-2));
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .toast-copy {
+        flex: 1 1 auto;
+      }
+
+      .toast button {
+        flex: 0 0 auto;
+        min-block-size: auto;
+        padding: var(--space-1) 0;
+        color: var(--color-accent);
+        background: transparent;
+        border: 0;
+        font-size: var(--type-caption-size);
+        font-weight: var(--weight-strong);
+      }
+
+      .status-announcement {
+        position: fixed;
+        inline-size: var(--sr-only-size);
+        block-size: var(--sr-only-size);
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+      }
+
+      @media (max-width: 68.75rem) {
+        .screen-layout {
+          grid-template-columns: minmax(0, 1fr);
+          max-inline-size: var(--content-max);
+        }
+
+        .detail-surface {
+          position: static;
+        }
+      }
+
+      @media (max-width: 50rem) {
+        .app-shell {
+          display: block;
+        }
+
+        .rail {
+          min-block-size: auto;
+          padding: var(--space-3) var(--space-4);
+          border-block-end: var(--line-width) solid var(--color-line-subtle);
+          border-inline-end: 0;
+        }
+
+        .wordmark {
+          margin-block-end: var(--space-3);
+        }
+
+        .rail-kicker,
+        .rail-footer {
+          display: none;
+        }
+
+        .nav {
+          position: relative;
+          display: flex;
+          gap: var(--space-1);
+          overflow-x: auto;
+          padding-block: 0 var(--space-1);
+          padding-inline-end: var(--space-6);
+        }
+
+        .nav-button {
+          flex: 0 0 auto;
+          min-block-size: var(--space-8);
+          white-space: nowrap;
+        }
+
+        .nav-shortcut {
+          display: none;
+        }
+
+        .topbar {
+          min-block-size: var(--topbar-height-mobile);
+          padding-inline: var(--space-4);
+        }
+
+        .topbar .prototype-badge {
+          display: none;
+        }
+
+        .screen-layout {
+          padding: var(--space-8) var(--space-4) var(--space-12);
+        }
+
+        .page-heading,
+        .inbox-heading {
+          display: grid;
+          align-items: start;
+          gap: var(--space-4);
+          margin-block-end: var(--space-8);
+        }
+
+        .page-heading h1 {
+          font-size: var(--type-h1-size);
+        }
+
+        .section-header {
+          display: grid;
+          gap: var(--space-1);
+          align-items: start;
+        }
+
+        .inbox-count {
+          justify-items: start;
+          text-align: start;
+        }
+
+        .now-surface,
+        .project-signal,
+        .decision-layout,
+        .showcase-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .now-actions {
+          align-items: start;
+          justify-content: start;
+        }
+
+        .needs-list {
+          grid-template-columns: 1fr;
+        }
+
+        .onboarding-structure {
+          grid-template-columns: 1fr;
+        }
+
+        .onboarding-scope-options {
+          grid-template-columns: 1fr;
+        }
+
+        .onboarding-scope-row {
+          align-items: start;
+          flex-direction: column;
+        }
+
+        .work-row {
+          grid-template-columns: minmax(0, 1fr);
+          gap: var(--space-2);
+        }
+
+        .work-meta {
+          justify-content: start;
+        }
+
+        .prototype-bar {
+          position: relative;
+          inset-inline-start: 0;
+          inline-size: 100%;
+          max-inline-size: none;
+          overflow-x: auto;
+          padding: var(--space-1) var(--space-4);
+          background: var(--color-surface-muted);
+          border: 0;
+          border-block-end: var(--line-width) solid var(--color-line-subtle);
+          border-radius: 0;
+          box-shadow: none;
+          transform: none;
+        }
+
+        .nav::after,
+        .prototype-bar::after {
+          position: absolute;
+          inset-block: 0;
+          inset-inline-end: 0;
+          inline-size: var(--space-6);
+          pointer-events: none;
+          content: "";
+        }
+
+        .nav::after {
+          background: linear-gradient(to right, transparent, var(--color-surface));
+        }
+
+        .prototype-bar::after {
+          background: linear-gradient(to right, transparent, var(--color-surface-muted));
+        }
+
+        .prototype-bar-label,
+        .prototype-bar button {
+          color: var(--color-ink-muted);
+        }
+
+        .prototype-bar button:hover,
+        .prototype-bar button[data-active="true"] {
+          color: var(--color-accent);
+          background: var(--color-accent-soft);
+        }
+
+        .toast {
+          inset-inline: var(--space-4);
+          inset-block-end: var(--toast-mobile-bottom);
+          max-inline-size: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="live-region" class="status-announcement" role="status" aria-live="polite"></div>
+
+    <script>
+      "use strict";
+
+      const app = document.querySelector("#app");
+      const liveRegion = document.querySelector("#live-region");
+      if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual";
+
+      const initialState = () => ({
+        route: readRoute(),
+        onboardingStep: "welcome",
+        onboardingPath: null,
+        onboardingAgent: null,
+        onboardingSource: null,
+        onboardingScope: null,
+        onboardingCorrection: null,
+        onboardingComplete: false,
+        projectStatus: "Planned",
+        currentTodoStatus: "In progress",
+        currentTodoCondition: "Ready",
+        currentTodoPriority: "High",
+        projectTab: "Overview",
+        selectedTodo: null,
+        inspectorClosed: false,
+        inspectorOpener: null,
+        selectedDecision: "activation",
+        changesExpanded: false,
+        inboxFilter: "All",
+        editingDecision: false,
+        pendingEditStatus: "Active",
+        requestStatuses: {
+          activation: "pending",
+          mobile: "pending",
+        },
+        intentLog: [],
+        intentPreview: null,
+        toast: null,
+        lastAction: null,
+        composerError: "",
+      });
+
+      let state = initialState();
+      let previousRoute = state.route;
+      let hasRendered = false;
+      let toastTimer;
+
+      const project = {
+        title: "Trekie agent-native redesign",
+        outcome: "Make Trekie's work state easy to see, steer, and maintain without form-filling.",
+        goal: "Ship Trekie V2",
+        target: "Sep 18",
+        owner: "Doruk",
+      };
+
+      const todos = [
+        {
+          id: "current",
+          title: "Define the human information architecture",
+          group: "Structure",
+          target: "Sep 2",
+          assignee: "Design Agent",
+          status: "In progress",
+          priority: "High",
+          dependency: "Project activation",
+        },
+        {
+          id: "next",
+          title: "Prototype the core workday",
+          group: "Interaction",
+          target: "Sep 7",
+          assignee: "Design Agent",
+          status: "Open",
+          priority: "Medium",
+          dependency: "Current Todo",
+        },
+        {
+          id: "later",
+          title: "Validate with a five-minute user walkthrough",
+          group: "Validation",
+          target: "Sep 12",
+          assignee: "Doruk",
+          status: "Open",
+          priority: "Low",
+          dependency: "Prototype the core workday",
+        },
+      ];
+
+      const initialAgentChanges = [
+        { text: "Grouped the IA work under Structure", time: "12 min ago" },
+        { text: "Moved the prototype target to Sep 7", time: "28 min ago" },
+        { text: "Linked the redesign to Ship Trekie V2", time: "41 min ago" },
+      ];
+      const agentChanges = [...initialAgentChanges];
+
+      const priorityOrder = ["None", "Low", "Medium", "High", "Urgent"];
+
+      const decisions = {
+        activation: {
+          id: "activation",
+          kind: "Approval",
+          label: "Approval needed",
+          title: "Activate the redesign Project",
+          copy: "The agent has prepared the Project. It needs your approval before the lifecycle changes from Planned to Active.",
+          effect: "Project lifecycle",
+          before: "Planned",
+          after: "Active",
+          evidence: "The Project has a concise outcome, a linked Goal, and a ready current Todo.",
+          source: "Design Agent · authority: propose lifecycle changes",
+        },
+        mobile: {
+          id: "mobile",
+          kind: "Question",
+          label: "Question",
+          title: "Who owns mobile acceptance?",
+          copy: "The agent found an ownership gap before it schedules validation. Choose the smallest next move.",
+          effect: "Next move",
+          before: "Unresolved",
+          after: "Create a Todo",
+          evidence: "The current validation Todo has no accountable human owner.",
+          source: "Design Agent · evidence: validation Todo",
+        },
+      };
+
+      function readRoute() {
+        const route = window.location.hash.replace("#", "");
+        return ["today", "project", "inbox", "showcase", "onboarding"].includes(route) ? route : "today";
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#039;");
+      }
+
+      function announce(message) {
+        liveRegion.textContent = "";
+        window.setTimeout(() => {
+          liveRegion.textContent = message;
+        }, 10);
+      }
+
+      function focusOnboardingFirstAction() {
+        window.setTimeout(() => document.querySelector(".onboarding-panel [data-action]")?.focus(), 0);
+      }
+
+      function showToast(message, actionLabel, actionName) {
+        window.clearTimeout(toastTimer);
+        state.toast = { message, actionLabel, actionName };
+        render();
+        toastTimer = window.setTimeout(() => {
+          state.toast = null;
+          render();
+        }, 5600);
+      }
+
+      function navigate(route) {
+        if (route === state.route) {
+          render();
+          return;
+        }
+        window.history.pushState({}, "", `#${route}`);
+        render();
+      }
+
+      function statusClass(status) {
+        if (["Active", "In progress", "Ready", "Approved", "Complete"].includes(status)) return "moss";
+        if (["Planned", "Waiting", "Open", "Question", "Blocked"].includes(status)) return "amber";
+        if (["Rejected", "Error"].includes(status)) return "coral";
+        return "";
+      }
+
+      function statusDot(status) {
+        return `<span class="status-dot ${statusClass(status)}" aria-hidden="true"></span>`;
+      }
+
+      function todoPriority(todo) {
+        return todo.id === "current" ? state.currentTodoPriority : todo.priority;
+      }
+
+      function todoCondition(todo) {
+        if (todo.id === "current") return state.currentTodoCondition;
+        return todo.status === "Open" ? "Ready" : "Active";
+      }
+
+      function nextPriority(priority) {
+        const index = priorityOrder.indexOf(priority);
+        return priorityOrder[(index + 1) % priorityOrder.length];
+      }
+
+      function classifyIntent(intent) {
+        const targetMatch = intent.match(/(?:target|move|shift|date)[^\d]*(?:sep(?:tember)?\s*)?(\d{1,2})/i);
+        if (targetMatch) {
+          return {
+            kind: "Project target",
+            title: "Move the Project target",
+            summary: "Trekie found a structured target change. Review the one effect, then apply or leave it unresolved.",
+            before: project.target,
+            after: `Sep ${targetMatch[1]}`,
+            actionable: true,
+          };
+        }
+        return {
+          kind: "Unresolved Intent",
+          title: "Keep this as an Intent",
+          summary: "Trekie captured the direction but cannot safely translate it into Work state yet.",
+          before: "No change",
+          after: "Needs you",
+          actionable: false,
+        };
+      }
+
+      function button(label, action, className = "secondary-button", extra = "") {
+        return `<button type="button" class="${className}" data-action="${action}" ${extra}>${label}</button>`;
+      }
+
+      function navButton(label, route, shortcut) {
+        const active = state.route === route;
+        return `<button type="button" class="nav-button" data-route="${route}" data-active="${active}" aria-current="${active ? "page" : "false"}"><span>${label}</span><span class="nav-shortcut">${shortcut}</span></button>`;
+      }
+
+      function navPlaceholder(label) {
+        return `<button type="button" class="nav-button" data-action="show-unsupported"><span>${label}</span></button>`;
+      }
+
+      function shell(content, options = {}) {
+        const title = options.title || "Today";
+        const inspector = options.inspector || "";
+        const noInspector = inspector ? "" : "no-inspector";
+        return `
+          <div class="app-shell">
+            <aside class="rail" aria-label="Workspace navigation">
+              <a class="wordmark" href="#today" data-route="today" aria-label="Trekie home">
+                <span class="wordmark-mark" aria-hidden="true">t</span>
+                <span>trekie</span>
+              </a>
+              <button type="button" class="rail-intent" data-action="focus-intent" aria-keyshortcuts="Control+K Meta+K"><span class="rail-intent-mark" aria-hidden="true">+</span><span>Add intent</span></button>
+              <p class="rail-kicker">Workspaces</p>
+              <nav class="nav" aria-label="Primary">
+                ${navButton("Today", "today", "1")}
+                ${navButton("Projects", "project", "2")}
+                ${navButton("Needs you", "inbox", "3")}
+                ${navPlaceholder("Goals")}
+                ${navPlaceholder("Calendar")}
+              </nav>
+              <div class="rail-footer">
+                <div class="sync-line">${statusDot("Active")}<span>Agent sync is on</span></div>
+                <button type="button" class="text-button" data-action="reset">Reset prototype</button>
+              </div>
+            </aside>
+            <div class="content-shell">
+              <header class="topbar">
+                <div class="breadcrumbs" aria-label="Breadcrumb">
+                  <span>Trekie</span>
+                  <span aria-hidden="true">/</span>
+                  <span class="breadcrumb-current">${escapeHtml(title)}</span>
+                </div>
+                <div class="topbar-actions">
+                  <span class="prototype-badge">Prototype · in memory</span>
+                  <button type="button" class="ghost-button" data-action="focus-intent">New intent <kbd>Ctrl K</kbd></button>
+                </div>
+              </header>
+              ${prototypeBar()}
+              <div class="screen-layout ${noInspector}">
+                <main class="screen-main" id="main-content" tabindex="-1">${content}</main>
+                ${inspector}
+              </div>
+            </div>
+          </div>
+          ${state.toast ? `<div class="toast" role="status"><span class="status-dot moss" aria-hidden="true"></span><span class="toast-copy">${escapeHtml(state.toast.message)}</span>${state.toast.actionName ? `<button type="button" data-action="${state.toast.actionName}">${escapeHtml(state.toast.actionLabel)}</button>` : ""}</div>` : ""}
+        `;
+      }
+
+      function prototypeBar() {
+        return `
+          <div class="prototype-bar" aria-label="Prototype screen switcher">
+            <span class="prototype-bar-label">Prototype flow</span>
+            <button type="button" data-route="today" data-active="${state.route === "today"}">Today</button>
+            <button type="button" data-route="onboarding" data-active="${state.route === "onboarding"}">Onboarding</button>
+            <button type="button" data-route="project" data-active="${state.route === "project"}">Project</button>
+            <button type="button" data-route="inbox" data-active="${state.route === "inbox"}">Needs you</button>
+            <button type="button" data-route="showcase" data-active="${state.route === "showcase"}">States</button>
+          </div>
+        `;
+      }
+
+      function renderToday() {
+        const current = todos.find((todo) => todo.id === "current");
+        const currentStatus = state.currentTodoStatus;
+        const currentCondition = state.currentTodoCondition;
+        const requestCount = Object.values(state.requestStatuses).filter((status) => status === "pending").length;
+        const needsCards = requestCount
+          ? `
+            <div class="needs-list">
+              ${state.requestStatuses.activation === "pending" ? `<button type="button" class="needs-card" data-route="inbox" data-decision="activation"><span class="row-label">${statusDot("Waiting")}Approval</span><span class="needs-card-title">Activate the redesign Project</span><p class="needs-card-copy">One approval turns prepared work into an active commitment.</p></button>` : ""}
+              ${state.requestStatuses.mobile === "pending" ? `<button type="button" class="needs-card" data-route="inbox" data-decision="mobile"><span class="row-label">${statusDot("Question")}Question</span><span class="needs-card-title">Who owns mobile acceptance?</span><p class="needs-card-copy">A small ownership gap is holding the next validation step.</p></button>` : ""}
+            </div>
+          `
+          : `<div class="empty-state"><strong>Nothing needs you right now.</strong><p>The agent can keep the routine work moving.</p></div>`;
+
+        const changeList = state.changesExpanded
+          ? `<div class="changes-list">${agentChanges.map((change) => `<div class="change-line"><span>${escapeHtml(change.text)}</span><span>${escapeHtml(change.time)}</span></div>`).join("")}</div>`
+          : "";
+
+        const intentRows = state.intentLog.length
+          ? `<div class="changes-list">${state.intentLog.map((intent) => `<div class="change-line"><span>${escapeHtml(intent)}</span><span>just now</span></div>`).join("")}</div>`
+          : "";
+
+        const intentPreview = state.intentPreview
+          ? `<article class="intent-preview" aria-labelledby="intent-preview-heading">
+              <div class="intent-preview-topline"><span class="detail-kicker">Agent mapping</span><span class="property-chip ${state.intentPreview.actionable ? "accent" : "amber"}">${escapeHtml(state.intentPreview.kind)}</span></div>
+              <h3 id="intent-preview-heading">${escapeHtml(state.intentPreview.title)}</h3>
+              <div class="intent-diff"><span>${escapeHtml(state.intentPreview.before)}</span><span aria-hidden="true">→</span><strong>${escapeHtml(state.intentPreview.after)}</strong></div>
+              <p>${escapeHtml(state.intentPreview.summary)}</p>
+              <div class="inline-actions">${state.intentPreview.actionable ? button("Apply change", "apply-intent-proposal", "primary-button") : ""}${button(state.intentPreview.actionable ? "Keep as intent" : "Dismiss", "keep-intent", "secondary-button")}</div>
+            </article>`
+          : "";
+
+        return shell(`
+          <div class="page-heading">
+            <div>
+              <p class="eyebrow">Saturday, August 29</p>
+              <h1>Today</h1>
+              <p>One clear next move, the work after it, and only the exceptions that need your judgment.</p>
+            </div>
+          </div>
+
+          <section class="now-surface" aria-labelledby="now-heading">
+            <div>
+              <span class="now-label" id="now-heading">${statusDot(currentStatus)}Now</span>
+              <button type="button" class="now-title text-button" data-action="open-todo" data-todo="current">${escapeHtml(current.title)}</button>
+              <div class="now-meta">
+                <span class="meta-chip">${escapeHtml(project.title)}</span>
+                <span class="meta-chip ${statusClass(currentStatus)}">${statusDot(currentStatus)}${escapeHtml(currentStatus)}</span>
+                <span class="meta-chip ${statusClass(currentCondition)}">${statusDot(currentCondition)}${escapeHtml(currentCondition)}</span>
+                <span class="meta-chip">Priority ${escapeHtml(state.currentTodoPriority)}</span>
+                <span class="meta-chip">Target ${escapeHtml(current.target)}</span>
+              </div>
+            </div>
+            <div class="now-actions">
+              ${button("Open work", "open-project", "primary-button")}
+              ${button(currentStatus === "Done" ? "Done" : "Mark done", "mark-current-done", "secondary-button", currentStatus === "Done" || currentCondition === "Blocked" ? "disabled" : "")}
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="next-heading">
+            <div class="section-header"><h2 id="next-heading">Next up</h2><p>Already ordered by the agent</p></div>
+            <div class="work-list">
+              ${todos.filter((todo) => todo.id !== "current").map((todo) => `<button type="button" class="work-row" data-action="open-todo" data-todo="${todo.id}"><span class="work-row-main"><span class="work-title">${escapeHtml(todo.title)}</span><span class="work-subtitle">${escapeHtml(todo.group)} · ${escapeHtml(todo.assignee)}</span></span><span class="work-meta"><span class="meta-chip">${escapeHtml(todo.target)}</span><span class="meta-chip">${statusDot(todo.status)}${escapeHtml(todo.status)}</span></span></button>`).join("")}
+            </div>
+          </section>
+
+          <section class="section-block" aria-labelledby="needs-heading">
+            <div class="section-header"><h2 id="needs-heading">Needs you</h2><p>${requestCount} open decision${requestCount === 1 ? "" : "s"}</p></div>
+            ${needsCards}
+          </section>
+
+          <section class="section-block" aria-labelledby="changes-heading">
+            <div class="section-header"><h2 id="changes-heading">Agent changes</h2><p>Since you last looked</p></div>
+            <button type="button" class="changes-toggle" data-action="toggle-changes"><span><strong>${agentChanges.length} changes</strong><span class="muted-copy"> · reversible and already applied</span></span><span aria-hidden="true">${state.changesExpanded ? "Hide" : "Show"}</span></button>
+            ${changeList}
+          </section>
+
+          <section class="section-block" aria-labelledby="intent-heading">
+            <div class="section-header"><h2 id="intent-heading">Change the direction</h2><p>One line is enough</p></div>
+            <form class="composer" id="intent-form">
+              <label class="sr-only" for="intent-input">Tell Trekie what changed</label>
+              <input id="intent-input" name="intent" autocomplete="off" maxlength="120" placeholder="Tell Trekie what changed or what matters next" />
+              <button type="submit" class="primary-button">Send intent</button>
+              ${state.composerError ? `<span class="composer-error" role="alert">${escapeHtml(state.composerError)}</span>` : ""}
+            </form>
+            ${intentPreview}
+            ${intentRows}
+          </section>
+        `, { title: "Today" });
+      }
+
+      function renderProjectInspector() {
+        if (state.inspectorClosed) return "";
+
+        if (!state.selectedTodo) {
+          return `
+            <aside class="detail-surface" aria-label="Project detail">
+              <div class="detail-topline"><span class="detail-kicker">Project</span><button type="button" class="detail-close" data-action="close-inspector">Close</button></div>
+              <h2>${escapeHtml(project.title)}</h2>
+              <p>${escapeHtml(project.outcome)}</p>
+              <div class="detail-group"><span class="detail-label">Goal</span><span class="detail-value">${escapeHtml(project.goal)}</span></div>
+              <div class="detail-group"><span class="detail-label">Owner</span><span class="detail-value">${escapeHtml(project.owner)}</span></div>
+              <div class="detail-group"><span class="detail-label">Target</span><button type="button" class="property-chip" data-action="toggle-project-target">${escapeHtml(project.target)}</button></div>
+              <div class="inspector-actions">${button("Open Needs you", "open-inbox", "secondary-button")}</div>
+            </aside>
+          `;
+        }
+
+        const todo = todos.find((item) => item.id === state.selectedTodo) || todos[0];
+        const status = todo.id === "current" ? state.currentTodoStatus : todo.status;
+        const condition = todoCondition(todo);
+        const priority = todoPriority(todo);
+        const continuityCopy = condition === "Blocked"
+          ? "Project activation is holding this Todo. Resume it when the dependency is clear."
+          : "The next action is clear. No session or close-out form is needed.";
+        return `
+          <aside class="detail-surface" aria-label="Todo detail" role="dialog" aria-modal="false">
+            <div class="detail-topline"><span class="detail-kicker">Todo</span><button type="button" class="detail-close" data-action="close-inspector">Close</button></div>
+            <h2>${escapeHtml(todo.title)}</h2>
+            <p>${escapeHtml(todo.group)} work inside ${escapeHtml(project.title)}.</p>
+            <div class="detail-group"><span class="detail-label">Status</span><button type="button" class="property-chip ${statusClass(status)}" data-action="toggle-todo-status" data-todo="${todo.id}">${statusDot(status)}${escapeHtml(status)}</button></div>
+            <div class="detail-group"><span class="detail-label">Priority</span><button type="button" class="property-chip" data-action="cycle-todo-priority" data-todo="${todo.id}" aria-label="Priority ${escapeHtml(priority)}; cycle priority">${escapeHtml(priority)}</button></div>
+            <div class="detail-group"><span class="detail-label">Condition</span>${todo.id === "current" ? `<button type="button" class="property-chip ${statusClass(condition)}" data-action="toggle-todo-condition" data-todo="${todo.id}">${statusDot(condition)}${escapeHtml(condition)}</button>` : `<span class="property-chip ${statusClass(condition)}">${statusDot(condition)}${escapeHtml(condition)}</span>`}</div>
+            <div class="detail-group"><span class="detail-label">Assignee</span><span class="detail-value">${escapeHtml(todo.assignee)}</span></div>
+            <div class="detail-group"><span class="detail-label">Target date</span><button type="button" class="property-chip" data-action="toggle-todo-target" data-todo="${todo.id}">${escapeHtml(todo.target)}</button></div>
+            <div class="detail-group"><span class="detail-label">Dependency</span><span class="detail-value">${escapeHtml(todo.dependency)}</span></div>
+            <div class="continuity-card"><span class="detail-label">Continuity</span><strong>${condition === "Blocked" ? "Resume when ready" : "Next action is ready"}</strong><p>${continuityCopy}</p>${todo.id === "current" ? button(condition === "Blocked" ? "Resume work" : "Mark blocked", condition === "Blocked" ? "resume-todo" : "toggle-todo-condition", "secondary-button", `data-todo="${todo.id}"`) : ""}</div>
+            <div class="inspector-actions">${button("Hide details", "close-inspector", "primary-button")}</div>
+          </aside>
+        `;
+      }
+
+      function projectTabContent() {
+        if (state.projectTab === "Work") {
+          return `<section class="project-list" aria-labelledby="work-tab-heading"><h2 class="project-list-heading" id="work-tab-heading">All work <span>3 Todos</span></h2><div class="work-list">${todos.map((todo) => projectTodoRow(todo)).join("")}</div></section>`;
+        }
+
+        if (state.projectTab === "Decisions") {
+          return `<section class="project-list" aria-labelledby="decisions-tab-heading"><h2 class="project-list-heading" id="decisions-tab-heading">Project decisions <span>1 open Question</span></h2><div class="work-list"><button type="button" class="work-row" data-route="inbox" data-decision="mobile"><span class="work-row-main"><span class="work-title">Who owns mobile acceptance?</span><span class="work-subtitle">Question · needs a small human choice</span></span><span class="work-meta"><span class="meta-chip amber">Open</span></span></button></div></section>`;
+        }
+
+        if (state.projectTab === "Activity") {
+          return `<section class="project-list" aria-labelledby="activity-tab-heading"><h2 class="project-list-heading" id="activity-tab-heading">Recent activity <span>source evidence stays outside</span></h2><div class="work-list">${agentChanges.map((change) => `<div class="work-row"><span class="work-row-main"><span class="work-title">${escapeHtml(change.text)}</span><span class="work-subtitle">Agent-change digest · reversible</span></span><span class="work-meta"><span class="meta-chip">${escapeHtml(change.time)}</span></span></div>`).join("")}</div></section>`;
+        }
+
+        return `
+          <section class="project-overview" aria-labelledby="overview-heading">
+            <div class="project-signal">
+              <div class="outcome-block"><p class="section-kicker">Outcome</p><h2 id="overview-heading">${escapeHtml(project.outcome)}</h2><p>One Goal, three small Todos, and no duplicate activity log.</p></div>
+              <div class="milestone-block"><p class="section-kicker">Milestone · IA foundation</p><h2>1 of 2 checkpoints</h2><div class="milestone-bar" aria-label="42 percent complete"><span></span></div><p>Next checkpoint: finish the human IA prototype.</p></div>
+            </div>
+            <section class="project-list" aria-labelledby="current-move-heading"><h2 class="project-list-heading" id="current-move-heading">Current move <span>the agent's recommendation</span></h2><div class="work-list">${projectTodoRow(todos[0])}</div></section>
+            <section class="project-list" aria-labelledby="remaining-heading"><h2 class="project-list-heading" id="remaining-heading">After that <span>ordered by dependency</span></h2><div class="work-list">${todos.slice(1).map((todo) => projectTodoRow(todo)).join("")}</div></section>
+          </section>
+        `;
+      }
+
+      function projectTodoRow(todo) {
+        const status = todo.id === "current" ? state.currentTodoStatus : todo.status;
+        const condition = todoCondition(todo);
+        return `<button type="button" class="work-row ${state.selectedTodo === todo.id ? "selected" : ""}" data-action="open-todo" data-todo="${todo.id}"><span class="work-row-main"><span class="work-title">${status === "Done" ? "<s>" : ""}${escapeHtml(todo.title)}${status === "Done" ? "</s>" : ""}</span><span class="work-subtitle">${escapeHtml(todo.group)} · ${escapeHtml(todo.assignee)} · ${escapeHtml(todo.dependency)}</span></span><span class="work-meta"><span class="meta-chip">${escapeHtml(todo.target)}</span><span class="meta-chip">Priority ${escapeHtml(todoPriority(todo))}</span><span class="meta-chip ${statusClass(condition)}">${statusDot(condition)}${escapeHtml(condition)}</span></span></button>`;
+      }
+
+      function renderProject() {
+        const status = state.projectStatus;
+        const tabs = ["Overview", "Work", "Decisions", "Activity"];
+        return shell(`
+          <div class="project-header">
+            <p class="eyebrow">Project</p>
+            <h1>${escapeHtml(project.title)}</h1>
+            <p>${escapeHtml(project.outcome)}</p>
+            <div class="project-properties">
+              <button type="button" class="property-chip ${statusClass(status)}" data-action="toggle-project-status">${statusDot(status)}${escapeHtml(status)}</button>
+              <span class="property-chip accent">Goal · ${escapeHtml(project.goal)}</span>
+              <button type="button" class="property-chip" data-action="toggle-project-target">Target · ${escapeHtml(project.target)}</button>
+              <span class="property-chip">Owner · ${escapeHtml(project.owner)}</span>
+            </div>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Project views">
+            ${tabs.map((tab) => `<button type="button" class="tab-button" role="tab" aria-selected="${state.projectTab === tab}" tabindex="${state.projectTab === tab ? "0" : "-1"}" data-action="select-project-tab" data-tab="${tab}">${tab}</button>`).join("")}
+          </div>
+          ${projectTabContent()}
+        `, { title: project.title, inspector: renderProjectInspector() });
+      }
+
+      function visibleDecisions() {
+        const open = Object.values(decisions).filter((decision) => state.requestStatuses[decision.id] === "pending");
+        if (state.inboxFilter === "Approvals") return open.filter((decision) => decision.kind === "Approval");
+        if (state.inboxFilter === "Questions") return open.filter((decision) => decision.kind === "Question");
+        if (state.inboxFilter === "Changes") return [];
+        return open;
+      }
+
+      function renderDecisionDetail() {
+        const decision = decisions[state.selectedDecision];
+        const status = state.requestStatuses[state.selectedDecision];
+        if (!decision) {
+          return `<div class="empty-state"><strong>No decision selected.</strong><p>Choose an item from the queue.</p></div>`;
+        }
+
+        if (status !== "pending") {
+          const outcome = status === "approved" || status === "edited" ? "This change is now part of the durable work state." : "The request was rejected and did not change work state.";
+          return `<article class="decision-detail"><p class="detail-kicker">${status === "rejected" ? "Rejected" : "Resolved"}</p><h2>${escapeHtml(decision.title)}</h2><div class="resolved-detail">${statusDot(status === "rejected" ? "Rejected" : "Approved")}<strong>${status === "rejected" ? "No change applied" : "Change applied"}</strong><p>${outcome}</p></div><div class="decision-actions">${button("Undo", "undo-last-action", "secondary-button")}</div></article>`;
+        }
+
+        if (state.editingDecision && decision.id === "activation") {
+          const selected = state.pendingEditStatus;
+          return `<article class="decision-detail"><p class="detail-kicker">Edit before applying</p><h2>Choose the resulting Project state</h2><p>Keep the decision bounded. No explanation is required.</p><div class="edit-options"><button type="button" class="state-option ${selected === "Active" ? "selected" : ""}" data-action="choose-edit-status" data-status="Active"><span>${statusDot("Active")}Active</span><span>${selected === "Active" ? "Selected" : ""}</span></button><button type="button" class="state-option ${selected === "Planned" ? "selected" : ""}" data-action="choose-edit-status" data-status="Planned"><span>${statusDot("Planned")}Keep Planned</span><span>${selected === "Planned" ? "Selected" : ""}</span></button></div><div class="decision-actions">${button("Apply choice", "save-edit", "primary-button")}${button("Cancel", "cancel-edit", "secondary-button")}</div></article>`;
+        }
+
+        if (decision.id === "mobile") {
+          return `<article class="decision-detail"><p class="detail-kicker">${escapeHtml(decision.label)}</p><h2>${escapeHtml(decision.title)}</h2><p>${escapeHtml(decision.copy)}</p><div class="effect-block"><div class="effect-row"><span>Current state</span><strong>${escapeHtml(decision.before)}</strong></div><div class="effect-row"><span>Recommended move</span><strong>${escapeHtml(decision.after)}</strong></div></div><div class="evidence-block"><strong>Why Trekie is asking</strong><p>${escapeHtml(decision.evidence)}</p><p>${escapeHtml(decision.source)}</p></div><div class="decision-actions">${button("Create a Todo", "resolve-mobile", "primary-button")}${button("Keep as Question", "dismiss-mobile", "secondary-button")}</div></article>`;
+        }
+
+        return `<article class="decision-detail"><p class="detail-kicker">${escapeHtml(decision.label)}</p><h2>${escapeHtml(decision.title)}</h2><p>${escapeHtml(decision.copy)}</p><div class="effect-block"><div class="effect-row"><span>Effect</span><strong>${escapeHtml(decision.effect)}</strong></div><div class="diff-row"><span class="diff-value old">${statusDot(decision.before)}${escapeHtml(decision.before)}</span><span class="diff-arrow" aria-hidden="true">→</span><span class="diff-value new">${statusDot(decision.after)}${escapeHtml(decision.after)}</span></div></div><div class="evidence-block"><strong>Evidence</strong><p>${escapeHtml(decision.evidence)}</p><p>${escapeHtml(decision.source)}</p></div><div class="decision-actions">${button("Approve", "approve-activation", "primary-button")}${button("Change", "edit-activation", "secondary-button")}${button("Reject", "reject-activation", "danger-button")}</div></article>`;
+      }
+
+      function renderInbox() {
+        const list = visibleDecisions();
+        const pendingCount = Object.values(state.requestStatuses).filter((status) => status === "pending").length;
+        const filters = ["All", "Approvals", "Questions", "Changes"];
+        return shell(`
+          <div class="inbox-heading">
+            <div><p class="eyebrow">Decision surface</p><h1>Needs you</h1><p>Small decisions, unresolved questions, and agent changes that deserve a glance. Nothing here is a second inbox for every activity.</p></div>
+            <div class="inbox-count"><strong>${pendingCount}</strong><span>open decision${pendingCount === 1 ? "" : "s"}</span></div>
+          </div>
+          <div class="filter-row" role="group" aria-label="Needs you filters">${filters.map((filter) => `<button type="button" class="filter-chip ${state.inboxFilter === filter ? "active" : ""}" data-action="set-inbox-filter" data-filter="${filter}">${filter}${filter === "All" ? ` · ${pendingCount}` : ""}</button>`).join("")}</div>
+          <div class="decision-layout">
+            <div class="decision-list" aria-label="Needs you queue">
+              ${list.length ? list.map((decision) => `<button type="button" class="decision-row ${state.selectedDecision === decision.id ? "selected" : ""}" data-action="select-decision" data-decision="${decision.id}"><span class="decision-row-meta"><span>${statusDot(decision.kind === "Approval" ? "Waiting" : "Question")}${escapeHtml(decision.kind)}</span><span>${decision.id === "activation" ? "Project" : "Validation"}</span></span><span class="decision-row-title">${escapeHtml(decision.title)}</span><span class="decision-row-meta"><span>${decision.id === "activation" ? "Needs approval" : "Needs a small choice"}</span><span>Now</span></span></button>`).join("") : `<div class="empty-state"><strong>Queue is clear.</strong><p>Routine work can continue without you.</p></div>`}
+            </div>
+            ${renderDecisionDetail()}
+          </div>
+        `, { title: "Needs you" });
+      }
+
+      function renderShowcase() {
+        return shell(`
+          <div class="page-heading"><div><p class="eyebrow">Primitive showcase</p><h1>States, without the ceremony</h1><p>These are the building blocks the flow relies on. The page exists to make loading, empty, error, focus, and disabled states easy to judge.</p></div></div>
+          <div class="showcase-grid">
+            <section class="showcase-surface"><h2>Actions</h2><div class="showcase-row">${button("Primary action", "noop", "primary-button")}${button("Secondary", "noop", "secondary-button")}${button("Disabled", "noop", "secondary-button", "disabled")}</div><div class="showcase-row"><button type="button" class="primary-button loading-button" disabled>Working</button></div></section>
+            <section class="showcase-surface"><h2>Status and properties</h2><div class="showcase-row"><span class="property-chip moss">${statusDot("Active")}Active</span><span class="property-chip amber">${statusDot("Waiting")}Waiting</span><span class="property-chip">Target · Sep 7</span></div><div class="showcase-row"><button type="button" class="filter-chip active">Selected</button><button type="button" class="filter-chip">Default</button></div></section>
+            <section class="showcase-surface"><h2>Empty</h2><div class="empty-state"><strong>Nothing needs you.</strong><p>Keep the message useful and the action obvious.</p></div></section>
+            <section class="showcase-surface"><h2>Error and recovery</h2><div class="error-state"><strong>Agent sync paused.</strong><p>Changes stay local until the connection returns.</p>${button("Retry sync", "show-retry", "secondary-button")}</div></section>
+          </div>
+        `, { title: "States" });
+      }
+
+      function onboardingProgress() {
+        const currentIndex = { welcome: 0, agent: 1, source: 1, scope: 2, structure: 3, correction: 3, ready: 4 }[state.onboardingStep] ?? 0;
+        const labels = ["Start", "Connect", "Shape", "Review", "Ready"];
+        return `<div class="onboarding-progress" role="list" aria-label="Onboarding progress">${labels.map((label, index) => `<span class="onboarding-progress-step" role="listitem" data-current="${index === currentIndex}" data-complete="${index < currentIndex}"><span aria-hidden="true">${index < currentIndex ? "✓" : index + 1}</span>${label}</span>`).join("")}</div>`;
+      }
+
+      function onboardingBackButton() {
+        return button("Back", "onboarding-back", "secondary-button");
+      }
+
+      function renderOnboarding() {
+        const sourceLabel = state.onboardingPath === "source" ? state.onboardingSource || "existing work" : state.onboardingAgent || "your Agent";
+        const structureTodos = state.onboardingCorrection === "single-todo" ? todos.slice(0, 1) : todos;
+        const structureNote = state.onboardingCorrection === "single-todo"
+          ? "Kept the first Todo and left the rest for later."
+          : state.onboardingCorrection === "defer-question"
+            ? "Left one ownership question for you instead of guessing."
+            : state.onboardingScope === "local"
+              ? "Local-only mode keeps this structure as a draft until you choose each change."
+            : "Nothing was shared or scheduled. This is a draft of the structure Trekie found.";
+        const scopeRows = state.onboardingScope === "local"
+          ? [
+              ["Read current work meaning", "Intent, Projects, Todos, and existing references", "Included", "moss"],
+              ["Draft structure", "Suggestions only; nothing is changed", "Draft only", "amber"],
+              ["Maintain local work", "No Agent mutation is granted", "Not included", ""],
+            ]
+          : [
+              ["Read current work meaning", "Intent, Projects, Todos, and existing references", "Included", "moss"],
+              ["Draft structure", "Suggest Goals, Projects, and next actions", "Included", "moss"],
+              ["Maintain local work", "Reversible updates with provenance and undo", "Included", "moss"],
+            ];
+        const readyCopy = state.onboardingScope === "local"
+          ? "Trekie has a private draft and one clear next move. Local-only mode keeps Agent maintenance off until you enable it."
+          : "Trekie has a private structure, a bounded Agent scope, and one clear next move. You can correct it directly whenever the meaning is wrong.";
+        const scopeSummary = state.onboardingScope === "local"
+          ? `<div class="onboarding-scope-summary" aria-label="Selected Agent boundary"><span class="property-chip accent">Boundary · Local only</span><span class="property-chip amber">Draft only</span><span class="property-chip">Agent mutations · Not included</span></div>`
+          : `<div class="onboarding-scope-summary" aria-label="Selected Agent boundary"><span class="property-chip accent">Boundary · Recommended</span><span class="property-chip moss">Reversible local maintenance</span></div>`;
+        let panel = "";
+
+        if (state.onboardingStep === "welcome") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Start with what already exists</p><h2 id="onboarding-panel-heading">Bring your work in. Do not build a system.</h2><p>Trekie can connect an Agent or reference existing work, then propose a small structure before anything important changes.</p><div class="onboarding-choices"><button type="button" class="onboarding-choice" data-action="choose-onboarding-path" data-path="agent"><span class="onboarding-choice-mark" aria-hidden="true">1</span><span class="onboarding-choice-copy"><strong>Connect an Agent</strong><span>Let the tool that already knows your work help organize it.</span></span><span class="onboarding-choice-hint">Recommended</span></button><button type="button" class="onboarding-choice" data-action="choose-onboarding-path" data-path="source"><span class="onboarding-choice-mark" aria-hidden="true">2</span><span class="onboarding-choice-copy"><strong>Start from existing work</strong><span>Reference one Project or source first. Add more later.</span></span><span class="onboarding-choice-hint">No setup form</span></button></div></section>`;
+        } else if (state.onboardingStep === "agent") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Connect once</p><h2 id="onboarding-panel-heading">Which Agent should help first?</h2><p>This prototype simulates the connection. In the product, Trekie will show the source and authority before it can act.</p><div class="onboarding-choices"><button type="button" class="onboarding-choice" data-action="choose-onboarding-agent" data-agent="Codex"><span class="onboarding-choice-mark" aria-hidden="true">C</span><span class="onboarding-choice-copy"><strong>Codex</strong><span>Reports repository work and can maintain scoped work state.</span></span><span class="onboarding-choice-hint">Recommended</span></button><button type="button" class="onboarding-choice" data-action="choose-onboarding-agent" data-agent="Claude"><span class="onboarding-choice-mark" aria-hidden="true">C</span><span class="onboarding-choice-copy"><strong>Claude</strong><span>Bring a second work source into the same governed structure.</span></span><span class="onboarding-choice-hint">Scoped</span></button></div><div class="onboarding-footer">${onboardingBackButton()}</div></section>`;
+        } else if (state.onboardingStep === "source") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Start small</p><h2 id="onboarding-panel-heading">What should Trekie reference first?</h2><p>Choose a source boundary. Trekie stores the meaning and points back to the source instead of copying everything.</p><div class="onboarding-choices"><button type="button" class="onboarding-choice" data-action="choose-onboarding-source" data-source="One existing Project"><span class="onboarding-choice-mark" aria-hidden="true">P</span><span class="onboarding-choice-copy"><strong>One existing Project</strong><span>Build a useful Today view from the work you already care about.</span></span><span class="onboarding-choice-hint">Smallest start</span></button><button type="button" class="onboarding-choice" data-action="choose-onboarding-source" data-source="Agent reports"><span class="onboarding-choice-mark" aria-hidden="true">R</span><span class="onboarding-choice-copy"><strong>Agent reports</strong><span>Use recent reports as evidence and let Trekie infer the work structure.</span></span><span class="onboarding-choice-hint">Reference only</span></button></div><div class="onboarding-footer">${onboardingBackButton()}</div></section>`;
+        } else if (state.onboardingStep === "scope") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Progressive permission</p><h2 id="onboarding-panel-heading">Start with a safe boundary.</h2><p>${escapeHtml(sourceLabel)} can help organize work inside this private workspace. No external, shared, financial, or deadline changes are included.</p><div class="onboarding-scope-options" aria-label="Available Agent boundaries"><div class="onboarding-scope-option"><strong>Boundary · Recommended</strong><span>Reversible local maintenance</span></div><div class="onboarding-scope-option"><strong>Boundary · Local only</strong><span>Draft only · Agent mutations · Not included</span></div></div><div class="onboarding-scope">${scopeRows.map(([title, copy, label, tone]) => `<div class="onboarding-scope-row"><div><strong>${title}</strong><span>${copy}</span></div><span class="property-chip ${tone}">${label}</span></div>`).join("")}</div><div class="onboarding-footer">${button("Use recommended scope", "accept-onboarding-scope", "primary-button", 'data-scope="recommended"')}${button("Keep it local", "accept-onboarding-scope", "secondary-button", 'data-scope="local"')}${onboardingBackButton()}</div></section>`;
+        } else if (state.onboardingStep === "structure") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Agent draft · review before value</p><h2 id="onboarding-panel-heading">Here is the small structure Trekie found.</h2><p>${escapeHtml(structureNote)}</p>${scopeSummary}<div class="onboarding-structure"><div class="onboarding-structure-column"><span>Goal</span><strong>${escapeHtml(project.goal)}</strong><p>Connects the Project to a higher thing you are pursuing.</p></div><div class="onboarding-structure-column"><span>Project</span><strong>${escapeHtml(project.title)}</strong><p>${escapeHtml(project.outcome)}</p></div></div><div class="onboarding-structure-column"><span>Next moves · ${structureTodos.length} Todos</span><ul class="onboarding-structure-list">${structureTodos.map((todo) => `<li>${escapeHtml(todo.title)}</li>`).join("")}</ul></div><div class="onboarding-footer">${button("Looks right", "finish-onboarding", "primary-button")}${button("Change the structure", "change-onboarding-structure", "secondary-button")}${onboardingBackButton()}</div></section>`;
+        } else if (state.onboardingStep === "correction") {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Quick correction</p><h2 id="onboarding-panel-heading">What should the Agent adjust?</h2><p>Choose the smallest correction. No explanation or typing is needed.</p><div class="onboarding-choices"><button type="button" class="onboarding-choice" data-action="select-onboarding-correction" data-correction="single-todo"><span class="onboarding-choice-mark" aria-hidden="true">1</span><span class="onboarding-choice-copy"><strong>Keep only the first Todo</strong><span>Start with one clear next move and leave the rest for later.</span></span></button><button type="button" class="onboarding-choice" data-action="select-onboarding-correction" data-correction="defer-question"><span class="onboarding-choice-mark" aria-hidden="true">2</span><span class="onboarding-choice-copy"><strong>Leave the ownership question unresolved</strong><span>Do not let the Agent guess who should own the work.</span></span></button><button type="button" class="onboarding-choice" data-action="select-onboarding-correction" data-correction="all"><span class="onboarding-choice-mark" aria-hidden="true">3</span><span class="onboarding-choice-copy"><strong>Keep the full draft</strong><span>The proposed Goal, Project, and Todos are useful as-is.</span></span></button></div><div class="onboarding-footer">${onboardingBackButton()}</div></section>`;
+        } else {
+          panel = `<section class="onboarding-panel" aria-labelledby="onboarding-panel-heading"><p class="detail-kicker">Ready</p><h2 id="onboarding-panel-heading">Your work is ready to see.</h2><p>${readyCopy}</p>${scopeSummary}<div class="onboarding-structure-column"><span>First view</span><strong>Today · one current move</strong><p>No daily setup ritual. No notes to maintain. No chat transcript to catch up on.</p></div><div class="onboarding-footer">${button("Open Today", "open-onboarding-today", "primary-button")}${onboardingBackButton()}</div></section>`;
+        }
+
+        return shell(`<div class="onboarding-page"><div class="onboarding-heading"><p class="eyebrow">First run</p><h1>Make Trekie useful in a minute.</h1><p>Bring in what already exists, let an Agent propose the shape, and keep only the decisions that need you.</p></div>${onboardingProgress()}${panel}</div>`, { title: "Welcome to Trekie" });
+      }
+
+      function render() {
+        state.route = readRoute();
+        const routeChanged = state.route !== previousRoute;
+        const firstRender = !hasRendered;
+        if (routeChanged) {
+          if (state.route !== "project") {
+            state.selectedTodo = null;
+            state.inspectorOpener = null;
+          }
+          if (state.route === "project") state.inspectorClosed = false;
+          state.editingDecision = false;
+          previousRoute = state.route;
+        }
+
+        if (state.route === "onboarding") {
+          app.innerHTML = renderOnboarding();
+        } else if (state.route === "project") {
+          app.innerHTML = renderProject();
+        } else if (state.route === "inbox") {
+          app.innerHTML = renderInbox();
+        } else if (state.route === "showcase") {
+          app.innerHTML = renderShowcase();
+        } else {
+          app.innerHTML = renderToday();
+        }
+
+        const main = document.querySelector("#main-content");
+        if (main && routeChanged) {
+          if (state.route === "onboarding") focusOnboardingFirstAction();
+          else main.focus({ preventScroll: true });
+        }
+        if (firstRender && state.route === "onboarding") focusOnboardingFirstAction();
+        if (firstRender || routeChanged) {
+          window.scrollTo({ top: 0, behavior: "auto" });
+          window.setTimeout(() => window.scrollTo({ top: 0, behavior: "auto" }), 100);
+        }
+        hasRendered = true;
+      }
+
+      function resetPrototype() {
+        window.clearTimeout(toastTimer);
+        state = initialState();
+        project.target = "Sep 18";
+        todos[0].target = "Sep 2";
+        todos[1].target = "Sep 7";
+        todos[2].target = "Sep 12";
+        todos[0].priority = "High";
+        todos[1].priority = "Medium";
+        todos[2].priority = "Low";
+        agentChanges.splice(0, agentChanges.length, ...initialAgentChanges);
+        state.route = "today";
+        previousRoute = "today";
+        window.history.replaceState({}, "", "#today");
+        announce("Prototype reset.");
+        render();
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+
+      function restoreTodoOpener(todoId) {
+        if (!todoId) return;
+        window.setTimeout(() => {
+          let opener = [...document.querySelectorAll('[data-action="open-todo"]')].find((element) => element.dataset.todo === todoId);
+          if (!opener && state.route === "project") {
+            state.projectTab = "Work";
+            render();
+            opener = [...document.querySelectorAll('[data-action="open-todo"]')].find((element) => element.dataset.todo === todoId);
+          }
+          opener?.focus({ preventScroll: true });
+        }, 0);
+      }
+
+      function focusInspector() {
+        window.setTimeout(() => {
+          const closeButton = document.querySelector('[aria-label="Todo detail"] [data-action="close-inspector"]') || document.querySelector('[aria-label="Project detail"] [data-action="close-inspector"]');
+          closeButton?.focus({ preventScroll: true });
+        }, 0);
+      }
+
+      function focusProjectTab(tabName) {
+        window.setTimeout(() => {
+          const tab = [...document.querySelectorAll('[role="tab"]')].find((element) => element.dataset.tab === tabName);
+          tab?.focus({ preventScroll: true });
+        }, 0);
+      }
+
+      function handleClick(event) {
+        const routeTarget = event.target.closest("[data-route]");
+        if (routeTarget) {
+          event.preventDefault();
+          const decision = routeTarget.dataset.decision;
+          if (decision) state.selectedDecision = decision;
+          navigate(routeTarget.dataset.route);
+          announce(`Opened ${routeTarget.dataset.route === "inbox" ? "Needs you" : routeTarget.dataset.route}.`);
+          return;
+        }
+
+        const actionTarget = event.target.closest("[data-action]");
+        if (!actionTarget || actionTarget.disabled) return;
+        const action = actionTarget.dataset.action;
+
+        if (action === "reset") {
+          resetPrototype();
+          return;
+        }
+
+        if (action === "focus-intent") {
+          navigate("today");
+          window.setTimeout(() => document.querySelector("#intent-input")?.focus(), 0);
+          announce("Intent composer focused.");
+          return;
+        }
+
+        if (action === "choose-onboarding-path") {
+          state.onboardingPath = actionTarget.dataset.path;
+          state.onboardingStep = state.onboardingPath === "agent" ? "agent" : "source";
+          state.onboardingAgent = null;
+          state.onboardingSource = null;
+          state.onboardingScope = null;
+          state.onboardingCorrection = null;
+          render();
+          focusOnboardingFirstAction();
+          announce(state.onboardingPath === "agent" ? "Choose an Agent." : "Choose a starting source.");
+          return;
+        }
+
+        if (action === "choose-onboarding-agent") {
+          state.onboardingAgent = actionTarget.dataset.agent;
+          state.onboardingStep = "scope";
+          render();
+          focusOnboardingFirstAction();
+          announce(`${state.onboardingAgent} selected. Review the boundary.`);
+          return;
+        }
+
+        if (action === "choose-onboarding-source") {
+          state.onboardingSource = actionTarget.dataset.source;
+          state.onboardingStep = "scope";
+          render();
+          focusOnboardingFirstAction();
+          announce(`${state.onboardingSource} selected. Review the boundary.`);
+          return;
+        }
+
+        if (action === "accept-onboarding-scope") {
+          state.onboardingScope = actionTarget.dataset.scope;
+          state.onboardingStep = "structure";
+          render();
+          focusOnboardingFirstAction();
+          announce("Agent structure draft ready for review.");
+          return;
+        }
+
+        if (action === "change-onboarding-structure") {
+          state.onboardingStep = "correction";
+          render();
+          focusOnboardingFirstAction();
+          announce("Choose a quick structure correction.");
+          return;
+        }
+
+        if (action === "select-onboarding-correction") {
+          state.onboardingCorrection = actionTarget.dataset.correction;
+          state.onboardingStep = "structure";
+          showToast("Agent structure updated from your correction.");
+          focusOnboardingFirstAction();
+          announce("Agent structure updated.");
+          return;
+        }
+
+        if (action === "finish-onboarding") {
+          state.onboardingStep = "ready";
+          render();
+          focusOnboardingFirstAction();
+          announce("Trekie is ready. Open Today when you are ready.");
+          return;
+        }
+
+        if (action === "open-onboarding-today") {
+          state.onboardingComplete = true;
+          navigate("today");
+          announce("Today opened.");
+          return;
+        }
+
+        if (action === "onboarding-back") {
+          const previousStep = {
+            agent: "welcome",
+            source: "welcome",
+            scope: state.onboardingPath === "source" ? "source" : "agent",
+            structure: state.onboardingPath === "source" ? "scope" : "scope",
+            correction: "structure",
+            ready: "structure",
+          }[state.onboardingStep];
+          state.onboardingStep = previousStep || "welcome";
+          render();
+          focusOnboardingFirstAction();
+          announce("Returned to the previous onboarding step.");
+          return;
+        }
+
+        if (action === "open-project") {
+          state.selectedTodo = null;
+          state.inspectorClosed = false;
+          navigate("project");
+          focusInspector();
+          announce("Opened project overview.");
+          return;
+        }
+
+        if (action === "open-inbox") {
+          navigate("inbox");
+          announce("Opened Needs you.");
+          return;
+        }
+
+        if (action === "open-todo") {
+          state.selectedTodo = actionTarget.dataset.todo || "current";
+          state.inspectorOpener = state.selectedTodo;
+          state.inspectorClosed = false;
+          if (state.route !== "project") navigate("project"); else render();
+          focusInspector();
+          announce("Todo details opened.");
+          return;
+        }
+
+        if (action === "close-inspector") {
+          const opener = state.inspectorOpener || state.selectedTodo;
+          state.selectedTodo = null;
+          state.inspectorClosed = true;
+          render();
+          if (opener) restoreTodoOpener(opener);
+          else document.querySelector("#main-content")?.focus({ preventScroll: true });
+          announce("Details closed.");
+          return;
+        }
+
+        if (action === "mark-current-done") {
+          state.currentTodoStatus = "Done";
+          showToast("Current Todo marked done.", "Undo", "undo-current-done");
+          announce("Current Todo marked done.");
+          return;
+        }
+
+        if (action === "undo-current-done") {
+          state.currentTodoStatus = "In progress";
+          state.toast = null;
+          render();
+          announce("Current Todo restored to In progress.");
+          return;
+        }
+
+        if (action === "toggle-changes") {
+          state.changesExpanded = !state.changesExpanded;
+          render();
+          announce(state.changesExpanded ? "Agent changes expanded." : "Agent changes collapsed.");
+          return;
+        }
+
+        if (action === "toggle-project-status") {
+          state.projectStatus = state.projectStatus === "Active" ? "Planned" : "Active";
+          render();
+          announce(`Project is now ${state.projectStatus}.`);
+          return;
+        }
+
+        if (action === "toggle-project-target") {
+          project.target = project.target === "Sep 18" ? "Sep 25" : "Sep 18";
+          render();
+          announce(`Project target changed to ${project.target}.`);
+          return;
+        }
+
+        if (action === "toggle-todo-status") {
+          const todoId = actionTarget.dataset.todo;
+          if (todoId === "current") state.currentTodoStatus = state.currentTodoStatus === "Done" ? "In progress" : "Done";
+          render();
+          announce("Todo status updated.");
+          return;
+        }
+
+        if (action === "cycle-todo-priority") {
+          const todoId = actionTarget.dataset.todo;
+          if (todoId === "current") {
+            state.currentTodoPriority = nextPriority(state.currentTodoPriority);
+          } else {
+            const todo = todos.find((item) => item.id === todoId);
+            if (todo) todo.priority = nextPriority(todo.priority);
+          }
+          render();
+          announce(`Priority set to ${todoPriority(todos.find((item) => item.id === todoId) || todos[0])}.`);
+          return;
+        }
+
+        if (action === "toggle-todo-condition") {
+          if (actionTarget.dataset.todo === "current") {
+            state.currentTodoCondition = state.currentTodoCondition === "Blocked" ? "Ready" : "Blocked";
+            render();
+            announce(state.currentTodoCondition === "Blocked" ? "Todo marked blocked." : "Todo is ready again.");
+          }
+          return;
+        }
+
+        if (action === "resume-todo") {
+          state.currentTodoCondition = "Ready";
+          state.currentTodoStatus = "In progress";
+          showToast("Todo is ready to resume.");
+          announce("Todo is ready to resume.");
+          return;
+        }
+
+        if (action === "toggle-todo-target") {
+          const todo = todos.find((item) => item.id === actionTarget.dataset.todo);
+          if (todo) todo.target = todo.target === "Sep 2" ? "Sep 4" : todo.target === "Sep 4" ? "Sep 2" : todo.target;
+          render();
+          announce("Todo target updated.");
+          return;
+        }
+
+        if (action === "apply-intent-proposal") {
+          const proposal = state.intentPreview;
+          if (!proposal?.actionable) return;
+          project.target = proposal.after;
+          const change = { text: `Applied intent: moved the Project target to ${project.target}`, time: "just now" };
+          agentChanges.unshift(change);
+          state.lastAction = { type: "intent", previousTarget: proposal.before, change };
+          state.intentPreview = null;
+          showToast("Project target updated from your intent.", "Undo", "undo-last-action");
+          announce("Intent applied. Project target updated.");
+          return;
+        }
+
+        if (action === "keep-intent") {
+          state.intentPreview = null;
+          showToast("Intent kept for Agent follow-up.");
+          announce("Intent kept for Agent follow-up.");
+          return;
+        }
+
+        if (action === "select-project-tab") {
+          state.projectTab = actionTarget.dataset.tab;
+          render();
+          focusProjectTab(state.projectTab);
+          announce(`${state.projectTab} view selected.`);
+          return;
+        }
+
+        if (action === "set-inbox-filter") {
+          state.inboxFilter = actionTarget.dataset.filter;
+          render();
+          announce(`${state.inboxFilter} filter selected.`);
+          return;
+        }
+
+        if (action === "select-decision") {
+          state.selectedDecision = actionTarget.dataset.decision;
+          state.editingDecision = false;
+          render();
+          announce(`${decisions[state.selectedDecision].title} selected.`);
+          return;
+        }
+
+        if (action === "approve-activation") {
+          state.projectStatus = "Active";
+          state.requestStatuses.activation = "approved";
+          state.lastAction = { type: "activation", previousStatus: "Planned", requestStatus: "pending" };
+          showToast("Project activated. The change is reversible.", "Undo", "undo-last-action");
+          announce("Project activated.");
+          return;
+        }
+
+        if (action === "edit-activation") {
+          state.editingDecision = true;
+          state.pendingEditStatus = "Active";
+          render();
+          window.setTimeout(() => document.querySelector("[data-action='choose-edit-status']")?.focus(), 0);
+          announce("Choose the resulting Project state.");
+          return;
+        }
+
+        if (action === "choose-edit-status") {
+          state.pendingEditStatus = actionTarget.dataset.status;
+          render();
+          announce(`${state.pendingEditStatus} selected.`);
+          return;
+        }
+
+        if (action === "cancel-edit") {
+          state.editingDecision = false;
+          render();
+          announce("Edit cancelled.");
+          return;
+        }
+
+        if (action === "save-edit") {
+          state.projectStatus = state.pendingEditStatus;
+          state.requestStatuses.activation = "edited";
+          state.lastAction = { type: "activation", previousStatus: "Planned", requestStatus: "pending" };
+          state.editingDecision = false;
+          showToast(`Project kept ${state.projectStatus}.`, "Undo", "undo-last-action");
+          announce(`Project set to ${state.projectStatus}.`);
+          return;
+        }
+
+        if (action === "reject-activation") {
+          state.requestStatuses.activation = "rejected";
+          state.lastAction = { type: "activation", previousStatus: "Planned", requestStatus: "pending" };
+          showToast("Approval rejected. No lifecycle change applied.", "Undo", "undo-last-action");
+          announce("Approval rejected.");
+          return;
+        }
+
+        if (action === "undo-last-action") {
+          if (state.lastAction?.type === "activation") {
+            state.projectStatus = state.lastAction.previousStatus;
+            state.requestStatuses.activation = state.lastAction.requestStatus;
+            state.lastAction = null;
+            state.toast = null;
+            render();
+            announce("The last decision was undone.");
+          } else if (state.lastAction?.type === "mobile") {
+            state.requestStatuses.mobile = state.lastAction.requestStatus;
+            state.lastAction = null;
+            state.toast = null;
+            render();
+            announce("The last question decision was undone.");
+          } else if (state.lastAction?.type === "intent") {
+            project.target = state.lastAction.previousTarget;
+            const changeIndex = agentChanges.indexOf(state.lastAction.change);
+            if (changeIndex !== -1) agentChanges.splice(changeIndex, 1);
+            state.lastAction = null;
+            state.toast = null;
+            render();
+            announce("The intent change was undone.");
+          }
+          return;
+        }
+
+        if (action === "resolve-mobile") {
+          state.requestStatuses.mobile = "approved";
+          state.lastAction = { type: "mobile", requestStatus: "pending" };
+          showToast("Validation Todo created from the question.", "Undo", "undo-last-action");
+          announce("Validation Todo created.");
+          return;
+        }
+
+        if (action === "dismiss-mobile") {
+          state.requestStatuses.mobile = "rejected";
+          state.lastAction = { type: "mobile", requestStatus: "pending" };
+          showToast("Question dismissed. No Todo created.", "Undo", "undo-last-action");
+          announce("Question dismissed.");
+          return;
+        }
+
+        if (action === "show-retry") {
+          showToast("Agent sync is available again.");
+          announce("Agent sync restored.");
+          return;
+        }
+
+        if (action === "show-unsupported") {
+          showToast("That view is outside this IA prototype.");
+          announce("That view is outside this prototype.");
+          return;
+        }
+
+        if (action === "noop") {
+          announce("This control is shown for state evaluation.");
+        }
+      }
+
+      function handleSubmit(event) {
+        if (event.target.id !== "intent-form") return;
+        event.preventDefault();
+        const input = event.target.elements.intent;
+        const intent = input.value.trim();
+        if (!intent) {
+          state.composerError = "Write one short line, or leave the composer alone.";
+          render();
+          window.setTimeout(() => document.querySelector("#intent-input")?.focus(), 0);
+          announce("Intent needs a short line.");
+          return;
+        }
+        state.composerError = "";
+        state.intentLog.unshift(intent);
+        state.intentPreview = classifyIntent(intent);
+        input.value = "";
+        render();
+        announce(state.intentPreview.actionable ? "Intent mapped to a proposed Project target change." : "Intent captured and kept unresolved.");
+      }
+
+      document.addEventListener("click", handleClick);
+      document.addEventListener("submit", handleSubmit);
+      window.addEventListener("hashchange", render);
+      window.addEventListener("popstate", render);
+      document.addEventListener("keydown", (event) => {
+        const tag = event.target?.tagName?.toLowerCase();
+        const typing = tag === "input" || tag === "textarea" || event.target?.isContentEditable;
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          navigate("today");
+          window.setTimeout(() => document.querySelector("#intent-input")?.focus(), 0);
+          announce("Intent composer focused.");
+          return;
+        }
+        const tabTarget = event.target?.closest?.('[role="tab"]');
+        if (tabTarget && ["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) {
+          const tabs = [...document.querySelectorAll('[role="tab"]')];
+          const currentIndex = tabs.indexOf(tabTarget);
+          if (currentIndex !== -1) {
+            const nextIndex = event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? tabs.length - 1
+                : event.key === "ArrowRight"
+                  ? (currentIndex + 1) % tabs.length
+                  : (currentIndex - 1 + tabs.length) % tabs.length;
+            const nextTab = tabs[nextIndex];
+            if (nextTab) {
+              event.preventDefault();
+              state.projectTab = nextTab.dataset.tab;
+              render();
+              focusProjectTab(state.projectTab);
+              announce(`${state.projectTab} view selected.`);
+              return;
+            }
+          }
+        }
+        if (typing) return;
+        if (event.key === "1") navigate("today");
+        if (event.key === "2") navigate("project");
+        if (event.key === "3") navigate("inbox");
+        if (event.key === "Escape" && state.route === "project" && !state.inspectorClosed) {
+          const opener = state.inspectorOpener || state.selectedTodo;
+          state.selectedTodo = null;
+          state.inspectorClosed = true;
+          render();
+          if (opener) restoreTodoOpener(opener);
+          else document.querySelector("#main-content")?.focus({ preventScroll: true });
+          announce("Details closed.");
+        }
+      });
+
+      render();
+    </script>
+  </body>
+</html>

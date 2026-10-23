@@ -28,6 +28,7 @@
     "@tanstack/react-devtools": "^0.10.9",
     "@tanstack/react-router-devtools": "^1.167.0",
     "@tanstack/router-cli": "^1.167.21",
+    "@tanstack/router-plugin": "^1.168.23",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.4",

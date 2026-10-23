@@ -33,6 +33,12 @@ browser only ever talks to the web origin. Override the database with
 | `bun run generate-routes` | Regenerate the web route tree |
 
 `bun run test:e2e` starts both dev servers itself and needs Postgres running.
+If the normal development ports are already in use, run the suite on an
+isolated pair instead:
+
+```bash
+E2E_PORT=4517 E2E_API_PORT=4518 E2E_DEVTOOLS_PORT=14517 bun run test:e2e
+```
 
 ## Layout
 
@@ -58,4 +64,5 @@ the API/client split.
 - [`CLAUDE.md`](./CLAUDE.md) — how to work in this repository
 - [`docs/CONSTITUTION.md`](./docs/CONSTITUTION.md) — product purpose and promise
 - [`docs/PRODUCT-DESIGN-BIBLE.md`](./docs/PRODUCT-DESIGN-BIBLE.md) — interaction design
+- [`docs/deployment-readiness.md`](./docs/deployment-readiness.md) — provider-neutral public deployment checklist
 - [`docs/decisions/`](./docs/decisions/) — durable technical decisions
